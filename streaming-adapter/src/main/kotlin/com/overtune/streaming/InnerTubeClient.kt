@@ -14,6 +14,8 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class AdapterException(
@@ -35,6 +37,8 @@ class InnerTubeClient(
     private val json = Json { ignoreUnknownKeys = true }
     private val visitorDataRef = AtomicReference("")
     private val cookieRef = AtomicReference("")
+    private val preferredClientIdx = AtomicInteger(0)
+    private val streamCache = ConcurrentHashMap<String, MediaSourceDto>()
 
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
@@ -216,15 +220,28 @@ class InnerTubeClient(
         return parseLyricsBrowse(videoId, browseRoot)
     }
 
-    suspend fun resolveTrack(videoId: String, quality: String = "high"): MediaSourceDto {
+    suspend fun resolveTrack(videoId: String, quality: String = "high", forceRefresh: Boolean = false): MediaSourceDto {
+        val cacheKey = "$videoId|${quality.lowercase()}"
+        if (!forceRefresh) {
+            streamCache[cacheKey]?.let { cached ->
+                if (cached.expiresAtEpochMs > clockMs() + 60_000L) {
+                    return cached
+                }
+                streamCache.remove(cacheKey)
+            }
+        }
+
         val attempts: List<Pair<JsonObject, String>> = listOf(
             iosContext() to IOS_UA,
             androidVrContext() to ANDROID_VR_UA,
             androidMusicContext() to ANDROID_UA,
         )
+        val startIdx = preferredClientIdx.get().coerceIn(0, attempts.lastIndex)
+        val orderedIndices = (0 until attempts.size).map { (startIdx + it) % attempts.size }
 
         var lastError: AdapterException? = null
-        for ((ctx, ua) in attempts) {
+        for (idx in orderedIndices) {
+            val (ctx, ua) = attempts[idx]
             val payload = buildJsonObject {
                 put("context", ctx)
                 put("videoId", videoId)
@@ -233,7 +250,13 @@ class InnerTubeClient(
             }
             try {
                 val root = postJson("player", payload, userAgent = ua)
-                return parseMediaSource(videoId, root, quality, ua)
+                val resolved = parseMediaSource(videoId, root, quality, ua)
+                preferredClientIdx.set(idx)
+                if (streamCache.size >= 128) {
+                    streamCache.clear()
+                }
+                streamCache[cacheKey] = resolved
+                return resolved
             } catch (e: AdapterException) {
                 lastError = e
                 if (e.category == "drm_protected") {
@@ -347,7 +370,13 @@ class InnerTubeClient(
                 val mime = it["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 mime.startsWith("audio/") && !it["url"]?.jsonPrimitive?.contentOrNull.isNullOrBlank()
             }
-            .sortedByDescending { it["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
+            .sortedWith(
+                compareByDescending<JsonObject> { it["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
+                    .thenByDescending {
+                        val mime = it["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        if (mime.startsWith("audio/webm")) 1 else 0
+                    },
+            )
 
         if (audioFormats.isEmpty()) {
             throw AdapterException(
@@ -372,6 +401,7 @@ class InnerTubeClient(
         val bitrate = selected["bitrate"]?.jsonPrimitive?.intOrNull ?: 0
         val sampleRate = selected["audioSampleRate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 48000
         val contentLength = selected["contentLength"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
+        val lengthSec = root["videoDetails"]?.jsonObject?.get("lengthSeconds")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
 
         return MediaSourceDto(
             trackId = videoId,
@@ -379,6 +409,7 @@ class InnerTubeClient(
             mimeType = mime.substringBefore(";"),
             bitrateBps = bitrate,
             sampleRateHz = sampleRate,
+            durationMs = lengthSec * 1000L,
             contentLength = contentLength,
             expiresAtEpochMs = clockMs() + (expiresInSec * 1000L),
             isSegmented = false,

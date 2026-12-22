@@ -20,6 +20,8 @@ type ResolvedStream struct {
 	URL        string
 	Headers    map[string]string
 	DurationMs int64
+	MimeType   string
+	BitrateBps int
 }
 
 // StreamResolver resolves a logical Track into a playable ResolvedStream.
@@ -1003,6 +1005,9 @@ func (c *Controller) startEngineAsync(
 		return
 	}
 	seq := c.playSeq.Add(1)
+	if tracker := engine.TelemetryTracker(); tracker != nil {
+		tracker.MarkPlayRequested(0)
+	}
 	if !startPaused {
 		c.mu.Lock()
 		if c.playSeq.Load() == seq && !c.state.Buffering {
@@ -1017,7 +1022,11 @@ func (c *Controller) startEngineAsync(
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
+		resolveStart := time.Now()
 		stream, err := resolver(ctx, track, forceRefresh)
+		if tracker := engine.TelemetryTracker(); tracker != nil && err == nil && stream.URL != "" {
+			tracker.RecordStreamResolution(time.Since(resolveStart), stream.MimeType, stream.BitrateBps, false)
+		}
 		if c.playSeq.Load() != seq {
 			return
 		}
@@ -1054,10 +1063,15 @@ func (c *Controller) startEngineAsync(
 				c.mu.Unlock()
 			}
 		}
-		if err := engine.PlaySourceWithOptions(
+		cacheKey := ""
+		if track.ID != "" && track.SourceType != "local" {
+			cacheKey = track.ID + "|" + stream.MimeType
+		}
+		if err := engine.PlaySourceWithCacheKey(
 			ctx,
 			stream.URL,
 			stream.Headers,
+			cacheKey,
 			startAt,
 			startPaused,
 			seq,
@@ -1150,6 +1164,10 @@ func (c *Controller) syncShufflePosLocked(queueIdx int) {
 }
 
 func (c *Controller) invalidatePreloadLocked() {
+	if c.preloadedID != "" && c.engine != nil {
+		eng := c.engine
+		go eng.CancelStandby()
+	}
 	c.preloadedID = ""
 	c.preloadedGen = 0
 	c.preloadOffset = 0

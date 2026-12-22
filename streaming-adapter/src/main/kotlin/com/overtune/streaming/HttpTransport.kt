@@ -7,6 +7,8 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 data class TransportResponse(
     val statusCode: Int,
@@ -24,8 +26,15 @@ interface HttpTransport {
 class JavaHttpTransport(
     private val timeout: Duration = Duration.ofSeconds(15),
 ) : HttpTransport {
+    private val threadCounter = AtomicInteger(0)
+    private val executor = Executors.newFixedThreadPool(8) { r ->
+        Thread(r, "overtune-http-${threadCounter.incrementAndGet()}").apply { isDaemon = true }
+    }
+
     private val client: HttpClient = HttpClient.newBuilder()
-        .connectTimeout(timeout)
+        .version(HttpClient.Version.HTTP_2)
+        .connectTimeout(Duration.ofSeconds(5))
+        .executor(executor)
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
