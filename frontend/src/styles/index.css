@@ -68,3 +68,34 @@
   -webkit-app-region: no-drag;
   --wails-draggable: no-drag;
 }
+
+/* Custom range slider thumb for WebKit/WKWebView */
+.overtune-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.overtune-range:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.overtune-range:disabled::-webkit-slider-thumb {
+  display: none;
+}
+
+.overtune-range::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: none;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}

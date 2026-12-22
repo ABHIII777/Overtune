@@ -17,8 +17,9 @@ type StateListener func(State)
 
 // ResolvedStream holds a playable file path or remote HTTP stream with optional headers.
 type ResolvedStream struct {
-	URL     string
-	Headers map[string]string
+	URL        string
+	Headers    map[string]string
+	DurationMs int64
 }
 
 // StreamResolver resolves a logical Track into a playable ResolvedStream.
@@ -1014,6 +1015,23 @@ func (c *Controller) startEngineAsync(
 				c.mu.Unlock()
 			}
 			return
+		}
+		if stream.DurationMs > 0 {
+			c.mu.Lock()
+			if c.playSeq.Load() == seq && c.state.DurationMs == 0 {
+				c.state.DurationMs = stream.DurationMs
+				if c.state.CurrentTrack != nil && c.state.CurrentTrack.DurationMs == 0 {
+					c.state.CurrentTrack.DurationMs = stream.DurationMs
+				}
+				if c.state.QueueIndex >= 0 && c.state.QueueIndex < len(c.state.Queue) && c.state.Queue[c.state.QueueIndex].DurationMs == 0 {
+					c.state.Queue[c.state.QueueIndex].DurationMs = stream.DurationMs
+				}
+				snap := c.snapshotLocked()
+				c.mu.Unlock()
+				c.notify(snap)
+			} else {
+				c.mu.Unlock()
+			}
 		}
 		if err := engine.PlaySourceWithOptions(
 			ctx,

@@ -90,6 +90,7 @@ type MediaSource struct {
 	MimeType         string            `json:"mimeType"`
 	BitrateBps       int               `json:"bitrateBps"`
 	SampleRateHz     int               `json:"sampleRateHz"`
+	DurationMs       int64             `json:"durationMs"`
 	ContentLength    int64             `json:"contentLength"`
 	ExpiresAtEpochMs int64             `json:"expiresAtEpochMs"`
 	IsSegmented      bool              `json:"isSegmented"`
