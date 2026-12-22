@@ -9,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"overtune/internal/app"
+	darwinmedia "overtune/internal/platform/darwin/media"
 	"overtune/internal/playback"
 )
 
@@ -26,9 +27,28 @@ func main() {
 	var wailsApp *application.App
 
 	appService := app.NewService(func(state playback.State) {
+		if state.CurrentTrack != nil {
+			darwinmedia.UpdateNowPlaying(
+				state.CurrentTrack.Title,
+				state.CurrentTrack.ArtistName,
+				state.CurrentTrack.AlbumTitle,
+				state.DurationMs,
+				state.PositionMs,
+				state.Status == playback.StatusPlaying,
+			)
+		} else {
+			darwinmedia.ClearNowPlaying()
+		}
 		if wailsApp != nil {
 			wailsApp.Event.Emit("playback:state", state)
 		}
+	})
+	defer appService.Shutdown()
+
+	darwinmedia.RegisterRemoteCommands(darwinmedia.RemoteCallbacks{
+		OnTogglePlayPause: func() { _ = appService.TogglePlayPause() },
+		OnNext:            func() { _ = appService.NextTrack() },
+		OnPrevious:        func() { _ = appService.PreviousTrack() },
 	})
 
 	wailsApp = application.New(application.Options{
@@ -44,6 +64,22 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+
+	menu := wailsApp.Menu.New()
+	menu.AddRole(application.AppMenu)
+	menu.AddRole(application.EditMenu)
+	playbackMenu := menu.AddSubmenu("Playback")
+	playbackMenu.Add("Play / Pause").SetAccelerator("Space").OnClick(func(_ *application.Context) {
+		_ = appService.TogglePlayPause()
+	})
+	playbackMenu.Add("Next Track").SetAccelerator("CmdOrCtrl+Right").OnClick(func(_ *application.Context) {
+		_ = appService.NextTrack()
+	})
+	playbackMenu.Add("Previous Track").SetAccelerator("CmdOrCtrl+Left").OnClick(func(_ *application.Context) {
+		_ = appService.PreviousTrack()
+	})
+	menu.AddRole(application.WindowMenu)
+	wailsApp.Menu.Set(menu)
 
 	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Overtune",
