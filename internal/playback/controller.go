@@ -1,7 +1,9 @@
 package playback
 
 import (
+	"context"
 	"sync"
+	"time"
 
 	"overtune/internal/catalog"
 )
@@ -9,13 +11,16 @@ import (
 // StateListener is invoked whenever playback state mutates.
 type StateListener func(State)
 
+// SourceResolver resolves a logical Track into a playable file path or stream URL.
+type SourceResolver func(ctx context.Context, track catalog.Track) (string, error)
+
 // Controller owns the authoritative playback and queue state.
-// In Phase 1, AudioEngineReady remains false because real audio decoding and
-// output are implemented in Phase 4.
 type Controller struct {
 	mu       sync.RWMutex
 	state    State
 	listener StateListener
+	engine   *Engine
+	resolver SourceResolver
 }
 
 // NewController creates a playback Controller with an optional state change listener.
@@ -24,6 +29,25 @@ func NewController(listener StateListener) *Controller {
 		state:    DefaultState(),
 		listener: listener,
 	}
+}
+
+// AttachAudioEngine wires an audio Engine and SourceResolver into the controller,
+// marking AudioEngineReady = true.
+func (c *Controller) AttachAudioEngine(engine *Engine, resolver SourceResolver) {
+	c.mu.Lock()
+	c.engine = engine
+	c.resolver = resolver
+	c.state.AudioEngineReady = engine != nil
+	if engine != nil {
+		engine.SetVolume(c.state.Volume)
+		engine.SetMuted(c.state.IsMuted)
+		engine.SetCallbacks(func() {
+			c.Next()
+		}, nil)
+	}
+	snap := c.snapshotLocked()
+	c.mu.Unlock()
+	c.notify(snap)
 }
 
 // State returns a snapshot copy of the current playback state.
@@ -59,8 +83,11 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	c.state.DurationMs = track.DurationMs
 	c.state.Status = StatusPlaying
 	snap := c.snapshotLocked()
+	engine := c.engine
+	resolver := c.resolver
 	c.mu.Unlock()
 
+	c.startEngineAsync(engine, resolver, t, 0)
 	c.notify(snap)
 	return snap
 }
@@ -68,16 +95,29 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 // TogglePlayPause toggles between playing and paused when a track is loaded.
 func (c *Controller) TogglePlayPause() State {
 	c.mu.Lock()
+	var becamePlaying *bool
 	if c.state.CurrentTrack != nil {
 		if c.state.Status == StatusPlaying {
 			c.state.Status = StatusPaused
+			v := false
+			becamePlaying = &v
 		} else {
 			c.state.Status = StatusPlaying
+			v := true
+			becamePlaying = &v
 		}
 	}
 	snap := c.snapshotLocked()
+	engine := c.engine
 	c.mu.Unlock()
 
+	if engine != nil && becamePlaying != nil {
+		if *becamePlaying {
+			_ = engine.Resume()
+		} else {
+			_ = engine.Pause()
+		}
+	}
 	c.notify(snap)
 	return snap
 }
@@ -108,8 +148,12 @@ func (c *Controller) Next() State {
 	c.setCurrentIndexLocked(nextIdx)
 	c.state.Status = StatusPlaying
 	snap := c.snapshotLocked()
+	engine := c.engine
+	resolver := c.resolver
+	track := *c.state.CurrentTrack
 	c.mu.Unlock()
 
+	c.startEngineAsync(engine, resolver, track, 0)
 	c.notify(snap)
 	return snap
 }
@@ -143,8 +187,12 @@ func (c *Controller) Previous() State {
 	c.setCurrentIndexLocked(prevIdx)
 	c.state.Status = StatusPlaying
 	snap := c.snapshotLocked()
+	engine := c.engine
+	resolver := c.resolver
+	track := *c.state.CurrentTrack
 	c.mu.Unlock()
 
+	c.startEngineAsync(engine, resolver, track, 0)
 	c.notify(snap)
 	return snap
 }
@@ -152,6 +200,7 @@ func (c *Controller) Previous() State {
 // Seek updates the current playback position clamped to [0, DurationMs].
 func (c *Controller) Seek(positionMs int64) State {
 	c.mu.Lock()
+	var trackCopy *catalog.Track
 	if c.state.CurrentTrack != nil {
 		if positionMs < 0 {
 			positionMs = 0
@@ -160,10 +209,17 @@ func (c *Controller) Seek(positionMs int64) State {
 			positionMs = c.state.DurationMs
 		}
 		c.state.PositionMs = positionMs
+		t := *c.state.CurrentTrack
+		trackCopy = &t
 	}
 	snap := c.snapshotLocked()
+	engine := c.engine
+	resolver := c.resolver
 	c.mu.Unlock()
 
+	if trackCopy != nil {
+		c.startEngineAsync(engine, resolver, *trackCopy, time.Duration(positionMs)*time.Millisecond)
+	}
 	c.notify(snap)
 	return snap
 }
@@ -181,8 +237,13 @@ func (c *Controller) SetVolume(volume float64) State {
 		c.state.IsMuted = false
 	}
 	snap := c.snapshotLocked()
+	engine := c.engine
 	c.mu.Unlock()
 
+	if engine != nil {
+		engine.SetVolume(snap.Volume)
+		engine.SetMuted(snap.IsMuted)
+	}
 	c.notify(snap)
 	return snap
 }
@@ -192,8 +253,12 @@ func (c *Controller) ToggleMute() State {
 	c.mu.Lock()
 	c.state.IsMuted = !c.state.IsMuted
 	snap := c.snapshotLocked()
+	engine := c.engine
 	c.mu.Unlock()
 
+	if engine != nil {
+		engine.SetMuted(snap.IsMuted)
+	}
 	c.notify(snap)
 	return snap
 }
@@ -344,6 +409,26 @@ func (c *Controller) notify(snap State) {
 	if c.listener != nil {
 		c.listener(snap)
 	}
+}
+
+func (c *Controller) startEngineAsync(
+	engine *Engine,
+	resolver SourceResolver,
+	track catalog.Track,
+	startAt time.Duration,
+) {
+	if engine == nil || resolver == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		src, err := resolver(ctx, track)
+		if err != nil || src == "" {
+			return
+		}
+		_ = engine.PlaySource(ctx, src, startAt)
+	}()
 }
 
 func findTrackIndex(queue []catalog.Track, trackID string) int {
