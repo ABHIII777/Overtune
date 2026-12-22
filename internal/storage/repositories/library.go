@@ -67,7 +67,7 @@ func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string)
 	}
 	defer rows.Close()
 
-	var out []catalog.Track
+	var out = make([]catalog.Track, 0)
 	for rows.Next() {
 		var t catalog.Track
 		var likedInt int
@@ -81,6 +81,30 @@ func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string)
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalog.Track, bool, error) {
+	var t catalog.Track
+	var likedInt int
+	err := r.db.QueryRowContext(ctx, `
+		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
+		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
+		FROM tracks t
+		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		WHERE t.id = ?
+	`, id).Scan(
+		&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
+		&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey, &likedInt,
+	)
+	if err == sql.ErrNoRows {
+		return catalog.Track{}, false, nil
+	}
+	if err != nil {
+		return catalog.Track{}, false, err
+	}
+	t.IsLiked = likedInt == 1
+	return t, true, nil
 }
 
 func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked bool) error {
@@ -153,14 +177,18 @@ func (r *LibraryRepository) AddTrackToPlaylist(ctx context.Context, playlistID, 
 	`, playlistID, trackID, nextPos, time.Now().Unix()); err != nil {
 		return err
 	}
+	_, _ = tx.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), playlistID)
 	return tx.Commit()
 }
 
 func (r *LibraryRepository) RemoveTrackFromPlaylist(ctx context.Context, playlistID string, position int) error {
-	_, err := r.db.ExecContext(ctx, `
+	if _, err := r.db.ExecContext(ctx, `
 		DELETE FROM playlist_tracks WHERE playlist_id = ? AND position = ?
-	`, playlistID, position)
-	return err
+	`, playlistID, position); err != nil {
+		return err
+	}
+	_, _ = r.db.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), playlistID)
+	return nil
 }
 
 func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
@@ -176,7 +204,7 @@ func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playli
 	}
 	defer rows.Close()
 
-	var out []catalog.Playlist
+	out := make([]catalog.Playlist, 0)
 	for rows.Next() {
 		var p catalog.Playlist
 		if err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.ArtworkURL, &p.AccentColor, &p.TrackCount); err != nil {
@@ -200,10 +228,13 @@ func (r *LibraryRepository) ListRecentHistory(ctx context.Context, limit int) ([
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
-		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
+		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM listening_history h
 		JOIN tracks t ON t.id = h.track_id
-		ORDER BY h.played_at DESC, h.id DESC
+		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		GROUP BY t.id
+		ORDER BY MAX(h.played_at) DESC, MAX(h.id) DESC
 		LIMIT ?
 	`, limit)
 	if err != nil {
@@ -211,15 +242,17 @@ func (r *LibraryRepository) ListRecentHistory(ctx context.Context, limit int) ([
 	}
 	defer rows.Close()
 
-	var out []catalog.Track
+	out := make([]catalog.Track, 0)
 	for rows.Next() {
 		var t catalog.Track
+		var likedInt int
 		if err := rows.Scan(
 			&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
-			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey,
+			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey, &likedInt,
 		); err != nil {
 			return nil, err
 		}
+		t.IsLiked = likedInt == 1
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -239,7 +272,7 @@ func (r *LibraryRepository) ListLocalFolders(ctx context.Context) ([]string, err
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	out := make([]string, 0)
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
@@ -248,6 +281,18 @@ func (r *LibraryRepository) ListLocalFolders(ctx context.Context) ([]string, err
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+func (r *LibraryRepository) GetLocalFileMeta(ctx context.Context, path string) (int64, int64, bool, error) {
+	var size, mod int64
+	err := r.db.QueryRowContext(ctx, `SELECT file_size, mod_time FROM local_files WHERE path = ? AND missing = 0`, path).Scan(&size, &mod)
+	if err == sql.ErrNoRows {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return size, mod, true, nil
 }
 
 func (r *LibraryRepository) UpsertLocalFile(ctx context.Context, path, trackID string, fileSize, modTime int64) error {
@@ -305,7 +350,7 @@ func (r *LibraryRepository) ListLikedTracks(ctx context.Context) ([]catalog.Trac
 	}
 	defer rows.Close()
 
-	var out []catalog.Track
+	out := make([]catalog.Track, 0)
 	for rows.Next() {
 		var t catalog.Track
 		if err := rows.Scan(
@@ -382,7 +427,7 @@ func (r *LibraryRepository) SaveQueue(ctx context.Context, tracks []catalog.Trac
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO tracks (id, title, artist_id, artist_name, album_id, album_title, duration_ms, artwork_url, source_type, accent_color, bpm, musical_key, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at
+			ON CONFLICT(id) DO NOTHING
 		`, t.ID, t.Title, t.ArtistID, t.ArtistName, t.AlbumID, t.AlbumTitle, t.DurationMs, t.ArtworkURL, t.SourceType, t.AccentColor, t.BPM, t.MusicalKey, now); err != nil {
 			return err
 		}
@@ -414,7 +459,7 @@ func (r *LibraryRepository) LoadQueue(ctx context.Context) ([]catalog.Track, int
 	}
 	defer rows.Close()
 
-	var tracks []catalog.Track
+	tracks := make([]catalog.Track, 0)
 	for rows.Next() {
 		var t catalog.Track
 		var likedInt int

@@ -182,8 +182,8 @@ export function SearchMore(query: string, continuation: string): $CancellablePro
     return $Call.ByID(4073199673, query, continuation);
 }
 
-export function Seek(positionMs: number): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1209421500, positionMs);
+export function SeekTo(positionMs: number): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(1603345909, positionMs);
 }
 
 export function SelectAndScanLocalFolder(): $CancellablePromise<library$0.ScanSummary> {

@@ -458,9 +458,9 @@ func (c *Controller) Previous() State {
 	return snap
 }
 
-// Seek updates the current playback position clamped to [0, DurationMs].
+// SeekTo updates the current playback position clamped to [0, DurationMs].
 // Preserves the current playing/paused state.
-func (c *Controller) Seek(positionMs int64) State {
+func (c *Controller) SeekTo(positionMs int64) State {
 	c.mu.Lock()
 	var trackCopy *catalog.Track
 	startPaused := c.state.Status != StatusPlaying

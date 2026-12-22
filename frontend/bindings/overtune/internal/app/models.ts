@@ -11,4 +11,5 @@ export interface AppInfo {
     "catalogSource": string;
     "audioEngineReady": boolean;
     "streamingReady": boolean;
+    "dbError"?: string;
 }

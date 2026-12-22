@@ -10,17 +10,20 @@ import (
 
 const keychainService = "com.overtune.player"
 
-// SaveSecret stores a credential securely in the macOS Keychain.
+// SaveSecret stores a credential securely in the macOS Keychain via `security -i`
+// (stdin) so the secret is never exposed in process command-line arguments.
 func SaveSecret(account, secret string) error {
-	if strings.TrimSpace(account) == "" {
+	account = strings.TrimSpace(account)
+	if account == "" {
 		return fmt.Errorf("empty account")
 	}
-	cmd := exec.Command("security", "add-generic-password",
-		"-U",
-		"-s", keychainService,
-		"-a", account,
-		"-w", secret,
-	)
+	if strings.ContainsAny(account, "\r\n\x00\"") || strings.ContainsAny(secret, "\r\n\x00\"") {
+		return fmt.Errorf("invalid characters in keychain credential")
+	}
+
+	script := fmt.Sprintf("add-generic-password -U -s %q -a %q -w %q\n", keychainService, account, secret)
+	cmd := exec.Command("security", "-i")
+	cmd.Stdin = strings.NewReader(script)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("keychain save failed: %w (%s)", err, strings.TrimSpace(string(out)))
 	}

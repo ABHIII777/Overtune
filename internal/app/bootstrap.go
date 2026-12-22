@@ -37,6 +37,7 @@ type AppInfo struct {
 	CatalogSource    string `json:"catalogSource"`
 	AudioEngineReady bool   `json:"audioEngineReady"`
 	StreamingReady   bool   `json:"streamingReady"`
+	DBError          string `json:"dbError,omitempty"`
 }
 
 // Service is the Wails-bound backend facade exposed to the React frontend.
@@ -47,6 +48,7 @@ type Service struct {
 	ytClient *youtube.AdapterClient
 	playback *playback.Controller
 	db       *sql.DB
+	dbErr    string
 	repo     *repositories.LibraryRepository
 	scanner  *library.Scanner
 	artwork  *library.ArtworkCache
@@ -110,8 +112,11 @@ func newServiceWithDeps(
 
 	playbackController := playback.NewController(onPlaybackChange)
 
+	var dbErrMsg string
 	db, err := storage.OpenSQLite(dbPath)
 	if err != nil {
+		dbErrMsg = err.Error()
+		fmt.Fprintf(os.Stderr, "[overtune] WARNING: failed to open persistent SQLite DB at %s: %v (falling back to in-memory DB)\n", dbPath, err)
 		db, _ = storage.OpenSQLite(":memory:")
 	}
 
@@ -137,6 +142,7 @@ func newServiceWithDeps(
 		ytClient:    ytClient,
 		playback:    playbackController,
 		db:          db,
+		dbErr:       dbErrMsg,
 		repo:        repo,
 		scanner:     scanner,
 		artwork:     artCache,
@@ -151,6 +157,7 @@ func newServiceWithDeps(
 	}
 
 	if repo != nil {
+		svc.restorePlaybackPrefs(context.Background())
 		playbackController.SetQueuePersister(func(queue []catalog.Track, idx int) {
 			_ = repo.SaveQueue(context.Background(), queue, idx)
 		})
@@ -158,6 +165,10 @@ func newServiceWithDeps(
 			return svc.GetFlowSettings(context.Background())
 		})
 		playbackController.SetAnalysisProvider(svc.getOrAnalyzeTrack)
+		playbackController.SetHistoryRecorder(func(ctx context.Context, track catalog.Track) {
+			_ = repo.UpsertTrack(ctx, track)
+			_ = repo.RecordHistory(ctx, track.ID)
+		})
 		if q, idx, err := repo.LoadQueue(context.Background()); err == nil && len(q) > 0 {
 			playbackController.RestoreQueue(q, idx)
 		}
@@ -363,6 +374,7 @@ func (s *Service) GetAppInfo() AppInfo {
 		CatalogSource:    source,
 		AudioEngineReady: s.playback.State().AudioEngineReady,
 		StreamingReady:   s.catalog != nil,
+		DBError:          s.dbErr,
 	}
 }
 
@@ -398,8 +410,8 @@ func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResul
 		return catalog.SearchResults{}, errors.New("streaming adapter unavailable")
 	}
 	q := strings.TrimSpace(query)
-	if len(q) > 512 {
-		q = q[:512]
+	if runes := []rune(q); len(runes) > 512 {
+		q = string(runes[:512])
 	}
 	return s.catalog.Search(ctx, q)
 }
@@ -450,7 +462,6 @@ func (s *Service) PlayTrackData(ctx context.Context, track catalog.Track, queue 
 		for _, qt := range queue {
 			_ = s.repo.UpsertTrack(ctx, qt)
 		}
-		_ = s.repo.RecordHistory(ctx, track.ID)
 	}
 	return s.playback.PlayTrack(track, queue)
 }
@@ -471,7 +482,9 @@ func (s *Service) PlayTrack(ctx context.Context, trackID string, queueIDs []stri
 
 	if s.repo != nil {
 		_ = s.repo.UpsertTrack(ctx, track)
-		_ = s.repo.RecordHistory(ctx, track.ID)
+		for _, qt := range queue {
+			_ = s.repo.UpsertTrack(ctx, qt)
+		}
 	}
 
 	return s.playback.PlayTrack(track, queue), nil
@@ -479,13 +492,8 @@ func (s *Service) PlayTrack(ctx context.Context, trackID string, queueIDs []stri
 
 func (s *Service) lookupTrack(ctx context.Context, trackID string) (catalog.Track, error) {
 	if s.repo != nil {
-		tracks, err := s.repo.ListTracks(ctx, "")
-		if err == nil {
-			for _, t := range tracks {
-				if t.ID == trackID {
-					return t, nil
-				}
-			}
+		if t, ok, err := s.repo.GetTrackByID(ctx, trackID); err == nil && ok {
+			return t, nil
 		}
 	}
 	if s.catalog != nil {
@@ -522,28 +530,93 @@ func (s *Service) PreviousTrack() playback.State {
 	return s.playback.Previous()
 }
 
-func (s *Service) Seek(positionMs int64) playback.State {
-	return s.playback.Seek(positionMs)
+func (s *Service) SeekTo(positionMs int64) playback.State {
+	return s.playback.SeekTo(positionMs)
 }
 
 func (s *Service) SetVolume(volume float64) playback.State {
-	return s.playback.SetVolume(volume)
+	st := s.playback.SetVolume(volume)
+	s.savePlaybackPrefs(context.Background(), st)
+	return st
 }
 
 func (s *Service) ToggleMute() playback.State {
-	return s.playback.ToggleMute()
+	st := s.playback.ToggleMute()
+	s.savePlaybackPrefs(context.Background(), st)
+	return st
 }
 
 func (s *Service) ToggleShuffle() playback.State {
-	return s.playback.ToggleShuffle()
+	st := s.playback.ToggleShuffle()
+	s.savePlaybackPrefs(context.Background(), st)
+	return st
 }
 
 func (s *Service) CycleRepeat() playback.State {
-	return s.playback.CycleRepeat()
+	st := s.playback.CycleRepeat()
+	s.savePlaybackPrefs(context.Background(), st)
+	return st
 }
 
 func (s *Service) SetTransitionMode(mode string) playback.State {
-	return s.playback.SetTransitionMode(playback.TransitionMode(mode))
+	st := s.playback.SetTransitionMode(playback.TransitionMode(mode))
+	s.savePlaybackPrefs(context.Background(), st)
+	return st
+}
+
+type playbackPrefs struct {
+	Volume     float64 `json:"volume"`
+	IsMuted    bool    `json:"isMuted"`
+	Shuffle    bool    `json:"shuffle"`
+	Repeat     string  `json:"repeat"`
+	Transition string  `json:"transition"`
+}
+
+func (s *Service) savePlaybackPrefs(ctx context.Context, st playback.State) {
+	if s.repo == nil {
+		return
+	}
+	p := playbackPrefs{
+		Volume:     st.Volume,
+		IsMuted:    st.IsMuted,
+		Shuffle:    st.Shuffle,
+		Repeat:     string(st.Repeat),
+		Transition: string(st.Transition),
+	}
+	if b, err := json.Marshal(p); err == nil {
+		_ = s.repo.SetSetting(ctx, "playback_prefs", string(b))
+	}
+}
+
+func (s *Service) restorePlaybackPrefs(ctx context.Context) {
+	if s.repo == nil {
+		return
+	}
+	raw, ok, err := s.repo.GetSetting(ctx, "playback_prefs")
+	if err != nil || !ok {
+		return
+	}
+	var p playbackPrefs
+	if json.Unmarshal([]byte(raw), &p) != nil {
+		return
+	}
+	s.playback.SetVolume(p.Volume)
+	if p.IsMuted {
+		s.playback.ToggleMute()
+	}
+	if p.Shuffle {
+		s.playback.ToggleShuffle()
+	}
+	switch playback.RepeatMode(p.Repeat) {
+	case playback.RepeatAll:
+		s.playback.CycleRepeat()
+	case playback.RepeatOne:
+		s.playback.CycleRepeat()
+		s.playback.CycleRepeat()
+	}
+	if p.Transition != "" {
+		s.playback.SetTransitionMode(playback.TransitionMode(p.Transition))
+	}
 }
 
 func (s *Service) AddToQueue(ctx context.Context, trackID string) (playback.State, error) {
@@ -607,7 +680,7 @@ func (s *Service) ToggleLikeTrack(ctx context.Context, track catalog.Track) (cat
 func (s *Service) ToggleLike(ctx context.Context, trackID string) (catalog.Track, error) {
 	track, err := s.lookupTrack(ctx, trackID)
 	if err != nil {
-		track = catalog.Track{ID: trackID, Title: trackID, SourceType: "youtube"}
+		return catalog.Track{}, err
 	}
 	return s.ToggleLikeTrack(ctx, track)
 }
@@ -642,20 +715,30 @@ func (s *Service) GetFlowSettings(ctx context.Context) transition.FlowSettings {
 	if err != nil || !ok {
 		return defaults
 	}
-	var loaded transition.FlowSettings
+	loaded := defaults
 	if json.Unmarshal([]byte(raw), &loaded) != nil {
 		return defaults
 	}
-	return loaded
+	return sanitizeFlowSettings(loaded)
 }
 
 func (s *Service) UpdateFlowSettings(ctx context.Context, settings transition.FlowSettings) transition.FlowSettings {
+	settings = sanitizeFlowSettings(settings)
 	if s.repo != nil {
 		if b, err := json.Marshal(settings); err == nil {
 			_ = s.repo.SetSetting(ctx, "flow_settings", string(b))
 		}
 	}
 	return settings
+}
+
+func sanitizeFlowSettings(s transition.FlowSettings) transition.FlowSettings {
+	if s.TransitionDurationMs < 500 {
+		s.TransitionDurationMs = 500
+	} else if s.TransitionDurationMs > 15000 {
+		s.TransitionDurationMs = 15000
+	}
+	return s
 }
 
 func (s *Service) GetLyrics(ctx context.Context, trackID string) lyrics.LyricsResult {
@@ -761,13 +844,18 @@ func (s *Service) SetStreamingAuth(ctx context.Context, cookie string) (youtube.
 		return youtube.AuthStatus{}, errors.New("streaming adapter unavailable")
 	}
 	cookie = strings.TrimSpace(cookie)
-	if cookie == "" || len(cookie) > 16384 || strings.ContainsAny(cookie, "\r\n\x00") {
+	if cookie == "" || len(cookie) > 16384 || strings.ContainsAny(cookie, "\r\n\x00\"") {
 		return youtube.AuthStatus{}, errors.New("invalid authentication cookie")
 	}
-	if err := darwinsecurity.SaveSecret(keychainCookieAccount, cookie); err != nil {
+	status, err := s.yt.SetAuthCookie(ctx, cookie)
+	if err != nil {
 		return youtube.AuthStatus{}, err
 	}
-	return s.yt.SetAuthCookie(ctx, cookie)
+	if err := darwinsecurity.SaveSecret(keychainCookieAccount, cookie); err != nil {
+		_, _ = s.yt.ClearAuth(ctx)
+		return youtube.AuthStatus{}, err
+	}
+	return status, nil
 }
 
 func (s *Service) ClearStreamingAuth(ctx context.Context) (youtube.AuthStatus, error) {

@@ -58,8 +58,8 @@ func (p *Provider) GetPlaylist(ctx context.Context, id string) (catalog.Playlist
 	return playlist, err
 }
 
-func (p *Provider) GetTrack(_ context.Context, id string) (catalog.Track, error) {
-	return catalog.Track{ID: id, SourceType: "youtube"}, nil
+func (p *Provider) GetTrack(_ context.Context, _ string) (catalog.Track, error) {
+	return catalog.Track{}, catalog.ErrNotFound
 }
 
 func (p *Provider) SearchContinuation(ctx context.Context, query, continuation string) (catalog.SearchResults, error) {
