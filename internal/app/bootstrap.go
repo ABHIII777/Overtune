@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"overtune/internal/audio"
@@ -14,11 +16,15 @@ import (
 	"overtune/internal/library"
 	"overtune/internal/lyrics"
 	darwinaudio "overtune/internal/platform/darwin/audio"
+	darwinsecurity "overtune/internal/platform/darwin/security"
 	"overtune/internal/playback"
+	"overtune/internal/providers/youtube"
 	"overtune/internal/storage"
 	"overtune/internal/storage/repositories"
 	"overtune/internal/transition"
 )
+
+const keychainCookieAccount = "youtube_music_cookie"
 
 // AppInfo describes the running application metadata and subsystem readiness.
 type AppInfo struct {
@@ -27,28 +33,73 @@ type AppInfo struct {
 	Phase            string `json:"phase"`
 	CatalogSource    string `json:"catalogSource"`
 	AudioEngineReady bool   `json:"audioEngineReady"`
+	StreamingReady   bool   `json:"streamingReady"`
 }
 
 // Service is the Wails-bound backend facade exposed to the React frontend.
 // It delegates to focused internal subsystems without leaking provider details.
 type Service struct {
 	catalog  *catalog.Service
-	mock     *catalog.MockProvider
+	yt       *youtube.Provider
+	ytClient *youtube.AdapterClient
 	playback *playback.Controller
 	db       *sql.DB
 	repo     *repositories.LibraryRepository
 	scanner  *library.Scanner
+	artwork  *library.ArtworkCache
 	lyrics   *lyrics.Service
 	engine   *playback.Engine
+
+	streamMu    sync.Mutex
+	streamCache map[string]catalog.MediaSource
 }
 
-// NewService constructs the application service and wires internal subsystems.
+// NewService constructs the production application service, launching the Kotlin
+// streaming adapter if present, opening SQLite, and wiring Core Audio + FFmpeg.
 func NewService(onPlaybackChange playback.StateListener) *Service {
-	mockProvider := catalog.NewMockProvider()
-	catalogService := catalog.NewService(mockProvider)
+	var ytClient *youtube.AdapterClient
+	var ytProvider *youtube.Provider
+
+	if javaBin, jarPath, ok := locateStreamingAdapter(); ok {
+		if client, err := youtube.NewProcessClient(javaBin, jarPath); err == nil {
+			ytClient = client
+			ytProvider = youtube.NewProvider(client)
+			// Restore saved YouTube Music cookie from macOS Keychain if present.
+			if cookie, err := darwinsecurity.LoadSecret(keychainCookieAccount); err == nil && cookie != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_, _ = ytProvider.SetAuthCookie(ctx, cookie)
+				cancel()
+			}
+		}
+	}
+
+	return newServiceWithDeps(
+		onPlaybackChange,
+		ytProvider,
+		ytClient,
+		defaultDBPath(),
+		audio.NewFFmpegDecoder("ffmpeg"),
+		darwinaudio.NewCoreAudioOutput(),
+	)
+}
+
+// newServiceWithDeps builds a Service with explicit dependencies (used by tests and NewService).
+func newServiceWithDeps(
+	onPlaybackChange playback.StateListener,
+	provider catalog.MusicProvider,
+	ytClient *youtube.AdapterClient,
+	dbPath string,
+	decoder audio.Decoder,
+	output audio.OutputDevice,
+) *Service {
+	var catalogSvc *catalog.Service
+	if provider != nil {
+		catalogSvc = catalog.NewService(provider)
+	}
+	ytProv, _ := provider.(*youtube.Provider)
+
 	playbackController := playback.NewController(onPlaybackChange)
 
-	dbPath := defaultDBPath()
 	db, err := storage.OpenSQLite(dbPath)
 	if err != nil {
 		db, _ = storage.OpenSQLite(":memory:")
@@ -56,32 +107,111 @@ func NewService(onPlaybackChange playback.StateListener) *Service {
 
 	var repo *repositories.LibraryRepository
 	var scanner *library.Scanner
+	var artCache *library.ArtworkCache
 	var lyricsSvc *lyrics.Service
 	if db != nil {
 		repo = repositories.NewLibraryRepository(db)
 		scanner = library.NewScanner(repo, "ffprobe")
+		if cacheDir := defaultArtworkDir(); cacheDir != "" {
+			if c, err := library.NewArtworkCache(cacheDir); err == nil {
+				artCache = c
+				scanner.SetArtworkCache(c, "ffmpeg")
+			}
+		}
 		lyricsSvc = lyrics.NewService(db)
 	}
 
-	eng := playback.NewEngine(audio.NewFFmpegDecoder("ffmpeg"), darwinaudio.NewCoreAudioOutput())
-	playbackController.AttachAudioEngine(eng, func(ctx context.Context, track catalog.Track, _ bool) (playback.ResolvedStream, error) {
-		if track.SourceType == "local" && repo != nil {
-			p, err := repo.ResolveLocalPath(ctx, track.ID)
-			return playback.ResolvedStream{URL: p}, err
-		}
-		return playback.ResolvedStream{}, fmt.Errorf("no direct audio stream for %s", track.ID)
-	})
-
-	return &Service{
-		catalog:  catalogService,
-		mock:     mockProvider,
-		playback: playbackController,
-		db:       db,
-		repo:     repo,
-		scanner:  scanner,
-		lyrics:   lyricsSvc,
-		engine:   eng,
+	svc := &Service{
+		catalog:     catalogSvc,
+		yt:          ytProv,
+		ytClient:    ytClient,
+		playback:    playbackController,
+		db:          db,
+		repo:        repo,
+		scanner:     scanner,
+		artwork:     artCache,
+		lyrics:      lyricsSvc,
+		streamCache: make(map[string]catalog.MediaSource),
 	}
+
+	if decoder != nil && output != nil {
+		eng := playback.NewEngine(decoder, output)
+		svc.engine = eng
+		playbackController.AttachAudioEngine(eng, svc.resolveStream)
+	}
+
+	if repo != nil {
+		playbackController.SetQueuePersister(func(queue []catalog.Track, idx int) {
+			_ = repo.SaveQueue(context.Background(), queue, idx)
+		})
+		playbackController.SetFlowSettingsProvider(func() transition.FlowSettings {
+			return svc.GetFlowSettings(context.Background())
+		})
+		if q, idx, err := repo.LoadQueue(context.Background()); err == nil && len(q) > 0 {
+			playbackController.RestoreQueue(q, idx)
+		}
+	}
+
+	return svc
+}
+
+func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceRefresh bool) (playback.ResolvedStream, error) {
+	if track.SourceType == "local" && s.repo != nil {
+		p, err := s.repo.ResolveLocalPath(ctx, track.ID)
+		if err != nil {
+			return playback.ResolvedStream{}, err
+		}
+		return playback.ResolvedStream{URL: p}, nil
+	}
+
+	if s.catalog == nil {
+		return playback.ResolvedStream{}, errors.New("streaming provider unavailable")
+	}
+
+	nowMs := time.Now().UnixMilli()
+	if !forceRefresh {
+		s.streamMu.Lock()
+		cached, ok := s.streamCache[track.ID]
+		s.streamMu.Unlock()
+		if ok && cached.URL != "" && (cached.ExpiresAtEpochMs == 0 || cached.ExpiresAtEpochMs > nowMs+30000) {
+			return playback.ResolvedStream{URL: cached.URL, Headers: cached.Headers}, nil
+		}
+	}
+
+	media, err := s.catalog.ResolveTrack(ctx, track.ID)
+	if err != nil {
+		return playback.ResolvedStream{}, err
+	}
+	s.streamMu.Lock()
+	s.streamCache[track.ID] = media
+	s.streamMu.Unlock()
+
+	return playback.ResolvedStream{URL: media.URL, Headers: media.Headers}, nil
+}
+
+func locateStreamingAdapter() (string, string, bool) {
+	javaBin := "/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java"
+	if _, err := os.Stat(javaBin); err != nil {
+		javaBin = "java"
+	}
+
+	candidates := []string{
+		"streaming-adapter/build/libs/overtune-streaming-adapter-0.1.0.jar",
+	}
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(exeDir, "overtune-streaming-adapter-0.1.0.jar"),
+			filepath.Join(exeDir, "..", "Resources", "overtune-streaming-adapter-0.1.0.jar"),
+			filepath.Join(exeDir, "..", "streaming-adapter", "build", "libs", "overtune-streaming-adapter-0.1.0.jar"),
+		)
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			return javaBin, c, true
+		}
+	}
+	return "", "", false
 }
 
 func defaultDBPath() string {
@@ -92,42 +222,102 @@ func defaultDBPath() string {
 	return filepath.Join(cfg, "Overtune", "overtune.db")
 }
 
+func defaultArtworkDir() string {
+	cfg, err := os.UserCacheDir()
+	if err != nil || cfg == "" {
+		return ""
+	}
+	return filepath.Join(cfg, "Overtune", "artwork")
+}
+
 func (s *Service) GetAppInfo() AppInfo {
+	source := "local"
+	if s.catalog != nil {
+		source = "youtube+local"
+	}
 	return AppInfo{
 		Name:             "Overtune",
 		Version:          "0.1.0",
-		Phase:            "Phase 8 — Complete",
-		CatalogSource:    "mock+local",
+		Phase:            "Production",
+		CatalogSource:    source,
 		AudioEngineReady: s.playback.State().AudioEngineReady,
+		StreamingReady:   s.catalog != nil,
 	}
 }
 
 func (s *Service) GetHome(ctx context.Context) (catalog.HomeFeed, error) {
-	return s.catalog.GetHome(ctx)
+	if s.catalog == nil {
+		var recent []catalog.Track
+		if s.repo != nil {
+			recent, _ = s.repo.ListRecentHistory(ctx, 12)
+		}
+		return catalog.HomeFeed{RecentlyPlayed: recent}, nil
+	}
+	feed, err := s.catalog.GetHome(ctx)
+	if err != nil {
+		return catalog.HomeFeed{}, err
+	}
+	if s.repo != nil {
+		if recent, rErr := s.repo.ListRecentHistory(ctx, 8); rErr == nil {
+			feed.RecentlyPlayed = recent
+		}
+	}
+	return feed, nil
 }
 
 func (s *Service) GetExplore(ctx context.Context) (catalog.ExploreFeed, error) {
+	if s.catalog == nil {
+		return catalog.ExploreFeed{}, errors.New("streaming adapter unavailable")
+	}
 	return s.catalog.GetExplore(ctx)
 }
 
 func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResults, error) {
+	if s.catalog == nil {
+		return catalog.SearchResults{}, errors.New("streaming adapter unavailable")
+	}
 	return s.catalog.Search(ctx, query)
 }
 
 func (s *Service) GetAlbum(ctx context.Context, id string) (catalog.Album, error) {
+	if s.catalog == nil {
+		return catalog.Album{}, errors.New("streaming adapter unavailable")
+	}
 	return s.catalog.GetAlbum(ctx, id)
 }
 
 func (s *Service) GetArtist(ctx context.Context, id string) (catalog.Artist, error) {
+	if s.catalog == nil {
+		return catalog.Artist{}, errors.New("streaming adapter unavailable")
+	}
 	return s.catalog.GetArtist(ctx, id)
 }
 
 func (s *Service) GetPlaylist(ctx context.Context, id string) (catalog.Playlist, error) {
+	if s.repo != nil {
+		if pl, err := s.repo.GetPlaylistWithTracks(ctx, id); err == nil {
+			return pl, nil
+		}
+	}
+	if s.catalog == nil {
+		return catalog.Playlist{}, errors.New("playlist not found")
+	}
 	return s.catalog.GetPlaylist(ctx, id)
 }
 
 func (s *Service) GetPlaybackState() playback.State {
 	return s.playback.State()
+}
+
+func (s *Service) PlayTrackData(ctx context.Context, track catalog.Track, queue []catalog.Track) playback.State {
+	if s.repo != nil {
+		_ = s.repo.UpsertTrack(ctx, track)
+		for _, qt := range queue {
+			_ = s.repo.UpsertTrack(ctx, qt)
+		}
+		_ = s.repo.RecordHistory(ctx, track.ID)
+	}
+	return s.playback.PlayTrack(track, queue)
 }
 
 func (s *Service) PlayTrack(ctx context.Context, trackID string, queueIDs []string) (playback.State, error) {
@@ -153,9 +343,6 @@ func (s *Service) PlayTrack(ctx context.Context, trackID string, queueIDs []stri
 }
 
 func (s *Service) lookupTrack(ctx context.Context, trackID string) (catalog.Track, error) {
-	if t, err := s.catalog.GetTrack(ctx, trackID); err == nil {
-		return t, nil
-	}
 	if s.repo != nil {
 		tracks, err := s.repo.ListTracks(ctx, "")
 		if err == nil {
@@ -164,6 +351,11 @@ func (s *Service) lookupTrack(ctx context.Context, trackID string) (catalog.Trac
 					return t, nil
 				}
 			}
+		}
+	}
+	if s.catalog != nil {
+		if t, err := s.catalog.GetTrack(ctx, trackID); err == nil {
+			return t, nil
 		}
 	}
 	return catalog.Track{}, catalog.ErrNotFound
@@ -213,6 +405,28 @@ func (s *Service) AddToQueue(ctx context.Context, trackID string) (playback.Stat
 	return s.playback.AddToQueue(track), nil
 }
 
+func (s *Service) AddTrackDataToQueue(ctx context.Context, track catalog.Track) playback.State {
+	if s.repo != nil {
+		_ = s.repo.UpsertTrack(ctx, track)
+	}
+	return s.playback.AddToQueue(track)
+}
+
+func (s *Service) PlayNextTrack(ctx context.Context, track catalog.Track) playback.State {
+	if s.repo != nil {
+		_ = s.repo.UpsertTrack(ctx, track)
+	}
+	return s.playback.PlayNext(track)
+}
+
+func (s *Service) ReorderQueue(fromIndex, toIndex int) playback.State {
+	return s.playback.ReorderQueue(fromIndex, toIndex)
+}
+
+func (s *Service) PlayQueueIndex(index int) playback.State {
+	return s.playback.PlayAt(index)
+}
+
 func (s *Service) RemoveFromQueue(index int) playback.State {
 	return s.playback.RemoveFromQueue(index)
 }
@@ -221,17 +435,53 @@ func (s *Service) ClearQueue() playback.State {
 	return s.playback.ClearQueue()
 }
 
-func (s *Service) ToggleLike(ctx context.Context, trackID string) (catalog.Track, error) {
-	updated, err := s.mock.ToggleLike(trackID)
+func (s *Service) ToggleLikeTrack(ctx context.Context, track catalog.Track) (catalog.Track, error) {
+	if s.repo == nil {
+		return track, errors.New("database unavailable")
+	}
+	if err := s.repo.UpsertTrack(ctx, track); err != nil {
+		return track, err
+	}
+	liked, err := s.repo.IsLiked(ctx, track.ID)
 	if err != nil {
-		return catalog.Track{}, err
+		return track, err
 	}
-	if s.repo != nil {
-		_ = s.repo.UpsertTrack(ctx, updated)
-		_ = s.repo.SetLiked(ctx, updated.ID, updated.IsLiked)
+	nextLiked := !liked
+	if err := s.repo.SetLiked(ctx, track.ID, nextLiked); err != nil {
+		return track, err
 	}
-	s.playback.SyncLikedTrack(updated)
-	return updated, nil
+	track.IsLiked = nextLiked
+	s.playback.SyncLikedTrack(track)
+	return track, nil
+}
+
+func (s *Service) ToggleLike(ctx context.Context, trackID string) (catalog.Track, error) {
+	track, err := s.lookupTrack(ctx, trackID)
+	if err != nil {
+		track = catalog.Track{ID: trackID, Title: trackID, SourceType: "youtube"}
+	}
+	return s.ToggleLikeTrack(ctx, track)
+}
+
+func (s *Service) ListLikedTracks(ctx context.Context) ([]catalog.Track, error) {
+	if s.repo == nil {
+		return []catalog.Track{}, nil
+	}
+	return s.repo.ListLikedTracks(ctx)
+}
+
+func (s *Service) ListAllLibraryTracks(ctx context.Context) ([]catalog.Track, error) {
+	if s.repo == nil {
+		return []catalog.Track{}, nil
+	}
+	return s.repo.ListTracks(ctx, "")
+}
+
+func (s *Service) ListRecentHistory(ctx context.Context) ([]catalog.Track, error) {
+	if s.repo == nil {
+		return []catalog.Track{}, nil
+	}
+	return s.repo.ListRecentHistory(ctx, 30)
 }
 
 func (s *Service) GetFlowSettings(ctx context.Context) transition.FlowSettings {
@@ -267,7 +517,26 @@ func (s *Service) GetLyrics(ctx context.Context, trackID string) lyrics.LyricsRe
 	if s.repo != nil {
 		localPath, _ = s.repo.ResolveLocalPath(ctx, trackID)
 	}
-	return s.lyrics.GetLyrics(ctx, trackID, localPath)
+	res := s.lyrics.GetLyrics(ctx, trackID, localPath)
+	if res.Available {
+		return res
+	}
+	if s.yt != nil {
+		if provRes, err := s.yt.GetLyrics(ctx, trackID); err == nil && provRes.Available {
+			lines := lyrics.ParseLRC(provRes.SyncedLRC)
+			out := lyrics.LyricsResult{
+				TrackID:     trackID,
+				PlainLyrics: provRes.PlainLyrics,
+				Lines:       lines,
+				IsSynced:    len(lines) > 0,
+				Source:      provRes.Source,
+				Available:   true,
+			}
+			_ = s.lyrics.SaveCache(ctx, out, provRes.SyncedLRC)
+			return out
+		}
+	}
+	return res
 }
 
 func (s *Service) ScanLocalFolder(ctx context.Context, folderPath string) (library.ScanSummary, error) {
@@ -299,6 +568,16 @@ func (s *Service) CreatePlaylist(ctx context.Context, title, description string)
 	return s.repo.CreatePlaylist(ctx, id, title, description)
 }
 
+func (s *Service) AddTrackToPlaylist(ctx context.Context, playlistID string, track catalog.Track) error {
+	if s.repo == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	if err := s.repo.UpsertTrack(ctx, track); err != nil {
+		return err
+	}
+	return s.repo.AddTrackToPlaylist(ctx, playlistID, track.ID)
+}
+
 func (s *Service) ListUserPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
 	if s.repo == nil {
 		return []catalog.Playlist{}, nil
@@ -306,10 +585,43 @@ func (s *Service) ListUserPlaylists(ctx context.Context) ([]catalog.Playlist, er
 	return s.repo.ListPlaylists(ctx)
 }
 
-// Shutdown cleanly closes the audio engine and database.
+func (s *Service) SetStreamingAuth(ctx context.Context, cookie string) (youtube.AuthStatus, error) {
+	if s.yt == nil {
+		return youtube.AuthStatus{}, errors.New("streaming adapter unavailable")
+	}
+	if err := darwinsecurity.SaveSecret(keychainCookieAccount, cookie); err != nil {
+		return youtube.AuthStatus{}, err
+	}
+	return s.yt.SetAuthCookie(ctx, cookie)
+}
+
+func (s *Service) ClearStreamingAuth(ctx context.Context) (youtube.AuthStatus, error) {
+	_ = darwinsecurity.DeleteSecret(keychainCookieAccount)
+	if s.yt == nil {
+		return youtube.AuthStatus{}, nil
+	}
+	return s.yt.ClearAuth(ctx)
+}
+
+func (s *Service) GetStreamingAuthStatus(ctx context.Context) youtube.AuthStatus {
+	if s.yt == nil {
+		return youtube.AuthStatus{}
+	}
+	st, err := s.yt.AuthStatus(ctx)
+	if err != nil {
+		return youtube.AuthStatus{}
+	}
+	return st
+}
+
+// Shutdown cleanly closes the audio engine, streaming adapter, and database.
 func (s *Service) Shutdown() {
+	s.playback.Close()
 	if s.engine != nil {
 		_ = s.engine.Close()
+	}
+	if s.ytClient != nil {
+		_ = s.ytClient.Close()
 	}
 	if s.db != nil {
 		_ = s.db.Close()

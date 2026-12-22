@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Play } from "lucide-react";
-import { overtuneClient, type Album, type Playlist } from "../services/overtuneClient";
+import { overtuneClient, type Album, type Playlist, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -13,7 +13,7 @@ interface CollectionPageProps {
 
 export function CollectionPage({ kind, id }: CollectionPageProps) {
   const navigate = useUIStore((s) => s.navigate);
-  const { state, playTrack, addToQueue } = usePlayback();
+  const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery<Album | Playlist>({
@@ -22,9 +22,10 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
       kind === "album" ? overtuneClient.getAlbum(id) : overtuneClient.getPlaylist(id),
   });
 
-  const handleToggleLike = async (trackId: string) => {
-    await overtuneClient.toggleLike(trackId);
+  const handleToggleLike = async (track: Track) => {
+    await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
   if (isLoading || !data) {
@@ -68,10 +69,7 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
               disabled={tracks.length === 0}
               onClick={() => {
                 if (tracks.length > 0) {
-                  void playTrack(
-                    tracks[0].id,
-                    tracks.map((t) => t.id),
-                  );
+                  void playTrackData(tracks[0], tracks);
                 }
               }}
               className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-sm font-medium text-zinc-950 transition hover:scale-[1.02] active:scale-[0.98] disabled:opacity-40"
@@ -91,14 +89,9 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
             index={idx}
             isCurrent={state.currentTrack?.id === track.id}
             isPlaying={state.status === Status.StatusPlaying}
-            onPlay={(t) =>
-              void playTrack(
-                t.id,
-                tracks.map((item) => item.id),
-              )
-            }
-            onToggleLike={handleToggleLike}
-            onAddToQueue={(tid) => void addToQueue(tid)}
+            onPlay={(t) => void playTrackData(t, tracks)}
+            onToggleLike={() => void handleToggleLike(track)}
+            onAddToQueue={() => void addTrackDataToQueue(track)}
           />
         ))}
       </div>

@@ -7,25 +7,23 @@ import { AlbumCard } from "../components/ui/AlbumCard";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 
 export function HomePage() {
-  const { state, playTrack, addToQueue } = usePlayback();
+  const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const navigate = useUIStore((s) => s.navigate);
   const queryClient = useQueryClient();
 
-  const { data: home, isLoading } = useQuery({
+  const { data: home, isLoading, isError, error } = useQuery({
     queryKey: ["catalog", "home"],
     queryFn: () => overtuneClient.getHome(),
   });
 
-  const handleToggleLike = async (trackId: string) => {
-    await overtuneClient.toggleLike(trackId);
+  const handleToggleLike = async (track: Track) => {
+    await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
   const playFromList = (track: Track, list: Track[]) => {
-    void playTrack(
-      track.id,
-      list.map((t) => t.id),
-    );
+    void playTrackData(track, list);
   };
 
   if (isLoading || !home) {
@@ -57,7 +55,7 @@ export function HomePage() {
           </h1>
         </div>
         <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs text-zinc-400">
-          Mock Catalog · Phase 1
+          {isError ? `Streaming offline: ${String(error)}` : "YouTube Music + Local"}
         </span>
       </header>
 
@@ -74,8 +72,8 @@ export function HomePage() {
               isCurrent={state.currentTrack?.id === track.id}
               isPlaying={state.status === Status.StatusPlaying}
               onPlay={(t) => playFromList(t, quickPicks)}
-              onToggleLike={handleToggleLike}
-              onAddToQueue={(id) => void addToQueue(id)}
+              onToggleLike={() => void handleToggleLike(track)}
+              onAddToQueue={() => void addTrackDataToQueue(track)}
             />
           ))}
         </div>

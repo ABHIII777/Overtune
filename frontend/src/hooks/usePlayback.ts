@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { overtuneClient, type PlaybackState } from "../services/overtuneClient";
+import { overtuneClient, type PlaybackState, type Track } from "../services/overtuneClient";
 import {
   RepeatMode,
   Status,
@@ -22,6 +22,9 @@ const FALLBACK_STATE: PlaybackState = {
   queue: [],
   queueIndex: -1,
   audioEngineReady: false,
+  buffering: false,
+  lastError: "",
+  flowStatus: "",
 };
 
 export function usePlayback() {
@@ -48,6 +51,16 @@ export function usePlayback() {
     state,
     playTrack: async (trackId: string, queueIds: string[] = []) =>
       sync(await overtuneClient.playTrack(trackId, queueIds)),
+    playTrackData: async (track: Track, queue: Track[] = []) =>
+      sync(await overtuneClient.playTrackData(track, queue)),
+    playQueueIndex: async (index: number) =>
+      sync(await overtuneClient.playQueueIndex(index)),
+    reorderQueue: async (fromIndex: number, toIndex: number) =>
+      sync(await overtuneClient.reorderQueue(fromIndex, toIndex)),
+    playNextTrack: async (track: Track) =>
+      sync(await overtuneClient.playNextTrack(track)),
+    addTrackDataToQueue: async (track: Track) =>
+      sync(await overtuneClient.addTrackDataToQueue(track)),
     togglePlayPause: async () => sync(await overtuneClient.togglePlayPause()),
     nextTrack: async () => sync(await overtuneClient.nextTrack()),
     previousTrack: async () => sync(await overtuneClient.previousTrack()),

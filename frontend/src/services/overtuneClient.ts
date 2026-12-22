@@ -14,11 +14,13 @@ import type { State as PlaybackState } from "../../bindings/overtune/internal/pl
 import type { FlowSettings } from "../../bindings/overtune/internal/transition/models";
 import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/models";
 import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
+import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
 
 export type {
   AppInfo,
   Album,
   Artist,
+  AuthStatus,
   ExploreFeed,
   FlowSettings,
   HomeFeed,
@@ -41,6 +43,13 @@ export const overtuneClient = {
   getPlaybackState: () => AppBindings.GetPlaybackState(),
   playTrack: (trackId: string, queueIds: string[] = []) =>
     AppBindings.PlayTrack(trackId, queueIds),
+  playTrackData: (track: Track, queue: Track[] = []) =>
+    AppBindings.PlayTrackData(track, queue),
+  playQueueIndex: (index: number) => AppBindings.PlayQueueIndex(index),
+  reorderQueue: (fromIndex: number, toIndex: number) =>
+    AppBindings.ReorderQueue(fromIndex, toIndex),
+  playNextTrack: (track: Track) => AppBindings.PlayNextTrack(track),
+  addTrackDataToQueue: (track: Track) => AppBindings.AddTrackDataToQueue(track),
   togglePlayPause: () => AppBindings.TogglePlayPause(),
   nextTrack: () => AppBindings.NextTrack(),
   previousTrack: () => AppBindings.PreviousTrack(),
@@ -54,6 +63,10 @@ export const overtuneClient = {
   removeFromQueue: (index: number) => AppBindings.RemoveFromQueue(index),
   clearQueue: () => AppBindings.ClearQueue(),
   toggleLike: (trackId: string) => AppBindings.ToggleLike(trackId),
+  toggleLikeTrack: (track: Track) => AppBindings.ToggleLikeTrack(track),
+  listLikedTracks: () => AppBindings.ListLikedTracks(),
+  listAllLibraryTracks: () => AppBindings.ListAllLibraryTracks(),
+  listRecentHistory: () => AppBindings.ListRecentHistory(),
   getFlowSettings: () => AppBindings.GetFlowSettings(),
   updateFlowSettings: (settings: FlowSettings) => AppBindings.UpdateFlowSettings(settings),
   getLyrics: (trackId: string) => AppBindings.GetLyrics(trackId),
@@ -62,7 +75,12 @@ export const overtuneClient = {
   listLocalFolders: () => AppBindings.ListLocalFolders(),
   createPlaylist: (title: string, description: string) =>
     AppBindings.CreatePlaylist(title, description),
+  addTrackToPlaylist: (playlistId: string, track: Track) =>
+    AppBindings.AddTrackToPlaylist(playlistId, track),
   listUserPlaylists: () => AppBindings.ListUserPlaylists(),
+  setStreamingAuth: (cookie: string) => AppBindings.SetStreamingAuth(cookie),
+  clearStreamingAuth: () => AppBindings.ClearStreamingAuth(),
+  getStreamingAuthStatus: () => AppBindings.GetStreamingAuthStatus(),
   subscribePlaybackState: (handler: (state: PlaybackState) => void) => {
     const off = Events.On("playback:state", (ev: { data: PlaybackState }) => {
       if (ev?.data) {

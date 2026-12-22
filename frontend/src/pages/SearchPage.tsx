@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search as SearchIcon, X } from "lucide-react";
-import { overtuneClient } from "../services/overtuneClient";
+import { overtuneClient, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -11,17 +11,19 @@ export function SearchPage() {
   const searchQuery = useUIStore((s) => s.searchQuery);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
   const navigate = useUIStore((s) => s.navigate);
-  const { state, playTrack, addToQueue } = usePlayback();
+  const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
 
   const { data: results, isLoading } = useQuery({
     queryKey: ["catalog", "search", searchQuery],
     queryFn: () => overtuneClient.search(searchQuery),
+    enabled: searchQuery.trim().length > 0,
   });
 
-  const handleToggleLike = async (trackId: string) => {
-    await overtuneClient.toggleLike(trackId);
+  const handleToggleLike = async (track: Track) => {
+    await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
   const tracks = results?.tracks ?? [];
@@ -93,14 +95,9 @@ export function SearchPage() {
                     track={track}
                     isCurrent={state.currentTrack?.id === track.id}
                     isPlaying={state.status === Status.StatusPlaying}
-                    onPlay={(t) =>
-                      void playTrack(
-                        t.id,
-                        tracks.map((item) => item.id),
-                      )
-                    }
-                    onToggleLike={handleToggleLike}
-                    onAddToQueue={(id) => void addToQueue(id)}
+                    onPlay={(t) => void playTrackData(t, tracks)}
+                    onToggleLike={() => void handleToggleLike(track)}
+                    onAddToQueue={() => void addTrackDataToQueue(track)}
                   />
                 ))}
               </div>

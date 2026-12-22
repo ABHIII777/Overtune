@@ -1,19 +1,18 @@
-import { Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2, X } from "lucide-react";
 import { usePlayback } from "../hooks/usePlayback";
 import { formatDuration } from "../utils/format";
 
 export function QueuePage() {
-  const { state, playTrack, removeFromQueue, clearQueue } = usePlayback();
+  const { state, playQueueIndex, reorderQueue, removeFromQueue, clearQueue } = usePlayback();
   const queue = state.queue ?? [];
 
   return (
     <div className="space-y-6 p-6 pb-10">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Queue</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Queue</h1>
           <p className="mt-1 text-xs text-zinc-500">
-            {queue.length} {queue.length === 1 ? "track" : "tracks"} · Managed by Go
-            playback controller
+            {queue.length} {queue.length === 1 ? "track" : "tracks"} · Persisted in SQLite
           </p>
         </div>
 
@@ -54,12 +53,7 @@ export function QueuePage() {
                 />
                 <button
                   type="button"
-                  onClick={() =>
-                    void playTrack(
-                      track.id,
-                      queue.map((t) => t.id),
-                    )
-                  }
+                  onClick={() => void playQueueIndex(idx)}
                   className="min-w-0 flex-1 text-left"
                 >
                   <p
@@ -74,6 +68,24 @@ export function QueuePage() {
                 <span className="text-xs tabular-nums text-zinc-500">
                   {formatDuration(track.durationMs)}
                 </span>
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => void reorderQueue(idx, idx - 1)}
+                  aria-label={`Move ${track.title} up`}
+                  className="rounded p-1 text-zinc-500 opacity-0 transition group-hover:opacity-100 hover:bg-white/10 hover:text-zinc-200 disabled:opacity-20"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === queue.length - 1}
+                  onClick={() => void reorderQueue(idx, idx + 1)}
+                  aria-label={`Move ${track.title} down`}
+                  className="rounded p-1 text-zinc-500 opacity-0 transition group-hover:opacity-100 hover:bg-white/10 hover:text-zinc-200 disabled:opacity-20"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => void removeFromQueue(idx)}

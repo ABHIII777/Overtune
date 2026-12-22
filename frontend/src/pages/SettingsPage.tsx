@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { overtuneClient, type FlowSettings } from "../services/overtuneClient";
 import { useUIStore, type ThemeMode } from "../stores/uiStore";
@@ -12,6 +13,8 @@ export function SettingsPage() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
   const queryClient = useQueryClient();
+  const [cookieInput, setCookieInput] = useState("");
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
 
   const { data: info } = useQuery({
     queryKey: ["app", "info"],
@@ -23,11 +26,35 @@ export function SettingsPage() {
     queryFn: () => overtuneClient.getFlowSettings(),
   });
 
+  const { data: authStatus } = useQuery({
+    queryKey: ["streaming", "auth"],
+    queryFn: () => overtuneClient.getStreamingAuthStatus(),
+  });
+
   const updateFlow = async (patch: Partial<FlowSettings>) => {
     if (!flow) return;
     const next = { ...flow, ...patch };
     queryClient.setQueryData(["settings", "flow"], next);
     await overtuneClient.updateFlowSettings(next);
+  };
+
+  const handleSaveCookie = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cookieInput.trim()) return;
+    try {
+      await overtuneClient.setStreamingAuth(cookieInput.trim());
+      setCookieInput("");
+      setAuthMsg("Credentials saved in macOS Keychain.");
+      await queryClient.invalidateQueries({ queryKey: ["streaming", "auth"] });
+    } catch (err) {
+      setAuthMsg(`Failed: ${String(err)}`);
+    }
+  };
+
+  const handleClearAuth = async () => {
+    await overtuneClient.clearStreamingAuth();
+    setAuthMsg("Credentials cleared from macOS Keychain.");
+    await queryClient.invalidateQueries({ queryKey: ["streaming", "auth"] });
   };
 
   return (
@@ -120,16 +147,58 @@ export function SettingsPage() {
         )}
       </div>
 
-      {/* Audio & System Status */}
+      {/* Streaming Account (macOS Keychain) */}
+      <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-medium">YouTube Music Session</h2>
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Optional cookie stored securely in macOS Keychain; never exposed to the UI.
+            </p>
+          </div>
+          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
+            {authStatus?.authenticated ? "Authenticated" : "Guest"}
+          </span>
+        </div>
+
+        <form onSubmit={handleSaveCookie} className="flex gap-2">
+          <input
+            type="password"
+            value={cookieInput}
+            onChange={(e) => setCookieInput(e.target.value)}
+            placeholder="Paste YouTube Music Cookie header..."
+            className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-sky-500/50"
+          />
+          <button
+            type="submit"
+            className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200"
+          >
+            Save
+          </button>
+          {authStatus?.authenticated && (
+            <button
+              type="button"
+              onClick={() => void handleClearAuth()}
+              className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/10"
+            >
+              Clear
+            </button>
+          )}
+        </form>
+        {authMsg && <p className="text-xs text-sky-400">{authMsg}</p>}
+      </div>
+
+      {/* Audio & Streaming Status */}
       <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
         <div className="pr-4">
-          <h2 className="text-sm font-medium">Audio Engine</h2>
+          <h2 className="text-sm font-medium">Audio & Streaming Subsystems</h2>
           <p className="mt-0.5 text-xs text-zinc-500">
-            FFmpeg out-of-process PCM decoder + macOS Core Audio output.
+            FFmpeg PCM decoder + macOS Core Audio + Kotlin/JVM InnerTube adapter.
           </p>
         </div>
         <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
-          {info?.audioEngineReady ? "Ready" : "Standby"}
+          {info?.audioEngineReady ? "Audio Ready" : "Standby"} ·{" "}
+          {info?.streamingReady ? "Streaming Ready" : "Offline"}
         </span>
       </div>
     </div>
