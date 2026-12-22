@@ -12,4 +12,5 @@ type MusicProvider interface {
 	GetArtist(ctx context.Context, id string) (Artist, error)
 	GetPlaylist(ctx context.Context, id string) (Playlist, error)
 	GetTrack(ctx context.Context, id string) (Track, error)
+	ResolveTrack(ctx context.Context, id string) (MediaSource, error)
 }

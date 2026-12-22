@@ -391,6 +391,10 @@ func (m *MockProvider) GetTrack(_ context.Context, id string) (Track, error) {
 	return Track{}, ErrNotFound
 }
 
+func (m *MockProvider) ResolveTrack(_ context.Context, _ string) (MediaSource, error) {
+	return MediaSource{}, errors.New("mock provider does not supply playable audio streams")
+}
+
 // ToggleLike flips the liked flag on a mock track and returns the updated track.
 func (m *MockProvider) ToggleLike(id string) (Track, error) {
 	m.mu.Lock()
