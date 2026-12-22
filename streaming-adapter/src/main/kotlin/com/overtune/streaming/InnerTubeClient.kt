@@ -777,6 +777,24 @@ class InnerTubeClient(
         return null
     }
 
+    private fun findArrayByKey(element: JsonElement?, key: String): JsonArray? {
+        when (element) {
+            is JsonObject -> {
+                (element[key] as? JsonArray)?.let { return it }
+                for (v in element.values) {
+                    findArrayByKey(v, key)?.let { return it }
+                }
+            }
+            is JsonArray -> {
+                for (v in element) {
+                    findArrayByKey(v, key)?.let { return it }
+                }
+            }
+            else -> Unit
+        }
+        return null
+    }
+
     private fun extractText(element: JsonElement?): String? {
         val obj = element as? JsonObject ?: return null
         obj["simpleText"]?.jsonPrimitive?.contentOrNull?.let { return it }
@@ -787,14 +805,18 @@ class InnerTubeClient(
 
     private fun extractThumbnail(obj: JsonObject?): String {
         if (obj == null) return ""
-        val thumbs = findObjectByKey(obj, "thumbnails")
-        val array = obj["thumbnail"]?.jsonObject
+        val array = obj["thumbnailRenderer"]?.jsonObject
             ?.get("musicThumbnailRenderer")?.jsonObject
             ?.get("thumbnail")?.jsonObject
             ?.get("thumbnails")?.jsonArray
-            ?: thumbs?.get("thumbnails")?.jsonArray
+            ?: obj["thumbnail"]?.jsonObject
+                ?.get("musicThumbnailRenderer")?.jsonObject
+                ?.get("thumbnail")?.jsonObject
+                ?.get("thumbnails")?.jsonArray
+            ?: findArrayByKey(obj, "thumbnails")
             ?: return ""
-        return array.lastOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val raw = array.lastOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
+        return if (raw.startsWith("//")) "https:$raw" else raw
     }
 
     private fun webRemixContext(): JsonObject = buildJsonObject {
