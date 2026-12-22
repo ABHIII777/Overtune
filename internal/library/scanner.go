@@ -89,8 +89,13 @@ func (s *Scanner) ScanFolderWithProgress(
 
 	var summary ScanSummary
 	seen := make(map[string]bool)
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	hadWalkErr := false
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			hadWalkErr = true
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		if ctx.Err() != nil {
@@ -111,6 +116,10 @@ func (s *Scanner) ScanFolderWithProgress(
 			return nil
 		}
 
+		if prevSize, prevMod, exists, _ := s.repo.GetLocalFileMeta(ctx, path); exists && prevSize == info.Size() && prevMod == info.ModTime().Unix() {
+			return nil
+		}
+
 		track := s.extractMetadata(ctx, path, d.Name())
 		if s.artwork != nil {
 			if artPath := s.extractEmbeddedArtwork(ctx, path, track.ID); artPath != "" {
@@ -126,7 +135,7 @@ func (s *Scanner) ScanFolderWithProgress(
 		summary.AddedTracks++
 		return nil
 	})
-	if err == nil {
+	if err == nil && !hadWalkErr {
 		if missing, mErr := s.repo.MarkMissingLocalFiles(ctx, root, seen); mErr == nil {
 			summary.MissingFiles = missing
 		}
@@ -135,7 +144,7 @@ func (s *Scanner) ScanFolderWithProgress(
 }
 
 func (s *Scanner) extractEmbeddedArtwork(ctx context.Context, audioPath, trackID string) string {
-	if cached, ok := s.artwork.Get(trackID); ok && len(cached) > 0 {
+	if s.artwork.Exists(trackID) {
 		return "file://" + s.artwork.PathForKey(trackID)
 	}
 	cmd := exec.CommandContext(ctx, s.ffmpegPath,
@@ -180,21 +189,22 @@ func (s *Scanner) extractMetadata(ctx context.Context, path, fallbackName string
 			if durSec, err := strconv.ParseFloat(parsed.Format.Duration, 64); err == nil {
 				durationMs = int64(durSec * 1000)
 			}
+			lowerTags := make(map[string]string, len(parsed.Format.Tags))
 			for k, v := range parsed.Format.Tags {
-				switch strings.ToLower(k) {
-				case "title":
-					if v != "" {
-						title = v
-					}
-				case "artist", "album_artist":
-					if v != "" {
-						artist = v
-					}
-				case "album":
-					if v != "" {
-						album = v
-					}
+				if v != "" {
+					lowerTags[strings.ToLower(k)] = v
 				}
+			}
+			if v := lowerTags["title"]; v != "" {
+				title = v
+			}
+			if v := lowerTags["artist"]; v != "" {
+				artist = v
+			} else if v := lowerTags["album_artist"]; v != "" {
+				artist = v
+			}
+			if v := lowerTags["album"]; v != "" {
+				album = v
 			}
 		}
 	}

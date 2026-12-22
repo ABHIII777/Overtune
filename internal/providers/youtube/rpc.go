@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -119,6 +120,10 @@ func (c *AdapterClient) readLoop(stdout io.Reader) {
 		}
 	}
 
+	if scanErr := scanner.Err(); scanErr != nil {
+		fmt.Fprintf(os.Stderr, "[overtune] streaming adapter readLoop error: %v\n", scanErr)
+	}
+
 	// Wake any remaining callers if the stream closes unexpectedly.
 	c.pendingMu.Lock()
 	for id, ch := range c.pending {
@@ -168,6 +173,16 @@ func (c *AdapterClient) Call(ctx context.Context, method string, params map[stri
 	}
 
 	select {
+	case <-c.done:
+		c.pendingMu.Lock()
+		delete(c.pending, id)
+		c.pendingMu.Unlock()
+		return &RPCError{
+			Code:      -32099,
+			Message:   "streaming adapter stream closed",
+			Category:  "adapter_closed",
+			Retryable: true,
+		}
 	case <-ctx.Done():
 		c.pendingMu.Lock()
 		delete(c.pending, id)
@@ -200,16 +215,34 @@ func (c *AdapterClient) Health(ctx context.Context) (HealthStatus, error) {
 	return status, err
 }
 
-// Close shuts down the adapter stdin and waits for the process if managed.
+// Close shuts down the adapter stdin and waits up to 2s before killing a hung process.
 func (c *AdapterClient) Close() error {
 	if c.closed.Swap(true) {
 		return nil
 	}
 	err := c.stdin.Close()
-	if c.cmd != nil && c.cmd.Process != nil {
-		_ = c.cmd.Wait()
+
+	select {
+	case <-c.done:
+	case <-time.After(2 * time.Second):
+		if c.cmd != nil && c.cmd.Process != nil {
+			_ = c.cmd.Process.Kill()
+		}
+		<-c.done
 	}
-	<-c.done
+
+	if c.cmd != nil && c.cmd.Process != nil {
+		waitDone := make(chan struct{})
+		go func() {
+			_ = c.cmd.Wait()
+			close(waitDone)
+		}()
+		select {
+		case <-waitDone:
+		case <-time.After(2 * time.Second):
+			_ = c.cmd.Process.Kill()
+		}
+	}
 	return err
 }
 

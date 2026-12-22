@@ -21,7 +21,12 @@ func NewArtworkCache(dir string) (*ArtworkCache, error) {
 
 func (c *ArtworkCache) PathForKey(key string) string {
 	sum := sha256.Sum256([]byte(key))
-	return filepath.Join(c.dir, hex.EncodeToString(sum[:16])+".img")
+	return filepath.Join(c.dir, hex.EncodeToString(sum[:16])+".jpg")
+}
+
+func (c *ArtworkCache) Exists(key string) bool {
+	info, err := os.Stat(c.PathForKey(key))
+	return err == nil && !info.IsDir() && info.Size() > 0
 }
 
 func (c *ArtworkCache) Put(key string, data []byte) (string, error) {

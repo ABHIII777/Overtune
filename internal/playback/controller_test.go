@@ -47,7 +47,7 @@ func TestControllerPlayNextPreviousSeek(t *testing.T) {
 		t.Fatalf("expected t2 at index 1, got %+v", state)
 	}
 
-	state = ctrl.Seek(5000)
+	state = ctrl.SeekTo(5000)
 	if state.PositionMs != 5000 {
 		t.Fatalf("expected position 5000, got %d", state.PositionMs)
 	}
@@ -149,7 +149,7 @@ func TestControllerConcurrentStress(t *testing.T) {
 			for i := 0; i < 25; i++ {
 				ctrl.PlayTrack(tracks[i%len(tracks)], tracks)
 				ctrl.TogglePlayPause()
-				ctrl.Seek(int64(i * 1000))
+				ctrl.SeekTo(int64(i * 1000))
 				ctrl.Next()
 				ctrl.Previous()
 				ctrl.ReorderQueue(0, 2)
@@ -210,7 +210,7 @@ func TestRestoreQueueTogglePlayPauseAndSeekWhilePaused(t *testing.T) {
 	if ctrl.State().Status != StatusPaused {
 		t.Fatalf("expected paused, got %s", ctrl.State().Status)
 	}
-	ctrl.Seek(50)
+	ctrl.SeekTo(50)
 	time.Sleep(100 * time.Millisecond)
 	if ctrl.State().Status != StatusPaused {
 		t.Fatalf("expected status to remain paused after Seek, got %s", ctrl.State().Status)
