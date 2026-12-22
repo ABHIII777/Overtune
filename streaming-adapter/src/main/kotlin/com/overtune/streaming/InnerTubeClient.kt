@@ -41,8 +41,10 @@ class InnerTubeClient(
         private const val ORIGIN = "https://music.youtube.com"
         private const val WEB_REMIX_VERSION = "1.20250212.01.00"
         private const val ANDROID_MUSIC_VERSION = "7.29.52"
+        private const val ANDROID_VR_VERSION = "1.62.27"
         private const val IOS_VERSION = "20.10.4"
         private const val WEB_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+        private const val ANDROID_VR_UA = "com.google.android.apps.youtube.vr.oculus/$ANDROID_VR_VERSION (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
         private const val IOS_UA = "com.google.ios.youtube/$IOS_VERSION (iPhone16,2; U; CPU iOS 18_3 like Mac OS X;)"
         private const val ANDROID_UA = "com.google.android.apps.youtube.music/$ANDROID_MUSIC_VERSION (Linux; U; Android 14)"
     }
@@ -146,13 +148,10 @@ class InnerTubeClient(
         return parseLyricsBrowse(videoId, browseRoot)
     }
 
-    /**
-     * Resolves a playable audio stream for videoId, trying IOS first (which typically
-     * serves direct un-ciphered adaptiveFormats URLs) and falling back to ANDROID_MUSIC.
-     */
     suspend fun resolveTrack(videoId: String, quality: String = "high"): MediaSourceDto {
         val attempts: List<Pair<JsonObject, String>> = listOf(
             iosContext() to IOS_UA,
+            androidVrContext() to ANDROID_VR_UA,
             androidMusicContext() to ANDROID_UA,
         )
 
@@ -169,8 +168,7 @@ class InnerTubeClient(
                 return parseMediaSource(videoId, root, quality, ua)
             } catch (e: AdapterException) {
                 lastError = e
-                // Do not retry other clients on hard DRM or auth errors.
-                if (e.category == "drm_protected" || e.category == "auth_required") {
+                if (e.category == "drm_protected") {
                     throw e
                 }
             }
@@ -697,6 +695,20 @@ class InnerTubeClient(
         put("client", buildJsonObject {
             put("clientName", "WEB_REMIX")
             put("clientVersion", WEB_REMIX_VERSION)
+            put("hl", "en")
+            put("gl", "US")
+        })
+    }
+
+    private fun androidVrContext(): JsonObject = buildJsonObject {
+        put("client", buildJsonObject {
+            put("clientName", "ANDROID_VR")
+            put("clientVersion", ANDROID_VR_VERSION)
+            put("deviceMake", "Oculus")
+            put("deviceModel", "Quest 3")
+            put("osName", "Android")
+            put("osVersion", "12L")
+            put("androidSdkVersion", 32)
             put("hl", "en")
             put("gl", "US")
         })

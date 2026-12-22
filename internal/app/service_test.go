@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"overtune/internal/audio"
 	"overtune/internal/catalog"
+	darwinaudio "overtune/internal/platform/darwin/audio"
 	"overtune/internal/transition"
 )
 
@@ -87,5 +90,50 @@ func TestAppServiceEndToEndPersistenceAndPlayback(t *testing.T) {
 	}
 	if _, err := svc2.SetStreamingAuth(ctx, "SAPISID=1\r\nEvil: header"); err == nil {
 		t.Fatal("expected CRLF cookie injection to be rejected")
+	}
+}
+
+func TestLiveYouTubeStreamDecodeAndCoreAudio(t *testing.T) {
+	if os.Getenv("OVERTUNE_LIVE_TEST") != "1" {
+		t.Skip("set OVERTUNE_LIVE_TEST=1")
+	}
+
+	// 1. Verify CoreAudioOutput starts and stops cleanly on this macOS host.
+	ca := darwinaudio.NewCoreAudioOutput()
+	if err := ca.Start(func(out []float32) int {
+		clear(out)
+		return len(out)
+	}); err != nil {
+		t.Fatalf("CoreAudioOutput.Start failed: %v", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	_ = ca.Stop()
+
+	// 2. Verify full YouTube search -> resolve -> FFmpeg decode produces PCM!
+	svc := NewService(nil)
+	defer svc.Shutdown()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	res, err := svc.Search(ctx, "Kiasmos Blurred")
+	if err != nil || len(res.Tracks) == 0 {
+		t.Fatalf("Search failed: err=%v len=%d", err, len(res.Tracks))
+	}
+
+	stream, err := svc.resolveStream(ctx, res.Tracks[0], true)
+	if err != nil {
+		t.Fatalf("resolveStream failed: %v", err)
+	}
+	t.Logf("Resolved URL prefix=%.60s headers=%v", stream.URL, stream.Headers)
+
+	buf := audio.NewRingBuffer(audio.DefaultFormat().SamplesForDuration(5 * time.Second))
+	dec := audio.NewFFmpegDecoder("/opt/homebrew/bin/ffmpeg")
+	decCtx, decCancel := context.WithTimeout(ctx, 5*time.Second)
+	defer decCancel()
+	decErr := dec.DecodeWithHeaders(decCtx, stream.URL, 0, stream.Headers, buf)
+	t.Logf("DecodeWithHeaders err=%v, Decoded PCM samples buffered: %d", decErr, buf.Available())
+	if buf.Available() == 0 {
+		t.Fatalf("FFmpeg produced 0 PCM samples from YouTube URL!")
 	}
 }
