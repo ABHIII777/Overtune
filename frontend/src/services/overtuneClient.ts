@@ -11,14 +11,20 @@ import type {
   Track,
 } from "../../bindings/overtune/internal/catalog/models";
 import type { State as PlaybackState } from "../../bindings/overtune/internal/playback/models";
+import type { FlowSettings } from "../../bindings/overtune/internal/transition/models";
+import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/models";
+import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
 
 export type {
   AppInfo,
   Album,
   Artist,
   ExploreFeed,
+  FlowSettings,
   HomeFeed,
+  LyricsResult,
   Playlist,
+  ScanSummary,
   SearchResults,
   Track,
   PlaybackState,
@@ -48,6 +54,15 @@ export const overtuneClient = {
   removeFromQueue: (index: number) => AppBindings.RemoveFromQueue(index),
   clearQueue: () => AppBindings.ClearQueue(),
   toggleLike: (trackId: string) => AppBindings.ToggleLike(trackId),
+  getFlowSettings: () => AppBindings.GetFlowSettings(),
+  updateFlowSettings: (settings: FlowSettings) => AppBindings.UpdateFlowSettings(settings),
+  getLyrics: (trackId: string) => AppBindings.GetLyrics(trackId),
+  scanLocalFolder: (folderPath: string) => AppBindings.ScanLocalFolder(folderPath),
+  listLocalTracks: () => AppBindings.ListLocalTracks(),
+  listLocalFolders: () => AppBindings.ListLocalFolders(),
+  createPlaylist: (title: string, description: string) =>
+    AppBindings.CreatePlaylist(title, description),
+  listUserPlaylists: () => AppBindings.ListUserPlaylists(),
   subscribePlaybackState: (handler: (state: PlaybackState) => void) => {
     const off = Events.On("playback:state", (ev: { data: PlaybackState }) => {
       if (ev?.data) {
