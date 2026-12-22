@@ -194,3 +194,43 @@ func TestProcessClientHealthIntegration(t *testing.T) {
 		t.Fatalf("unexpected health response: %+v", health)
 	}
 }
+
+func TestLiveYouTubeMusicSearchAndResolve(t *testing.T) {
+	if os.Getenv("OVERTUNE_LIVE_TEST") != "1" {
+		t.Skip("set OVERTUNE_LIVE_TEST=1 to run live YouTube Music integration test")
+	}
+	jarPath := filepath.Join("..", "..", "..", "streaming-adapter", "build", "libs", "overtune-streaming-adapter-0.1.0.jar")
+	javaBin := "/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java"
+	if _, err := os.Stat(javaBin); err != nil {
+		javaBin = "java"
+	}
+
+	client, err := NewProcessClient(javaBin, jarPath)
+	if err != nil {
+		t.Fatalf("NewProcessClient failed: %v", err)
+	}
+	defer client.Close()
+
+	provider := NewProvider(client)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	res, err := provider.Search(ctx, "Kiasmos Blurred")
+	if err != nil {
+		t.Fatalf("live Search failed: %v", err)
+	}
+	if len(res.Tracks) == 0 {
+		t.Fatal("expected live search tracks from YouTube Music")
+	}
+	first := res.Tracks[0]
+	t.Logf("Resolved search track: id=%s title=%q artist=%q dur=%dms", first.ID, first.Title, first.ArtistName, first.DurationMs)
+
+	media, err := provider.ResolveTrack(ctx, first.ID)
+	if err != nil {
+		t.Fatalf("live ResolveTrack failed: %v", err)
+	}
+	if media.URL == "" || media.MimeType == "" {
+		t.Fatalf("expected non-empty media URL and MIME type, got %+v", media)
+	}
+	t.Logf("Resolved media stream: mime=%s bitrate=%d sampleRate=%d", media.MimeType, media.BitrateBps, media.SampleRateHz)
+}

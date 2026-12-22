@@ -47,7 +47,7 @@ class AdapterTest {
     }
 
     @Test
-    fun `search maps musicResponsiveListItemRenderer into tracks`() = runTest {
+    fun `search maps durationMs, artistId, continuation, and albumId`() = runTest {
         val fakeSearchJson = """
             {
               "contents": {
@@ -56,6 +56,7 @@ class AdapterTest {
                     "tabRenderer": {
                       "content": {
                         "sectionListRenderer": {
+                          "continuations": [{ "nextContinuationData": { "continuation": "CONT_123" } }],
                           "contents": [{
                             "musicShelfRenderer": {
                               "contents": [{
@@ -63,7 +64,13 @@ class AdapterTest {
                                   "playlistItemData": { "videoId": "vid-123" },
                                   "flexColumns": [
                                     { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Midnight Pulse" }] } } },
-                                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Kiasmos • 4:12" }] } } }
+                                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                                      { "text": "Kiasmos", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_KIASMOS" } } },
+                                      { "text": " • " },
+                                      { "text": "Blurred EP", "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_BLURRED" } } },
+                                      { "text": " • " },
+                                      { "text": "4:12" }
+                                    ] } } }
                                   ]
                                 }
                               }]
@@ -85,7 +92,40 @@ class AdapterTest {
         assertEquals("vid-123", results.tracks[0].id)
         assertEquals("Midnight Pulse", results.tracks[0].title)
         assertEquals("Kiasmos", results.tracks[0].artistName)
+        assertEquals("UC_KIASMOS", results.tracks[0].artistId)
+        assertEquals("MPREb_BLURRED", results.tracks[0].albumId)
+        assertEquals("Blurred EP", results.tracks[0].albumTitle)
+        assertEquals(252_000L, results.tracks[0].durationMs)
+        assertEquals("CONT_123", results.continuation)
         assertEquals("youtube", results.tracks[0].sourceType)
+    }
+
+    @Test
+    fun `auth status and timed lyrics parsing work`() = runTest {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url.contains("next") -> TransportResponse(
+                    200,
+                    """{"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{"watchNextTabbedResultsRenderer":{"tabs":[{"tabRenderer":{"endpoint":{"browseEndpoint":{"browseId":"MPLYt_123"}}}}]}}}}}"""
+                )
+                url.contains("browse") -> TransportResponse(
+                    200,
+                    """{"contents":{"sectionListRenderer":{"contents":[{"musicTimedLyricsRenderer":{"timedLyricsData":[{"lyricLine":"Hello world","cueRange":{"startTimeMilliseconds":"5000"}}]}}]}}}"""
+                )
+                else -> TransportResponse(200, "{}")
+            }
+        }
+        val client = InnerTubeClient(transport)
+        assertEquals(false, client.authStatus().authenticated)
+        client.setAuthCookie("SAPISID=abc123; SID=xyz")
+        assertEquals(true, client.authStatus().authenticated)
+
+        val lyr = client.getLyrics("vid-123")
+        assertTrue(lyr.available)
+        assertTrue(lyr.syncedLrc.contains("[00:05.00]Hello world"))
+
+        client.clearAuth()
+        assertEquals(false, client.authStatus().authenticated)
     }
 
     @Test

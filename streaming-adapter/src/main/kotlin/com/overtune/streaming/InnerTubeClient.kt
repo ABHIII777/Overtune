@@ -4,7 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -13,6 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 
 class AdapterException(
     val code: Int,
@@ -31,19 +32,44 @@ class InnerTubeClient(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val visitorDataRef = AtomicReference("")
+    private val cookieRef = AtomicReference("")
 
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
-        private const val WEB_REMIX_VERSION = "1.20241201.01.00"
+        private const val ORIGIN = "https://music.youtube.com"
+        private const val WEB_REMIX_VERSION = "1.20250212.01.00"
         private const val ANDROID_MUSIC_VERSION = "7.29.52"
+        private const val IOS_VERSION = "20.10.4"
+        private const val WEB_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+        private const val IOS_UA = "com.google.ios.youtube/$IOS_VERSION (iPhone16,2; U; CPU iOS 18_3 like Mac OS X;)"
+        private const val ANDROID_UA = "com.google.android.apps.youtube.music/$ANDROID_MUSIC_VERSION (Linux; U; Android 14)"
     }
 
-    suspend fun search(query: String): SearchResultsDto {
+    fun setAuthCookie(cookie: String) {
+        cookieRef.set(cookie.trim())
+    }
+
+    fun clearAuth() {
+        cookieRef.set("")
+    }
+
+    fun authStatus(): AuthStatusDto = AuthStatusDto(
+        authenticated = cookieRef.get().isNotBlank(),
+        hasVisitorData = visitorDataRef.get().isNotBlank(),
+    )
+
+    suspend fun search(query: String, continuation: String = ""): SearchResultsDto {
         val payload = buildJsonObject {
             put("context", webRemixContext())
-            put("query", query)
+            if (continuation.isNotBlank()) {
+                put("continuation", continuation)
+            } else {
+                put("query", query)
+            }
         }
-        val root = postJson("search", payload)
+        val endpoint = if (continuation.isNotBlank()) "search?continuation=$continuation&prettyPrint=false" else "search?prettyPrint=false"
+        val root = postRawEndpoint(endpoint, payload, WEB_UA)
         return parseSearchResults(root)
     }
 
@@ -84,11 +110,7 @@ class InnerTubeClient(
     }
 
     suspend fun getPlaylist(browseId: String): PlaylistDto {
-        val normalized = if (browseId.startsWith("VL") || browseId.startsWith("PL")) {
-            if (browseId.startsWith("PL")) "VL$browseId" else browseId
-        } else {
-            browseId
-        }
+        val normalized = if (browseId.startsWith("PL")) "VL$browseId" else browseId
         val payload = buildJsonObject {
             put("context", webRemixContext())
             put("browseId", normalized)
@@ -97,27 +119,85 @@ class InnerTubeClient(
         return parsePlaylist(browseId, root)
     }
 
-    suspend fun resolveTrack(videoId: String): MediaSourceDto {
-        val payload = buildJsonObject {
-            put("context", androidMusicContext())
+    suspend fun getLyrics(videoId: String): LyricsDto {
+        val nextPayload = buildJsonObject {
+            put("context", webRemixContext())
             put("videoId", videoId)
         }
-        val root = postJson("player", payload, userAgent = "com.google.android.apps.youtube.music/$ANDROID_MUSIC_VERSION (Linux; U; Android 14)")
-        return parseMediaSource(videoId, root)
+        val nextRoot = postJson("next", nextPayload)
+        val lyricsBrowseId = findLyricsBrowseId(nextRoot)
+            ?: return LyricsDto(trackId = videoId, available = false)
+
+        val browsePayload = buildJsonObject {
+            put("context", webRemixContext())
+            put("browseId", lyricsBrowseId)
+        }
+        val browseRoot = postJson("browse", browsePayload)
+        return parseLyricsBrowse(videoId, browseRoot)
+    }
+
+    /**
+     * Resolves a playable audio stream for videoId, trying IOS first (which typically
+     * serves direct un-ciphered adaptiveFormats URLs) and falling back to ANDROID_MUSIC.
+     */
+    suspend fun resolveTrack(videoId: String, quality: String = "high"): MediaSourceDto {
+        val attempts: List<Pair<JsonObject, String>> = listOf(
+            iosContext() to IOS_UA,
+            androidMusicContext() to ANDROID_UA,
+        )
+
+        var lastError: AdapterException? = null
+        for ((ctx, ua) in attempts) {
+            val payload = buildJsonObject {
+                put("context", ctx)
+                put("videoId", videoId)
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+            }
+            try {
+                val root = postJson("player", payload, userAgent = ua)
+                return parseMediaSource(videoId, root, quality, ua)
+            } catch (e: AdapterException) {
+                lastError = e
+                // Do not retry other clients on hard DRM or auth errors.
+                if (e.category == "drm_protected" || e.category == "auth_required") {
+                    throw e
+                }
+            }
+        }
+        throw lastError ?: AdapterException(-32012, "Unable to resolve playable audio stream", "stream_unavailable", false)
     }
 
     private suspend fun postJson(
         endpoint: String,
         payload: JsonObject,
-        userAgent: String = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        userAgent: String = WEB_UA,
+    ): JsonObject = postRawEndpoint("$endpoint?prettyPrint=false", payload, userAgent)
+
+    private suspend fun postRawEndpoint(
+        endpointWithQuery: String,
+        payload: JsonObject,
+        userAgent: String,
     ): JsonObject {
-        val url = "$BASE_URL/$endpoint?prettyPrint=false"
-        val headers = mapOf(
+        val url = "$BASE_URL/$endpointWithQuery"
+        val headers = mutableMapOf(
             "Content-Type" to "application/json",
             "User-Agent" to userAgent,
-            "Origin" to "https://music.youtube.com",
-            "Referer" to "https://music.youtube.com/",
+            "Origin" to ORIGIN,
+            "Referer" to "$ORIGIN/",
         )
+        visitorDataRef.get().takeIf { it.isNotBlank() }?.let {
+            headers["X-Goog-Visitor-Id"] = it
+        }
+        val cookie = cookieRef.get()
+        if (cookie.isNotBlank()) {
+            headers["Cookie"] = cookie
+            extractSapisid(cookie)?.let { sapisid ->
+                headers["Authorization"] = computeSapisidHash(sapisid)
+                headers["X-Origin"] = ORIGIN
+            }
+        }
+
         val resp = try {
             transport.post(url, payload.toString(), headers)
         } catch (e: Exception) {
@@ -132,6 +212,9 @@ class InnerTubeClient(
         if (resp.statusCode == 429) {
             throw AdapterException(-32002, "Rate limited by upstream service", "rate_limited", retryable = true)
         }
+        if (resp.statusCode == 401 || resp.statusCode == 403) {
+            throw AdapterException(-32006, "Authentication required or expired", "auth_required", retryable = false)
+        }
         if (resp.statusCode == 404) {
             throw AdapterException(-32004, "Requested catalog item not found", "not_found", retryable = false)
         }
@@ -144,14 +227,24 @@ class InnerTubeClient(
             )
         }
 
-        return try {
+        val parsed = try {
             json.parseToJsonElement(resp.body).jsonObject
         } catch (e: Exception) {
             throw AdapterException(-32005, "Invalid JSON from upstream: ${e.message}", "parse_error", retryable = false)
         }
+
+        parsed["responseContext"]?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let { vd ->
+            if (vd.isNotBlank()) visitorDataRef.compareAndSet("", vd)
+        }
+        return parsed
     }
 
-    internal fun parseMediaSource(videoId: String, root: JsonObject): MediaSourceDto {
+    internal fun parseMediaSource(
+        videoId: String,
+        root: JsonObject,
+        quality: String = "high",
+        userAgent: String = IOS_UA,
+    ): MediaSourceDto {
         val playability = root["playabilityStatus"]?.jsonObject
         val status = playability?.get("status")?.jsonPrimitive?.contentOrNull ?: "UNKNOWN"
         if (status != "OK") {
@@ -180,19 +273,26 @@ class InnerTubeClient(
             }
             .sortedByDescending { it["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
 
-        val best = audioFormats.firstOrNull()
-            ?: throw AdapterException(
+        if (audioFormats.isEmpty()) {
+            throw AdapterException(
                 code = -32012,
                 message = "No direct playable audio stream available (ciphered or SABR-only)",
                 category = "stream_unsupported",
                 retryable = false,
             )
+        }
 
-        val url = best["url"]!!.jsonPrimitive.content
-        val mime = best["mimeType"]?.jsonPrimitive?.contentOrNull ?: "audio/mp4"
-        val bitrate = best["bitrate"]?.jsonPrimitive?.intOrNull ?: 0
-        val sampleRate = best["audioSampleRate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 48000
-        val contentLength = best["contentLength"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
+        val selected = when (quality.lowercase()) {
+            "low" -> audioFormats.last()
+            "medium" -> audioFormats[audioFormats.size / 2]
+            else -> audioFormats.first()
+        }
+
+        val url = selected["url"]!!.jsonPrimitive.content
+        val mime = selected["mimeType"]?.jsonPrimitive?.contentOrNull ?: "audio/mp4"
+        val bitrate = selected["bitrate"]?.jsonPrimitive?.intOrNull ?: 0
+        val sampleRate = selected["audioSampleRate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 48000
+        val contentLength = selected["contentLength"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
 
         return MediaSourceDto(
             trackId = videoId,
@@ -203,6 +303,7 @@ class InnerTubeClient(
             contentLength = contentLength,
             expiresAtEpochMs = clockMs() + (expiresInSec * 1000L),
             isSegmented = false,
+            headers = mapOf("User-Agent" to userAgent),
         )
     }
 
@@ -213,11 +314,15 @@ class InnerTubeClient(
         val playlists = mutableListOf<PlaylistDto>()
 
         collectMusicItems(root, tracks, albums, artists, playlists)
+        val continuation = findObjectByKey(root, "nextContinuationData")
+            ?.get("continuation")?.jsonPrimitive?.contentOrNull.orEmpty()
+
         return SearchResultsDto(
             tracks = tracks.distinctBy { it.id },
             albums = albums.distinctBy { it.id },
             artists = artists.distinctBy { it.id },
             playlists = playlists.distinctBy { it.id },
+            continuation = continuation,
         )
     }
 
@@ -263,13 +368,17 @@ class InnerTubeClient(
         val title = extractText(header?.get("title")) ?: "Album"
         val artistName = extractText(header?.get("subtitle")) ?: tracks.firstOrNull()?.artistName.orEmpty()
         val artwork = extractThumbnail(header)
+        val enrichedTracks = tracks.distinctBy { it.id }.map { t ->
+            if (t.artworkUrl.isBlank()) t.copy(artworkUrl = artwork, albumId = id, albumTitle = title)
+            else t.copy(albumId = id, albumTitle = title)
+        }
         return AlbumDto(
             id = id,
             title = title,
             artistName = artistName,
             artworkUrl = artwork,
-            trackCount = tracks.size,
-            tracks = tracks,
+            trackCount = enrichedTracks.size,
+            tracks = enrichedTracks,
         )
     }
 
@@ -280,12 +389,19 @@ class InnerTubeClient(
         val desc = extractText(header?.get("description")) ?: ""
         val subs = extractText(header?.get("subscriptionButton")?.jsonObject?.get("subscribeButtonRenderer")?.jsonObject?.get("subscriberCountText")) ?: ""
         val imageUrl = extractThumbnail(header)
+
+        val tracks = mutableListOf<TrackDto>()
+        val albums = mutableListOf<AlbumDto>()
+        collectMusicItems(root, tracks, albums, mutableListOf(), mutableListOf())
+
         return ArtistDto(
             id = id,
             name = name,
             imageUrl = imageUrl,
             subscribers = subs,
             description = desc,
+            topTracks = tracks.distinctBy { it.id }.take(10),
+            albums = albums.distinctBy { it.id }.take(12),
         )
     }
 
@@ -297,14 +413,74 @@ class InnerTubeClient(
         val title = extractText(header?.get("title")) ?: "Playlist"
         val desc = extractText(header?.get("description")) ?: ""
         val artwork = extractThumbnail(header)
+        val deduped = tracks.distinctBy { it.id }
         return PlaylistDto(
             id = id,
             title = title,
             description = desc,
             artworkUrl = artwork,
-            trackCount = tracks.size,
-            tracks = tracks,
+            trackCount = deduped.size,
+            tracks = deduped,
         )
+    }
+
+    private fun findLyricsBrowseId(nextRoot: JsonObject): String? {
+        val tabs = findObjectByKey(nextRoot, "tabs")
+        val jsonStr = nextRoot.toString()
+        val match = Regex(""""browseId"\s*:\s*"(MPLYt_[^"]+)"""").find(jsonStr)
+        if (match != null) {
+            return match.groupValues[1]
+        }
+        if (tabs != null) {
+            val browseId = findObjectByKey(tabs, "browseEndpoint")?.get("browseId")?.jsonPrimitive?.contentOrNull
+            if (browseId?.startsWith("MPLY") == true) return browseId
+        }
+        return null
+    }
+
+    private fun parseLyricsBrowse(videoId: String, root: JsonObject): LyricsDto {
+        val renderer = findObjectByKey(root, "musicTimedLyricsRenderer")
+        val dataArr = renderer?.get("timedLyricsData") as? JsonArray
+        if (dataArr != null) {
+            val lrcBuilder = StringBuilder()
+            val plainBuilder = StringBuilder()
+            dataArr.forEach { elem ->
+                val obj = elem.jsonObject
+                val line = obj["lyricLine"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val startMs = obj["cueRange"]?.jsonObject?.get("startTimeMilliseconds")?.jsonPrimitive?.longOrNull ?: 0L
+                if (line.isNotBlank()) {
+                    val mins = startMs / 60000
+                    val secs = (startMs % 60000) / 1000
+                    val cs = (startMs % 1000) / 10
+                    lrcBuilder.append("[%02d:%02d.%02d]%s\n".format(mins, secs, cs, line))
+                    plainBuilder.append(line).append('\n')
+                }
+            }
+            val lrc = lrcBuilder.toString().trim()
+            if (lrc.isNotBlank()) {
+                return LyricsDto(
+                    trackId = videoId,
+                    plainLyrics = plainBuilder.toString().trim(),
+                    syncedLrc = lrc,
+                    source = "youtube-music-synced",
+                    available = true,
+                )
+            }
+        }
+
+        val shelf = findObjectByKey(root, "musicDescriptionShelfRenderer")
+        val plain = extractText(shelf?.get("description"))?.trim().orEmpty()
+        val footer = extractText(shelf?.get("footer")) ?: "youtube-music"
+        return if (plain.isNotBlank()) {
+            LyricsDto(
+                trackId = videoId,
+                plainLyrics = plain,
+                source = footer,
+                available = true,
+            )
+        } else {
+            LyricsDto(trackId = videoId, available = false)
+        }
     }
 
     private fun collectMusicItems(
@@ -348,14 +524,55 @@ class InnerTubeClient(
         val title = cols.getOrNull(0)?.jsonObject
             ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
             ?.get("text")?.let { extractText(it) } ?: return null
-        val subtitle = cols.getOrNull(1)?.jsonObject
+        val subtitleObj = cols.getOrNull(1)?.jsonObject
             ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
-            ?.get("text")?.let { extractText(it) }.orEmpty()
+            ?.get("text")?.jsonObject
+        val subtitle = extractText(subtitleObj).orEmpty()
+
+        val runs = subtitleObj?.get("runs")?.jsonArray
+        var artistId = ""
+        var artistName = ""
+        var albumId = ""
+        var albumTitle = ""
+        var durationMs = 0L
+        val typeLabels = setOf("Song", "Video", "Single", "EP", "Album", "Playlist", "Artist")
+
+        runs?.forEach { r ->
+            val obj = r.jsonObject
+            val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            val browseId = obj["navigationEndpoint"]?.jsonObject?.get("browseEndpoint")?.jsonObject?.get("browseId")?.jsonPrimitive?.contentOrNull
+            if (browseId != null) {
+                if (browseId.startsWith("UC") && artistId.isBlank()) {
+                    artistId = browseId
+                    artistName = text
+                } else if (browseId.startsWith("MPREb_") && albumId.isBlank()) {
+                    albumId = browseId
+                    albumTitle = text
+                }
+            } else if (artistName.isBlank() && text.isNotBlank() && text != "•" && text !in typeLabels && parseDurationMs(text) == null && !text.endsWith("plays") && !text.endsWith("views")) {
+                artistName = text
+            }
+            parseDurationMs(text)?.let { durationMs = it }
+        }
+
+        if (durationMs == 0L) {
+            val fixedCols = item["fixedColumns"]?.jsonArray
+            fixedCols?.forEach { fc ->
+                val txt = extractText(fc.jsonObject["musicResponsiveListItemFixedColumnRenderer"]?.jsonObject?.get("text"))
+                if (txt != null) {
+                    parseDurationMs(txt)?.let { durationMs = it }
+                }
+            }
+        }
 
         return TrackDto(
             id = videoId,
             title = title,
-            artistName = subtitle.substringBefore(" •").ifBlank { "Unknown Artist" },
+            artistId = artistId,
+            artistName = artistName.ifBlank { subtitle.substringBefore(" •").ifBlank { "Unknown Artist" } },
+            albumId = albumId,
+            albumTitle = albumTitle,
+            durationMs = durationMs,
             artworkUrl = extractThumbnail(item),
             sourceType = "youtube",
         )
@@ -388,16 +605,47 @@ class InnerTubeClient(
             browseId.startsWith("UC") -> artists.add(
                 ArtistDto(id = browseId, name = title, imageUrl = artwork, subscribers = subtitle)
             )
-            browseId.startsWith("VL") || browseId.startsWith("PL") -> playlists.add(
+            browseId.startsWith("VL") || browseId.startsWith("PL") || browseId.startsWith("RD") -> playlists.add(
                 PlaylistDto(id = browseId, title = title, description = subtitle, artworkUrl = artwork)
             )
         }
     }
 
+    private fun parseDurationMs(text: String): Long? {
+        val trimmed = text.trim()
+        val parts = trimmed.split(":")
+        if (parts.size !in 2..3) return null
+        val nums = parts.map { it.toLongOrNull() ?: return null }
+        return when (nums.size) {
+            2 -> (nums[0] * 60 + nums[1]) * 1000L
+            3 -> (nums[0] * 3600 + nums[1] * 60 + nums[2]) * 1000L
+            else -> null
+        }
+    }
+
+    private fun extractSapisid(cookie: String): String? {
+        val parts = cookie.split(";")
+        for (p in parts) {
+            val kv = p.trim().split("=", limit = 2)
+            if (kv.size == 2 && (kv[0] == "SAPISID" || kv[0] == "__Secure-3PAPISID")) {
+                return kv[1].trim()
+            }
+        }
+        return null
+    }
+
+    private fun computeSapisidHash(sapisid: String): String {
+        val ts = (clockMs() / 1000L).toString()
+        val raw = "$ts $sapisid $ORIGIN"
+        val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "SAPISIDHASH ${ts}_$hex"
+    }
+
     private fun findObjectByKey(element: JsonElement?, key: String): JsonObject? {
         when (element) {
             is JsonObject -> {
-                element[key]?.jsonObject?.let { return it }
+                (element[key] as? JsonObject)?.let { return it }
                 for (v in element.values) {
                     findObjectByKey(v, key)?.let { return it }
                 }
@@ -423,7 +671,6 @@ class InnerTubeClient(
     private fun extractThumbnail(obj: JsonObject?): String {
         if (obj == null) return ""
         val thumbs = findObjectByKey(obj, "thumbnails")
-        // Thumbnails is usually an array under thumbnailRenderer -> musicThumbnailRenderer -> thumbnail -> thumbnails
         val array = obj["thumbnail"]?.jsonObject
             ?.get("musicThumbnailRenderer")?.jsonObject
             ?.get("thumbnail")?.jsonObject
@@ -437,6 +684,18 @@ class InnerTubeClient(
         put("client", buildJsonObject {
             put("clientName", "WEB_REMIX")
             put("clientVersion", WEB_REMIX_VERSION)
+            put("hl", "en")
+            put("gl", "US")
+        })
+    }
+
+    private fun iosContext(): JsonObject = buildJsonObject {
+        put("client", buildJsonObject {
+            put("clientName", "IOS")
+            put("clientVersion", IOS_VERSION)
+            put("deviceModel", "iPhone16,2")
+            put("osName", "iOS")
+            put("osVersion", "18.3.0.22D63")
             put("hl", "en")
             put("gl", "US")
         })

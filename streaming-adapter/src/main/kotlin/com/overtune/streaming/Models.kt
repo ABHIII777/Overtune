@@ -58,6 +58,8 @@ data class ArtistDto(
     val imageUrl: String = "",
     val subscribers: String = "",
     val description: String = "",
+    val topTracks: List<TrackDto> = emptyList(),
+    val albums: List<AlbumDto> = emptyList(),
 )
 
 @Serializable
@@ -112,6 +114,22 @@ data class SearchResultsDto(
     val albums: List<AlbumDto> = emptyList(),
     val artists: List<ArtistDto> = emptyList(),
     val playlists: List<PlaylistDto> = emptyList(),
+    val continuation: String = "",
+)
+
+@Serializable
+data class LyricsDto(
+    val trackId: String,
+    val plainLyrics: String = "",
+    val syncedLrc: String = "",
+    val source: String = "",
+    val available: Boolean = false,
+)
+
+@Serializable
+data class AuthStatusDto(
+    val authenticated: Boolean,
+    val hasVisitorData: Boolean,
 )
 
 @Serializable
