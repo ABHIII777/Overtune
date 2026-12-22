@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -46,6 +47,7 @@ class InnerTubeClient(
         private const val WEB_REMIX_VERSION = "1.20250212.01.00"
         private const val ANDROID_MUSIC_VERSION = "7.29.52"
         private const val ANDROID_VR_VERSION = "1.62.27"
+        private const val TVHTML5_VERSION = "7.20250212.14.00"
         private const val IOS_VERSION = "20.10.4"
         private const val WEB_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
         private const val ANDROID_VR_UA = "com.google.android.apps.youtube.vr.oculus/$ANDROID_VR_VERSION (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
@@ -233,6 +235,7 @@ class InnerTubeClient(
 
         val attempts: List<Pair<JsonObject, String>> = listOf(
             androidVrContext() to ANDROID_VR_UA,
+            tvHtml5Context() to WEB_UA,
             androidMusicContext() to ANDROID_UA,
             iosContext() to IOS_UA,
         )
@@ -402,6 +405,9 @@ class InnerTubeClient(
         val sampleRate = selected["audioSampleRate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 48000
         val contentLength = selected["contentLength"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
         val lengthSec = root["videoDetails"]?.jsonObject?.get("lengthSeconds")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
+        val loudnessDb = root["playerConfig"]?.jsonObject
+            ?.get("audioConfig")?.jsonObject
+            ?.get("loudnessDb")?.jsonPrimitive?.doubleOrNull ?: 0.0
 
         return MediaSourceDto(
             trackId = videoId,
@@ -410,6 +416,7 @@ class InnerTubeClient(
             bitrateBps = bitrate,
             sampleRateHz = sampleRate,
             durationMs = lengthSec * 1000L,
+            loudnessDb = loudnessDb,
             contentLength = contentLength,
             expiresAtEpochMs = clockMs() + (expiresInSec * 1000L),
             isSegmented = false,
@@ -830,6 +837,15 @@ class InnerTubeClient(
             put("clientName", "ANDROID_MUSIC")
             put("clientVersion", ANDROID_MUSIC_VERSION)
             put("androidSdkVersion", 34)
+            put("hl", "en")
+            put("gl", "US")
+        })
+    }
+
+    private fun tvHtml5Context(): JsonObject = buildJsonObject {
+        put("client", buildJsonObject {
+            put("clientName", "TVHTML5")
+            put("clientVersion", TVHTML5_VERSION)
             put("hl", "en")
             put("gl", "US")
         })

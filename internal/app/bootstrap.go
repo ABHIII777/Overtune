@@ -230,6 +230,7 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 			DurationMs: full.DurationMs,
 			MimeType:   full.MimeType,
 			BitrateBps: full.BitrateBps,
+			LoudnessDB: full.LoudnessDB,
 		}, nil
 	}
 	if !forceRefresh {
@@ -243,6 +244,7 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 				DurationMs:     cached.DurationMs,
 				MimeType:       cached.MimeType,
 				BitrateBps:     cached.BitrateBps,
+				LoudnessDB:     cached.LoudnessDB,
 				FallbackOpener: makeYtDlpOpener(track.ID, cached.MimeType),
 			}, nil
 		}
@@ -299,6 +301,7 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 		DurationMs:     media.DurationMs,
 		MimeType:       media.MimeType,
 		BitrateBps:     media.BitrateBps,
+		LoudnessDB:     media.LoudnessDB,
 		FallbackOpener: makeYtDlpOpener(track.ID, media.MimeType),
 	}, nil
 }
