@@ -3,11 +3,13 @@ package playback
 import (
 	"context"
 	"errors"
+	"io"
 	"math/rand"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"overtune/internal/audio"
 	"overtune/internal/catalog"
 	"overtune/internal/transition"
 )
@@ -17,11 +19,12 @@ type StateListener func(State)
 
 // ResolvedStream holds a playable file path or remote HTTP stream with optional headers.
 type ResolvedStream struct {
-	URL        string
-	Headers    map[string]string
-	DurationMs int64
-	MimeType   string
-	BitrateBps int
+	URL            string
+	Headers        map[string]string
+	DurationMs     int64
+	MimeType       string
+	BitrateBps     int
+	FallbackOpener func(ctx context.Context) (io.ReadCloser, error)
 }
 
 // StreamResolver resolves a logical Track into a playable ResolvedStream.
@@ -1068,14 +1071,24 @@ func (c *Controller) startEngineAsync(
 			}
 		}
 		cacheKey := ""
+		var refresher audio.SourceRefresher
 		if track.ID != "" && track.SourceType != "local" {
 			cacheKey = track.ID + "|" + stream.MimeType
+			refresher = func(rCtx context.Context) (string, map[string]string, error) {
+				st, rErr := resolver(rCtx, track, true)
+				if rErr != nil {
+					return "", nil, rErr
+				}
+				return st.URL, st.Headers, nil
+			}
 		}
 		if err := engine.PlaySourceWithCacheKey(
 			ctx,
 			stream.URL,
 			stream.Headers,
 			cacheKey,
+			refresher,
+			stream.FallbackOpener,
 			startAt,
 			startPaused,
 			seq,

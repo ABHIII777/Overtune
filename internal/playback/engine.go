@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -228,6 +229,8 @@ func (e *Engine) PlaySourceWithCacheKey(
 	source string,
 	headers map[string]string,
 	cacheKey string,
+	refresher audio.SourceRefresher,
+	streamOpener func(ctx context.Context) (io.ReadCloser, error),
 	startAt time.Duration,
 	startPaused bool,
 	expectedSeq uint64,
@@ -286,11 +289,13 @@ func (e *Engine) PlaySourceWithCacheKey(
 	go func() {
 		defer close(done)
 		err := e.decoder.DecodeWithOptions(decodeCtx, source, audio.DecodeOptions{
-			StartAt:   startAt,
-			Headers:   headers,
-			Telemetry: e.telemetry,
-			Cache:     e.audioCache,
-			CacheKey:  cacheKey,
+			StartAt:      startAt,
+			Headers:      headers,
+			Refresher:    refresher,
+			StreamOpener: streamOpener,
+			Telemetry:    e.telemetry,
+			Cache:        e.audioCache,
+			CacheKey:     cacheKey,
 		}, buf)
 		if err != nil && decodeCtx.Err() == nil {
 			if ptr := e.onErrPtr.Load(); ptr != nil && *ptr != nil {

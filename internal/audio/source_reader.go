@@ -56,11 +56,12 @@ var encodedRingPool = sync.Pool{
 // SourceRefresher resolves a fresh stream URL and headers when an upstream URL expires (401/403).
 type SourceRefresher func(ctx context.Context) (url string, headers map[string]string, err error)
 
-// SourceReaderOptions configures optional telemetry and bounded encoded caching.
+// SourceReaderOptions configures optional telemetry, fallback stream opener, and bounded encoded caching.
 type SourceReaderOptions struct {
-	Telemetry *TelemetryTracker
-	Cache     *EncodedAudioCache
-	CacheKey  string
+	Telemetry    *TelemetryTracker
+	Cache        *EncodedAudioCache
+	CacheKey     string
+	StreamOpener func(ctx context.Context) (io.ReadCloser, error)
 }
 
 // HTTPSourceReader streams remote audio in a dedicated prefetch goroutine into a bounded
@@ -71,12 +72,13 @@ type HTTPSourceReader struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	client    *http.Client
-	url       string
-	headers   map[string]string
-	refresher SourceRefresher
-	telemetry *TelemetryTracker
-	cache     *EncodedAudioCache
-	cacheKey  string
+	url          string
+	headers      map[string]string
+	refresher    SourceRefresher
+	streamOpener func(ctx context.Context) (io.ReadCloser, error)
+	telemetry    *TelemetryTracker
+	cache        *EncodedAudioCache
+	cacheKey     string
 
 	// Cached fast-path reader (if hit in EncodedAudioCache).
 	cachedReader *bytes.Reader
@@ -95,6 +97,7 @@ type HTTPSourceReader struct {
 	offset    int64
 	totalSize int64 // -1 if unknown
 	refreshed bool
+	noRange   bool
 
 	// Optional bounded recording buffer for populating EncodedAudioCache on clean EOF.
 	cacheAccum     []byte
@@ -142,6 +145,7 @@ func NewHTTPSourceReaderWithOptions(
 		url:            url,
 		headers:        headers,
 		refresher:      refresher,
+		streamOpener:   opts.StreamOpener,
 		telemetry:      opts.Telemetry,
 		cache:          opts.Cache,
 		cacheKey:       opts.CacheKey,
@@ -311,6 +315,9 @@ func (r *HTTPSourceReader) prefetchLoop() {
 				r.finishPrefetch(r.ctx.Err())
 				return
 			}
+			r.mu.Lock()
+			useNoRange := r.noRange
+			r.mu.Unlock()
 
 			var dnsStart, connStart, tlsStart, reqStart time.Time
 			var dnsDur, connDur, tlsDur, ttfbDur time.Duration
@@ -345,7 +352,9 @@ func (r *HTTPSourceReader) prefetchLoop() {
 			for k, v := range curHeaders {
 				req.Header.Set(k, v)
 			}
-			req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, end))
+			if !useNoRange {
+				req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, end))
+			}
 
 			reqStart = time.Now()
 			resp, err := r.client.Do(req)
@@ -373,10 +382,29 @@ func (r *HTTPSourceReader) prefetchLoop() {
 				r.url = newURL
 				r.headers = newHeaders
 				r.refreshed = true
+				r.noRange = false
 				curURL = newURL
 				curHeaders = newHeaders
 				r.mu.Unlock()
 				continue
+			}
+
+			if resp.StatusCode == http.StatusForbidden && !useNoRange {
+				resp.Body.Close()
+				r.mu.Lock()
+				r.noRange = true
+				r.mu.Unlock()
+				continue
+			}
+
+			if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) &&
+				r.streamOpener != nil {
+				resp.Body.Close()
+				if r.streamFromOpener(off, scratch) {
+					return
+				}
+				r.finishPrefetch(fmt.Errorf("HTTP %d from media source", resp.StatusCode))
+				return
 			}
 
 			if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
@@ -386,7 +414,15 @@ func (r *HTTPSourceReader) prefetchLoop() {
 			}
 
 			if resp.StatusCode == http.StatusOK {
-				// Progressive HTTP without Range support: stream directly into bounded ring.
+				// Progressive HTTP without Range support: if resuming mid-stream (off > 0),
+				// fast-forward past already-delivered bytes before writing to ring.
+				if off > 0 {
+					if err := discardNWithIdleTimeout(resp.Body, off, scratch, 15*time.Second); err != nil {
+						resp.Body.Close()
+						r.finishPrefetch(err)
+						return
+					}
+				}
 				streamBytes := int64(0)
 				for {
 					n, readErr := readWithIdleTimeout(resp.Body, scratch, 15*time.Second)
@@ -530,6 +566,39 @@ func (r *HTTPSourceReader) adaptChunkSize(throughputBps float64, hadError bool) 
 	}
 }
 
+func (r *HTTPSourceReader) streamFromOpener(off int64, scratch []byte) bool {
+	body, err := r.streamOpener(r.ctx)
+	if err != nil {
+		r.finishPrefetch(err)
+		return true
+	}
+	defer body.Close()
+
+	if off > 0 {
+		if err := discardNWithIdleTimeout(body, off, scratch, 30*time.Second); err != nil {
+			r.finishPrefetch(err)
+			return true
+		}
+	}
+	for {
+		n, readErr := readWithIdleTimeout(body, scratch, 30*time.Second)
+		if n > 0 {
+			if !r.writeRing(scratch[:n]) {
+				r.finishPrefetch(r.ctx.Err())
+				return true
+			}
+		}
+		if readErr == io.EOF {
+			r.finishPrefetch(nil)
+			return true
+		}
+		if readErr != nil {
+			r.finishPrefetch(readErr)
+			return true
+		}
+	}
+}
+
 func readWithIdleTimeout(body io.ReadCloser, p []byte, idle time.Duration) (int, error) {
 	timer := time.AfterFunc(idle, func() {
 		_ = body.Close()
@@ -537,6 +606,24 @@ func readWithIdleTimeout(body io.ReadCloser, p []byte, idle time.Duration) (int,
 	n, err := body.Read(p)
 	timer.Stop()
 	return n, err
+}
+
+func discardNWithIdleTimeout(body io.ReadCloser, total int64, scratch []byte, idle time.Duration) error {
+	rem := total
+	for rem > 0 {
+		toRead := len(scratch)
+		if int64(toRead) > rem {
+			toRead = int(rem)
+		}
+		n, err := readWithIdleTimeout(body, scratch[:toRead], idle)
+		if n > 0 {
+			rem -= int64(n)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *HTTPSourceReader) Close() error {
