@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -65,12 +67,13 @@ func (s *Service) SetFolderPicker(fn func() (string, error)) {
 // streaming adapter if present, opening SQLite, and wiring Core Audio + FFmpeg.
 func NewService(onPlaybackChange playback.StateListener) *Service {
 	var ytClient *youtube.AdapterClient
-	var ytProvider *youtube.Provider
+	var provider catalog.MusicProvider
 
 	if javaBin, jarPath, ok := locateStreamingAdapter(); ok {
 		if client, err := youtube.NewProcessClient(javaBin, jarPath); err == nil {
 			ytClient = client
-			ytProvider = youtube.NewProvider(client)
+			ytProvider := youtube.NewProvider(client)
+			provider = ytProvider
 			// Restore saved YouTube Music cookie from macOS Keychain if present.
 			if cookie, err := darwinsecurity.LoadSecret(keychainCookieAccount); err == nil && cookie != "" {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -82,10 +85,10 @@ func NewService(onPlaybackChange playback.StateListener) *Service {
 
 	return newServiceWithDeps(
 		onPlaybackChange,
-		ytProvider,
+		provider,
 		ytClient,
 		defaultDBPath(),
-		audio.NewFFmpegDecoder("ffmpeg"),
+		audio.NewFFmpegDecoder(locateBinary("ffmpeg")),
 		darwinaudio.NewCoreAudioOutput(),
 	)
 }
@@ -118,11 +121,11 @@ func newServiceWithDeps(
 	var lyricsSvc *lyrics.Service
 	if db != nil {
 		repo = repositories.NewLibraryRepository(db)
-		scanner = library.NewScanner(repo, "ffprobe")
+		scanner = library.NewScanner(repo, locateBinary("ffprobe"))
 		if cacheDir := defaultArtworkDir(); cacheDir != "" {
 			if c, err := library.NewArtworkCache(cacheDir); err == nil {
 				artCache = c
-				scanner.SetArtworkCache(c, "ffmpeg")
+				scanner.SetArtworkCache(c, locateBinary("ffmpeg"))
 			}
 		}
 		lyricsSvc = lyrics.NewService(db)
@@ -197,8 +200,10 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 		return playback.ResolvedStream{URL: p}, nil
 	}
 
-	if s.catalog == nil {
-		return playback.ResolvedStream{}, errors.New("streaming provider unavailable")
+	if s.catalog == nil && locateBinary("yt-dlp") == "yt-dlp" {
+		if _, err := exec.LookPath("yt-dlp"); err != nil {
+			return playback.ResolvedStream{}, errors.New("streaming provider unavailable")
+		}
 	}
 
 	nowMs := time.Now().UnixMilli()
@@ -211,7 +216,15 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 		}
 	}
 
-	media, err := s.catalog.ResolveTrack(ctx, track.ID)
+	var media catalog.MediaSource
+	var err error
+	if ytDlpMedia, yErr := resolveViaYtDlp(ctx, track.ID); yErr == nil && ytDlpMedia.URL != "" {
+		media = ytDlpMedia
+	} else if s.catalog != nil {
+		media, err = s.catalog.ResolveTrack(ctx, track.ID)
+	} else {
+		err = yErr
+	}
 	if err != nil {
 		return playback.ResolvedStream{}, err
 	}
@@ -228,21 +241,90 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 	return playback.ResolvedStream{URL: media.URL, Headers: media.Headers}, nil
 }
 
+var safeVideoIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
+
+func resolveViaYtDlp(ctx context.Context, videoID string) (catalog.MediaSource, error) {
+	if !safeVideoIDRe.MatchString(videoID) {
+		return catalog.MediaSource{}, fmt.Errorf("invalid video ID")
+	}
+	ytDlpBin := locateBinary("yt-dlp")
+	if ytDlpBin == "yt-dlp" {
+		resolved, err := exec.LookPath("yt-dlp")
+		if err != nil {
+			return catalog.MediaSource{}, err
+		}
+		ytDlpBin = resolved
+	}
+
+	watchURL := "https://music.youtube.com/watch?v=" + videoID
+	cmd := exec.CommandContext(ctx, ytDlpBin,
+		"-f", "bestaudio",
+		"--no-playlist",
+		"--no-warnings",
+		"--dump-single-json",
+		watchURL,
+	)
+	out, err := cmd.Output()
+	if err != nil {
+		return catalog.MediaSource{}, fmt.Errorf("yt-dlp failed: %w", err)
+	}
+
+	var parsed struct {
+		URL         string            `json:"url"`
+		HTTPHeaders map[string]string `json:"http_headers"`
+		ABR         float64           `json:"abr"`
+		ASR         int               `json:"asr"`
+		Ext         string            `json:"ext"`
+	}
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		return catalog.MediaSource{}, fmt.Errorf("parse yt-dlp json: %w", err)
+	}
+	if parsed.URL == "" {
+		return catalog.MediaSource{}, errors.New("yt-dlp returned empty stream URL")
+	}
+	return catalog.MediaSource{
+		TrackID:          videoID,
+		URL:              parsed.URL,
+		MimeType:         "audio/" + parsed.Ext,
+		BitrateBps:       int(parsed.ABR * 1000),
+		SampleRateHz:     parsed.ASR,
+		ExpiresAtEpochMs: time.Now().Add(5 * time.Hour).UnixMilli(),
+		Headers:          parsed.HTTPHeaders,
+	}, nil
+}
+
+func locateBinary(name string) string {
+	candidates := []string{
+		filepath.Join("/opt/homebrew/bin", name),
+		filepath.Join("/usr/local/bin", name),
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			return c
+		}
+	}
+	return name
+}
+
 func locateStreamingAdapter() (string, string, bool) {
 	javaBin := "/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java"
 	if _, err := os.Stat(javaBin); err != nil {
 		javaBin = "java"
 	}
 
+	const jarRel = "streaming-adapter/build/libs/overtune-streaming-adapter-0.1.0.jar"
 	candidates := []string{
-		"streaming-adapter/build/libs/overtune-streaming-adapter-0.1.0.jar",
+		jarRel,
+		filepath.Join("..", jarRel),
+		filepath.Join("..", "..", jarRel),
+		filepath.Join("..", "..", "..", jarRel),
 	}
 	if exe, err := os.Executable(); err == nil {
 		exeDir := filepath.Dir(exe)
 		candidates = append(candidates,
 			filepath.Join(exeDir, "overtune-streaming-adapter-0.1.0.jar"),
 			filepath.Join(exeDir, "..", "Resources", "overtune-streaming-adapter-0.1.0.jar"),
-			filepath.Join(exeDir, "..", "streaming-adapter", "build", "libs", "overtune-streaming-adapter-0.1.0.jar"),
+			filepath.Join(exeDir, "..", jarRel),
 		)
 	}
 	for _, c := range candidates {

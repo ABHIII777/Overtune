@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -142,6 +143,8 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 	if err != nil {
 		return fmt.Errorf("ffmpeg stdout pipe: %w", err)
 	}
+	var stderrBuf bytes.Buffer
+	cmd.Stderr = &stderrBuf
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start ffmpeg: %w", err)
 	}
@@ -180,6 +183,13 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 		return ctx.Err()
 	}
 	if waitErr != nil {
+		errMsg := strings.TrimSpace(stderrBuf.String())
+		if len(errMsg) > 512 {
+			errMsg = errMsg[:512]
+		}
+		if errMsg != "" {
+			return fmt.Errorf("ffmpeg exited with error: %w (%s)", waitErr, errMsg)
+		}
 		return fmt.Errorf("ffmpeg exited with error: %w", waitErr)
 	}
 
