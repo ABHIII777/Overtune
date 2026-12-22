@@ -37,6 +37,8 @@ export const overtuneClient = {
   getHome: () => AppBindings.GetHome(),
   getExplore: () => AppBindings.GetExplore(),
   search: (query: string) => AppBindings.Search(query),
+  searchMore: (query: string, continuation: string) =>
+    AppBindings.SearchMore(query, continuation),
   getAlbum: (id: string) => AppBindings.GetAlbum(id),
   getArtist: (id: string) => AppBindings.GetArtist(id),
   getPlaylist: (id: string) => AppBindings.GetPlaylist(id),
@@ -71,12 +73,15 @@ export const overtuneClient = {
   updateFlowSettings: (settings: FlowSettings) => AppBindings.UpdateFlowSettings(settings),
   getLyrics: (trackId: string) => AppBindings.GetLyrics(trackId),
   scanLocalFolder: (folderPath: string) => AppBindings.ScanLocalFolder(folderPath),
+  selectAndScanLocalFolder: () => AppBindings.SelectAndScanLocalFolder(),
   listLocalTracks: () => AppBindings.ListLocalTracks(),
   listLocalFolders: () => AppBindings.ListLocalFolders(),
   createPlaylist: (title: string, description: string) =>
     AppBindings.CreatePlaylist(title, description),
   addTrackToPlaylist: (playlistId: string, track: Track) =>
     AppBindings.AddTrackToPlaylist(playlistId, track),
+  removeTrackFromPlaylist: (playlistId: string, position: number) =>
+    AppBindings.RemoveTrackFromPlaylist(playlistId, position),
   listUserPlaylists: () => AppBindings.ListUserPlaylists(),
   setStreamingAuth: (cookie: string) => AppBindings.SetStreamingAuth(cookie),
   clearStreamingAuth: () => AppBindings.ClearStreamingAuth(),

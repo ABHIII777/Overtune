@@ -42,6 +42,7 @@ export function HomePage() {
   const quickPicks = home.quickPicks ?? [];
   const featuredAlbums = home.featuredAlbums ?? [];
   const moodPlaylists = home.moodPlaylists ?? [];
+  const recentlyPlayed = home.recentlyPlayed ?? [];
 
   return (
     <div className="space-y-10 p-6 pb-10">
@@ -58,6 +59,25 @@ export function HomePage() {
           {isError ? `Streaming offline: ${String(error)}` : "YouTube Music + Local"}
         </span>
       </header>
+
+      {recentlyPlayed.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-base font-semibold text-zinc-100">Recently Played</h2>
+          <div className="grid grid-cols-1 gap-1 lg:grid-cols-2">
+            {recentlyPlayed.map((track) => (
+              <TrackRow
+                key={`recent-${track.id}`}
+                track={track}
+                isCurrent={state.currentTrack?.id === track.id}
+                isPlaying={state.status === Status.StatusPlaying}
+                onPlay={(t) => playFromList(t, recentlyPlayed)}
+                onToggleLike={() => void handleToggleLike(track)}
+                onAddToQueue={() => void addTrackDataToQueue(track)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <div className="mb-3 flex items-center justify-between">

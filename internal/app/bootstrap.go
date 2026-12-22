@@ -51,8 +51,14 @@ type Service struct {
 	lyrics   *lyrics.Service
 	engine   *playback.Engine
 
-	streamMu    sync.Mutex
-	streamCache map[string]catalog.MediaSource
+	streamMu     sync.Mutex
+	streamCache  map[string]catalog.MediaSource
+	folderPicker func() (string, error)
+}
+
+// SetFolderPicker registers a native OS directory picker callback.
+func (s *Service) SetFolderPicker(fn func() (string, error)) {
+	s.folderPicker = fn
 }
 
 // NewService constructs the production application service, launching the Kotlin
@@ -593,6 +599,17 @@ func (s *Service) ScanLocalFolder(ctx context.Context, folderPath string) (libra
 	return s.scanner.ScanFolder(ctx, folderPath)
 }
 
+func (s *Service) SelectAndScanLocalFolder(ctx context.Context) (library.ScanSummary, error) {
+	if s.folderPicker == nil {
+		return library.ScanSummary{}, fmt.Errorf("native folder picker unavailable")
+	}
+	dir, err := s.folderPicker()
+	if err != nil || strings.TrimSpace(dir) == "" {
+		return library.ScanSummary{}, err
+	}
+	return s.ScanLocalFolder(ctx, dir)
+}
+
 func (s *Service) ListLocalTracks(ctx context.Context) ([]catalog.Track, error) {
 	if s.repo == nil {
 		return []catalog.Track{}, nil
@@ -627,6 +644,13 @@ func (s *Service) AddTrackToPlaylist(ctx context.Context, playlistID string, tra
 		return err
 	}
 	return s.repo.AddTrackToPlaylist(ctx, playlistID, track.ID)
+}
+
+func (s *Service) RemoveTrackFromPlaylist(ctx context.Context, playlistID string, position int) error {
+	if s.repo == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return s.repo.RemoveTrackFromPlaylist(ctx, playlistID, position)
 }
 
 func (s *Service) ListUserPlaylists(ctx context.Context) ([]catalog.Playlist, error) {

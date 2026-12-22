@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search as SearchIcon, X } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
@@ -13,6 +14,8 @@ export function SearchPage() {
   const navigate = useUIStore((s) => s.navigate);
   const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
+  const [extraTracks, setExtraTracks] = useState<Track[]>([]);
+  const [continuation, setContinuation] = useState("");
 
   const { data: results, isLoading } = useQuery({
     queryKey: ["catalog", "search", searchQuery],
@@ -20,13 +23,25 @@ export function SearchPage() {
     enabled: searchQuery.trim().length > 0,
   });
 
+  useEffect(() => {
+    setExtraTracks([]);
+    setContinuation(results?.continuation ?? "");
+  }, [results, searchQuery]);
+
+  const handleLoadMore = async () => {
+    if (!continuation) return;
+    const more = await overtuneClient.searchMore(searchQuery, continuation);
+    setExtraTracks((prev) => [...prev, ...(more.tracks ?? [])]);
+    setContinuation(more.continuation ?? "");
+  };
+
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
     await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
-  const tracks = results?.tracks ?? [];
+  const tracks = [...(results?.tracks ?? []), ...extraTracks];
   const albums = results?.albums ?? [];
   const artists = results?.artists ?? [];
   const suggestions = ["Kiasmos", "Nils Frahm", "Bicep", "Khruangbin"];
@@ -101,6 +116,17 @@ export function SearchPage() {
                   />
                 ))}
               </div>
+              {continuation && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadMore()}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08]"
+                  >
+                    Load More Results
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
@@ -118,6 +144,17 @@ export function SearchPage() {
                   />
                 ))}
               </div>
+              {continuation && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadMore()}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08]"
+                  >
+                    Load More Results
+                  </button>
+                </div>
+              )}
             </section>
           )}
 

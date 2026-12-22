@@ -73,6 +73,10 @@ export function NowPlayingPage() {
           </span>
         </div>
 
+        {state.flowStatus && (
+          <p className="mt-4 text-xs text-sky-300/90">{state.flowStatus}</p>
+        )}
+
         {!state.audioEngineReady && (
           <p className="mt-6 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3.5 py-2 text-xs text-amber-300/90">
             Phase 1 UI Shell: Playback state is managed by Go. Real audio decoding & output

@@ -156,6 +156,13 @@ func (r *LibraryRepository) AddTrackToPlaylist(ctx context.Context, playlistID, 
 	return tx.Commit()
 }
 
+func (r *LibraryRepository) RemoveTrackFromPlaylist(ctx context.Context, playlistID string, position int) error {
+	_, err := r.db.ExecContext(ctx, `
+		DELETE FROM playlist_tracks WHERE playlist_id = ? AND position = ?
+	`, playlistID, position)
+	return err
+}
+
 func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id, p.title, p.description, p.artwork_url, p.accent_color, COUNT(pt.track_id)
