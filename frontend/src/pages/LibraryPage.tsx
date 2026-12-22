@@ -84,6 +84,21 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
   };
 
+  const handleBrowseFolder = async () => {
+    setScanMessage("Opening folder picker...");
+    try {
+      const summary = await overtuneClient.selectAndScanLocalFolder();
+      if (summary.scannedFiles > 0 || summary.addedTracks > 0) {
+        setScanMessage(`Scanned ${summary.scannedFiles} files (${summary.addedTracks} indexed).`);
+        await queryClient.invalidateQueries({ queryKey: ["library"] });
+      } else {
+        setScanMessage(null);
+      }
+    } catch (err) {
+      setScanMessage(`Browse failed: ${String(err)}`);
+    }
+  };
+
   if (mode === "local") {
     return (
       <div className="space-y-6 p-6 pb-10">
@@ -103,6 +118,13 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
             aria-label="Local music folder path"
             className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-500/50"
           />
+          <button
+            type="button"
+            onClick={() => void handleBrowseFolder()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+          >
+            Browse
+          </button>
           <button
             type="submit"
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200"

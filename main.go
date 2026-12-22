@@ -65,6 +65,14 @@ func main() {
 		},
 	})
 
+	appService.SetFolderPicker(func() (string, error) {
+		return wailsApp.Dialog.OpenFile().
+			SetTitle("Select Music Folder").
+			CanChooseDirectories(true).
+			CanChooseFiles(false).
+			PromptForSingleSelection()
+	})
+
 	menu := wailsApp.Menu.New()
 	menu.AddRole(application.AppMenu)
 	menu.AddRole(application.EditMenu)

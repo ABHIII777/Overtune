@@ -154,6 +154,10 @@ export function RemoveFromQueue(index: number): $CancellablePromise<playback$0.S
     return $Call.ByID(3582886467, index);
 }
 
+export function RemoveTrackFromPlaylist(playlistID: string, position: number): $CancellablePromise<void> {
+    return $Call.ByID(2345749729, playlistID, position);
+}
+
 export function ReorderQueue(fromIndex: number, toIndex: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3222141006, fromIndex, toIndex);
 }
@@ -172,6 +176,17 @@ export function SearchMore(query: string, continuation: string): $CancellablePro
 
 export function Seek(positionMs: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(1209421500, positionMs);
+}
+
+export function SelectAndScanLocalFolder(): $CancellablePromise<library$0.ScanSummary> {
+    return $Call.ByID(1248656735);
+}
+
+/**
+ * SetFolderPicker registers a native OS directory picker callback.
+ */
+export function SetFolderPicker(fn: any): $CancellablePromise<void> {
+    return $Call.ByID(1130463514, fn);
 }
 
 export function SetStreamingAuth(cookie: string): $CancellablePromise<youtube$0.AuthStatus> {
