@@ -16,23 +16,44 @@ export function SearchPage() {
   const queryClient = useQueryClient();
   const [extraTracks, setExtraTracks] = useState<Track[]>([]);
   const [continuation, setContinuation] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState(searchQuery);
 
-  const { data: results, isLoading } = useQuery({
-    queryKey: ["catalog", "search", searchQuery],
-    queryFn: () => overtuneClient.search(searchQuery),
-    enabled: searchQuery.trim().length > 0,
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const {
+    data: results,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["catalog", "search", debouncedQuery],
+    queryFn: () => overtuneClient.search(debouncedQuery),
+    enabled: debouncedQuery.length >= 2,
+    retry: 1,
   });
 
   const { data: liveSuggestions } = useQuery({
-    queryKey: ["catalog", "suggestions", searchQuery],
-    queryFn: () => overtuneClient.searchSuggestions(searchQuery),
-    enabled: searchQuery.trim().length >= 2,
+    queryKey: ["catalog", "suggestions", debouncedQuery],
+    queryFn: () => overtuneClient.searchSuggestions(debouncedQuery),
+    enabled: debouncedQuery.length >= 2,
+    retry: false,
   });
 
   useEffect(() => {
     setExtraTracks([]);
     setContinuation(results?.continuation ?? "");
-  }, [results, searchQuery]);
+  }, [results, debouncedQuery]);
 
   const handleLoadMore = async () => {
     if (!continuation) return;
@@ -61,6 +82,14 @@ export function SearchPage() {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                const q = searchQuery.trim();
+                if (q.length >= 2) {
+                  setDebouncedQuery(q);
+                }
+              }
+            }}
             placeholder="Search tracks, albums, artists..."
             aria-label="Search catalog"
             className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 pr-10 pl-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-sky-500/50 focus:bg-white/[0.06]"
@@ -109,6 +138,31 @@ export function SearchPage() {
 
       {isLoading ? (
         <p className="text-sm text-zinc-500">Searching catalog...</p>
+      ) : isError ? (
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-6 text-center">
+          <p className="text-sm font-medium text-rose-200">
+            Search timed out or failed
+          </p>
+          <p className="mt-1 text-xs text-rose-300/80">
+            {error instanceof Error ? error.message : String(error)}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="mt-3 rounded-lg bg-white px-4 py-1.5 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200"
+          >
+            Retry Search
+          </button>
+        </div>
+      ) : debouncedQuery.length < 2 ? (
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center">
+          <p className="text-sm font-medium text-zinc-300">
+            Type at least 2 characters to search
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Try searching for Kiasmos, Nils Frahm, Bicep, or Khruangbin.
+          </p>
+        </div>
       ) : tracks.length === 0 && albums.length === 0 && artists.length === 0 ? (
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center">
           <p className="text-sm font-medium text-zinc-300">
