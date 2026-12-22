@@ -55,6 +55,7 @@ func main() {
 		OnTogglePlayPause: func() { _ = appService.TogglePlayPause() },
 		OnNext:            func() { _ = appService.NextTrack() },
 		OnPrevious:        func() { _ = appService.PreviousTrack() },
+		OnWake:            func() { appService.HandleSystemWake() },
 	})
 
 	createdApp := application.New(application.Options{

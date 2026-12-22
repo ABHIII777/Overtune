@@ -1154,6 +1154,12 @@ func (s *Service) GetStreamingAuthStatus(ctx context.Context) youtube.AuthStatus
 	return st
 }
 
+func (s *Service) HandleSystemWake() {
+	if s.engine != nil {
+		s.engine.HandleSystemWake()
+	}
+}
+
 // Shutdown cleanly closes the audio engine, streaming adapter, and database.
 func (s *Service) Shutdown() {
 	s.playback.Close()

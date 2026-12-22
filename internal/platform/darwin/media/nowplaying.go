@@ -4,7 +4,8 @@ package media
 
 /*
 #cgo CFLAGS: -x objective-c
-#cgo LDFLAGS: -framework MediaPlayer -framework Foundation
+#cgo LDFLAGS: -framework MediaPlayer -framework Foundation -framework AppKit
+#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 
@@ -13,6 +14,8 @@ extern void overtuneRemotePause(void);
 extern void overtuneRemotePlayPause(void);
 extern void overtuneRemoteNext(void);
 extern void overtuneRemotePrevious(void);
+extern void overtuneSystemWillSleep(void);
+extern void overtuneSystemDidWake(void);
 
 static void registerOvertuneRemoteCommands(void) {
     MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
@@ -46,6 +49,20 @@ static void registerOvertuneRemoteCommands(void) {
         overtuneRemotePrevious();
         return MPRemoteCommandHandlerStatusSuccess;
     }];
+
+    NSNotificationCenter *wsCenter = [[NSWorkspace sharedWorkspace] notificationCenter];
+    [wsCenter addObserverForName:NSWorkspaceWillSleepNotification
+                          object:nil
+                           queue:nil
+                      usingBlock:^(NSNotification *note) {
+                          overtuneSystemWillSleep();
+                      }];
+    [wsCenter addObserverForName:NSWorkspaceDidWakeNotification
+                          object:nil
+                           queue:nil
+                      usingBlock:^(NSNotification *note) {
+                          overtuneSystemDidWake();
+                      }];
 }
 
 static void updateOvertuneNowPlaying(
@@ -86,6 +103,7 @@ type RemoteCallbacks struct {
 	OnTogglePlayPause func()
 	OnNext            func()
 	OnPrevious        func()
+	OnWake            func()
 }
 
 var (
@@ -144,6 +162,26 @@ func overtuneRemoteNext() {
 func overtuneRemotePrevious() {
 	cbMu.RLock()
 	fn := callbacks.OnPrevious
+	cbMu.RUnlock()
+	if fn != nil {
+		go fn()
+	}
+}
+
+//export overtuneSystemWillSleep
+func overtuneSystemWillSleep() {
+	cbMu.RLock()
+	fn := callbacks.OnPause
+	cbMu.RUnlock()
+	if fn != nil {
+		go fn()
+	}
+}
+
+//export overtuneSystemDidWake
+func overtuneSystemDidWake() {
+	cbMu.RLock()
+	fn := callbacks.OnWake
 	cbMu.RUnlock()
 	if fn != nil {
 		go fn()
