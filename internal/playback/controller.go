@@ -337,7 +337,9 @@ func (c *Controller) TogglePlayPause() State {
 	if engine != nil && becamePlaying != nil {
 		if *becamePlaying {
 			if engine.IsStarted() {
-				_ = engine.Resume()
+				if err := engine.Resume(); err != nil && trackCopy != nil {
+					c.startEngineAsync(engine, resolver, *trackCopy, time.Duration(posMs)*time.Millisecond, true, false)
+				}
 			} else if trackCopy != nil {
 				c.startEngineAsync(engine, resolver, *trackCopy, time.Duration(posMs)*time.Millisecond, false, false)
 			}

@@ -401,6 +401,13 @@ func (e *Engine) StandbyReady() bool {
 	return e.bufs[standby].Available() > 0
 }
 
+// HandleSystemWake marks the audio output to recreate its hardware queue on next resume.
+func (e *Engine) HandleSystemWake() {
+	if m, ok := e.output.(interface{ MarkNeedsRecreate() }); ok {
+		m.MarkNeedsRecreate()
+	}
+}
+
 // Pause pauses hardware audio output.
 func (e *Engine) Pause() error {
 	e.mu.Lock()
@@ -415,11 +422,24 @@ func (e *Engine) Pause() error {
 // Resume resumes hardware audio output.
 func (e *Engine) Resume() error {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	if !e.started || !e.paused {
+		e.mu.Unlock()
 		return nil
 	}
+	active := audio.DeckID(e.activeDeck.Load())
+	done := e.doneChs[active]
+	if done != nil {
+		select {
+		case <-done:
+			if e.bufs[active].Available() == 0 {
+				e.mu.Unlock()
+				return errors.New("decoder stopped while paused")
+			}
+		default:
+		}
+	}
 	e.paused = false
+	e.mu.Unlock()
 	return e.output.Resume()
 }
 

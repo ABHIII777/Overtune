@@ -76,7 +76,9 @@ export function PlayerBar() {
     const startedAt = Date.now();
     const id = window.setInterval(() => {
       if (scrubbingRef.current) return;
-      const elapsed = Date.now() - startedAt;
+      // Cap client-side extrapolation between 500ms backend ticks so sleep/wake
+      // or timer throttling can never cause 10-15s progress jumps.
+      const elapsed = Math.min(Date.now() - startedAt, 750);
       const next = basePos + elapsed;
       setDisplayPosMs(duration > 0 ? Math.min(next, duration) : next);
     }, 200);

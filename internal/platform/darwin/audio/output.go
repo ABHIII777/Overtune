@@ -63,12 +63,18 @@ const (
 
 // CoreAudioOutput implements audio.OutputDevice using Apple's AudioToolbox AudioQueue API.
 type CoreAudioOutput struct {
-	mu      sync.Mutex
-	queue   C.AudioQueueRef
-	buffers [numBuffers]C.AudioQueueBufferRef
-	handle  cgo.Handle
-	render  atomic.Pointer[audio.RenderFunc]
-	running bool
+	mu            sync.Mutex
+	queue         C.AudioQueueRef
+	buffers       [numBuffers]C.AudioQueueBufferRef
+	handle        cgo.Handle
+	render        atomic.Pointer[audio.RenderFunc]
+	running       bool
+	needsRecreate atomic.Bool
+}
+
+// MarkNeedsRecreate flags the AudioQueue to be rebuilt on the next Resume (e.g. after macOS sleep/wake).
+func (o *CoreAudioOutput) MarkNeedsRecreate() {
+	o.needsRecreate.Store(true)
 }
 
 // NewCoreAudioOutput creates a macOS Core Audio output device.
@@ -104,11 +110,15 @@ func overtuneAudioQueueCallback(
 func (o *CoreAudioOutput) Start(render audio.RenderFunc) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	return o.startLocked(render)
+}
 
+func (o *CoreAudioOutput) startLocked(render audio.RenderFunc) error {
 	if o.running {
 		_ = o.stopLocked()
 	}
 
+	o.needsRecreate.Store(false)
 	o.render.Store(&render)
 	o.handle = cgo.NewHandle(o)
 
@@ -165,7 +175,17 @@ func (o *CoreAudioOutput) Resume() error {
 	if !o.running || o.queue == nil {
 		return nil
 	}
+	if o.needsRecreate.Swap(false) {
+		if fnPtr := o.render.Load(); fnPtr != nil && *fnPtr != nil {
+			return o.startLocked(*fnPtr)
+		}
+	}
 	if st := C.AudioQueueStart(o.queue, nil); st != 0 {
+		if fnPtr := o.render.Load(); fnPtr != nil && *fnPtr != nil {
+			if rErr := o.startLocked(*fnPtr); rErr == nil {
+				return nil
+			}
+		}
 		return fmt.Errorf("AudioQueueStart(resume) failed with OSStatus %d", int(st))
 	}
 	return nil
