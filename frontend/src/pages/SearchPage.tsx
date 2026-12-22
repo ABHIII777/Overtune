@@ -27,28 +27,46 @@ export function SearchPage() {
   const tracks = results?.tracks ?? [];
   const albums = results?.albums ?? [];
   const artists = results?.artists ?? [];
+  const suggestions = ["Kiasmos", "Nils Frahm", "Bicep", "Khruangbin"];
 
   return (
     <div className="space-y-8 p-6 pb-10">
-      <div className="relative max-w-xl">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search tracks, albums, artists..."
-          aria-label="Search catalog"
-          className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 pr-10 pl-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-sky-500/50 focus:bg-white/[0.06]"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery("")}
-            aria-label="Clear search"
-            className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
+      <div className="space-y-3">
+        <div className="relative max-w-xl">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search tracks, albums, artists..."
+            aria-label="Search catalog"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 pr-10 pl-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-sky-500/50 focus:bg-white/[0.06]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        {!searchQuery && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-zinc-500">Suggestions:</span>
+            {suggestions.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => setSearchQuery(term)}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-xs text-zinc-300 transition hover:bg-white/[0.08]"
+              >
+                {term}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -111,9 +129,11 @@ export function SearchPage() {
               <h2 className="mb-4 text-base font-semibold text-zinc-100">Artists</h2>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {artists.map((artist) => (
-                  <div
+                  <button
                     key={artist.id}
-                    className="rounded-xl border border-white/[0.06] bg-[#141720]/80 p-4"
+                    type="button"
+                    onClick={() => navigate("artist", artist.id)}
+                    className="rounded-xl border border-white/[0.06] bg-[#141720]/80 p-4 text-left transition hover:border-white/15 hover:bg-[#191d28]"
                   >
                     <img
                       src={artist.imageUrl}
@@ -122,7 +142,7 @@ export function SearchPage() {
                     />
                     <p className="text-sm font-medium text-zinc-100">{artist.name}</p>
                     <p className="text-xs text-zinc-500">{artist.subscribers}</p>
-                  </div>
+                  </button>
                 ))}
               </div>
             </section>

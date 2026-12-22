@@ -16,6 +16,10 @@ func (s *Service) GetHome(ctx context.Context) (HomeFeed, error) {
 	return s.provider.GetHome(ctx)
 }
 
+func (s *Service) GetExplore(ctx context.Context) (ExploreFeed, error) {
+	return s.provider.GetExplore(ctx)
+}
+
 func (s *Service) Search(ctx context.Context, query string) (SearchResults, error) {
 	return s.provider.Search(ctx, query)
 }

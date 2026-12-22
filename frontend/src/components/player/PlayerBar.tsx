@@ -1,6 +1,7 @@
 import {
   Heart,
   ListMusic,
+  MessageSquareQuote,
   Pause,
   Play,
   Repeat,
@@ -223,6 +224,19 @@ export function PlayerBar() {
         >
           <Sparkles className="h-3 w-3" />
           <span>{TRANSITION_LABELS[state.transition] ?? "Flow"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate(activePage === "lyrics" ? "home" : "lyrics")}
+          aria-label="Open lyrics"
+          className={`rounded-md p-1.5 transition ${
+            activePage === "lyrics"
+              ? "bg-white/10 text-sky-400"
+              : "text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
+          }`}
+        >
+          <MessageSquareQuote className="h-4 w-4" />
         </button>
 
         <button

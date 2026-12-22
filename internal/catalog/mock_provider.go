@@ -283,6 +283,24 @@ func (m *MockProvider) GetHome(_ context.Context) (HomeFeed, error) {
 	}, nil
 }
 
+func (m *MockProvider) GetExplore(_ context.Context) (ExploreFeed, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	return ExploreFeed{
+		Moods: []MoodCategory{
+			{ID: "mood-focus", Title: "Deep Focus", AccentColor: "#38bdf8"},
+			{ID: "mood-late", Title: "Late Night", AccentColor: "#a855f7"},
+			{ID: "mood-ambient", Title: "Ambient & Minimal", AccentColor: "#14b8a6"},
+			{ID: "mood-groove", Title: "Analog Grooves", AccentColor: "#fb7185"},
+			{ID: "mood-piano", Title: "Neoclassical", AccentColor: "#f59e0b"},
+			{ID: "mood-club", Title: "Melodic Club", AccentColor: "#6366f1"},
+		},
+		TopTracks:   append([]Track(nil), m.tracks...),
+		NewReleases: append([]Album(nil), m.albums...),
+	}, nil
+}
+
 func (m *MockProvider) Search(_ context.Context, query string) (SearchResults, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

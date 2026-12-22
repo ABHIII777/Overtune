@@ -4,7 +4,9 @@
 export type {
     Album,
     Artist,
+    ExploreFeed,
     HomeFeed,
+    MoodCategory,
     Playlist,
     SearchResults,
     Track
