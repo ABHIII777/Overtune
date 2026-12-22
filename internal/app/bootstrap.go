@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,9 +56,10 @@ type Service struct {
 	lyrics   *lyrics.Service
 	engine   *playback.Engine
 
-	streamMu     sync.Mutex
-	streamCache  map[string]catalog.MediaSource
-	folderPicker func() (string, error)
+	streamMu        sync.Mutex
+	streamCache     map[string]catalog.MediaSource
+	fullStreamCache map[string]catalog.MediaSource
+	folderPicker    func() (string, error)
 }
 
 // SetFolderPicker registers a native OS directory picker callback.
@@ -147,7 +149,8 @@ func newServiceWithDeps(
 		scanner:     scanner,
 		artwork:     artCache,
 		lyrics:      lyricsSvc,
-		streamCache: make(map[string]catalog.MediaSource),
+		streamCache:     make(map[string]catalog.MediaSource),
+		fullStreamCache: make(map[string]catalog.MediaSource),
 	}
 
 	if decoder != nil && output != nil {
@@ -218,32 +221,60 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 	}
 
 	nowMs := time.Now().UnixMilli()
-	if !forceRefresh {
-		s.streamMu.Lock()
-		cached, ok := s.streamCache[track.ID]
+	s.streamMu.Lock()
+	if full, ok := s.fullStreamCache[track.ID]; ok && full.URL != "" && (full.ExpiresAtEpochMs == 0 || full.ExpiresAtEpochMs > nowMs+30000) {
 		s.streamMu.Unlock()
+		return playback.ResolvedStream{
+			URL:        full.URL,
+			Headers:    full.Headers,
+			DurationMs: full.DurationMs,
+			MimeType:   full.MimeType,
+			BitrateBps: full.BitrateBps,
+		}, nil
+	}
+	if !forceRefresh {
+		cached, ok := s.streamCache[track.ID]
 		if ok && cached.URL != "" && (cached.ExpiresAtEpochMs == 0 || cached.ExpiresAtEpochMs > nowMs+30000) {
+			s.streamMu.Unlock()
+			go s.warmFullStream(track.ID)
 			return playback.ResolvedStream{
-				URL:        cached.URL,
-				Headers:    cached.Headers,
-				DurationMs: cached.DurationMs,
-				MimeType:   cached.MimeType,
-				BitrateBps: cached.BitrateBps,
+				URL:            cached.URL,
+				Headers:        cached.Headers,
+				DurationMs:     cached.DurationMs,
+				MimeType:       cached.MimeType,
+				BitrateBps:     cached.BitrateBps,
+				FallbackOpener: makeYtDlpOpener(track.ID, cached.MimeType),
 			}, nil
 		}
 	}
+	s.streamMu.Unlock()
 
 	var media catalog.MediaSource
 	var err error
-	if s.catalog != nil {
-		media, err = s.catalog.ResolveTrack(ctx, track.ID)
-	}
-	if err != nil || media.URL == "" {
+	if forceRefresh {
+		// On forceRefresh (e.g. 1 MiB InnerTube 403 cutoff), prefer full deciphered yt-dlp stream.
 		if ytDlpMedia, yErr := resolveViaYtDlp(ctx, track.ID); yErr == nil && ytDlpMedia.URL != "" {
 			media = ytDlpMedia
 			err = nil
-		} else if err == nil {
+		} else if s.catalog != nil {
+			media, err = s.catalog.ResolveTrack(ctx, track.ID)
+		} else {
 			err = yErr
+		}
+	} else {
+		if s.catalog != nil {
+			media, err = s.catalog.ResolveTrack(ctx, track.ID)
+		}
+		if err != nil || media.URL == "" {
+			if ytDlpMedia, yErr := resolveViaYtDlp(ctx, track.ID); yErr == nil && ytDlpMedia.URL != "" {
+				media = ytDlpMedia
+				err = nil
+			} else if err == nil {
+				err = yErr
+			}
+		} else {
+			// Warm the full deciphered stream in the background so mid-stream 403 refresh is 0ms.
+			go s.warmFullStream(track.ID)
 		}
 	}
 	if err != nil {
@@ -257,15 +288,47 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 
 	s.streamMu.Lock()
 	s.streamCache[track.ID] = media
+	if forceRefresh {
+		s.fullStreamCache[track.ID] = media
+	}
 	s.streamMu.Unlock()
 
 	return playback.ResolvedStream{
-		URL:        media.URL,
-		Headers:    media.Headers,
-		DurationMs: media.DurationMs,
-		MimeType:   media.MimeType,
-		BitrateBps: media.BitrateBps,
+		URL:            media.URL,
+		Headers:        media.Headers,
+		DurationMs:     media.DurationMs,
+		MimeType:       media.MimeType,
+		BitrateBps:     media.BitrateBps,
+		FallbackOpener: makeYtDlpOpener(track.ID, media.MimeType),
 	}, nil
+}
+
+func (s *Service) warmFullStream(trackID string) {
+	if trackID == "" {
+		return
+	}
+	nowMs := time.Now().UnixMilli()
+	s.streamMu.Lock()
+	if full, ok := s.fullStreamCache[trackID]; ok && full.URL != "" && (full.ExpiresAtEpochMs == 0 || full.ExpiresAtEpochMs > nowMs+30000) {
+		s.streamMu.Unlock()
+		return
+	}
+	s.streamMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	media, err := resolveViaYtDlp(ctx, trackID)
+	if err != nil || media.URL == "" {
+		return
+	}
+	validatedURL, isRemote, vErr := audio.ValidateSource(media.URL)
+	if vErr != nil || !isRemote {
+		return
+	}
+	media.URL = validatedURL
+	s.streamMu.Lock()
+	s.fullStreamCache[trackID] = media
+	s.streamMu.Unlock()
 }
 
 var safeVideoIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
@@ -320,6 +383,59 @@ func resolveViaYtDlp(ctx context.Context, videoID string) (catalog.MediaSource, 
 		ExpiresAtEpochMs: time.Now().Add(5 * time.Hour).UnixMilli(),
 		Headers:          parsed.HTTPHeaders,
 	}, nil
+}
+
+func makeYtDlpOpener(videoID, mimeType string) func(ctx context.Context) (io.ReadCloser, error) {
+	if !safeVideoIDRe.MatchString(videoID) {
+		return nil
+	}
+	return func(ctx context.Context) (io.ReadCloser, error) {
+		ytDlpBin := locateBinary("yt-dlp")
+		if ytDlpBin == "yt-dlp" {
+			resolved, err := exec.LookPath("yt-dlp")
+			if err != nil {
+				return nil, err
+			}
+			ytDlpBin = resolved
+		}
+		formatSel := "bestaudio"
+		switch mimeType {
+		case "audio/webm":
+			formatSel = "bestaudio[ext=webm]/bestaudio"
+		case "audio/mp4":
+			formatSel = "bestaudio[ext=m4a]/bestaudio"
+		}
+		watchURL := "https://music.youtube.com/watch?v=" + videoID
+		cmd := exec.CommandContext(ctx, ytDlpBin,
+			"-f", formatSel,
+			"--no-playlist",
+			"--no-warnings",
+			"-q",
+			"-o", "-",
+			watchURL,
+		)
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			return nil, err
+		}
+		if err := cmd.Start(); err != nil {
+			return nil, err
+		}
+		return &cmdReadCloser{ReadCloser: stdout, cmd: cmd}, nil
+	}
+}
+
+type cmdReadCloser struct {
+	io.ReadCloser
+	cmd *exec.Cmd
+}
+
+func (c *cmdReadCloser) Close() error {
+	err := c.ReadCloser.Close()
+	if c.cmd != nil && c.cmd.Process != nil {
+		_ = c.cmd.Wait()
+	}
+	return err
 }
 
 func locateBinary(name string) string {

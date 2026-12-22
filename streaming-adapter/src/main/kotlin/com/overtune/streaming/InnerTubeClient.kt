@@ -232,9 +232,9 @@ class InnerTubeClient(
         }
 
         val attempts: List<Pair<JsonObject, String>> = listOf(
-            iosContext() to IOS_UA,
             androidVrContext() to ANDROID_VR_UA,
             androidMusicContext() to ANDROID_UA,
+            iosContext() to IOS_UA,
         )
         val startIdx = preferredClientIdx.get().coerceIn(0, attempts.lastIndex)
         val orderedIndices = (0 until attempts.size).map { (startIdx + it) % attempts.size }

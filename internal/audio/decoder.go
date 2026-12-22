@@ -18,13 +18,14 @@ import (
 // DecodeOptions configures optional decoding parameters such as seeking,
 // HTTP headers, pitch-preserving tempo matching, telemetry, caching, and stream refresh.
 type DecodeOptions struct {
-	StartAt    time.Duration
-	Headers    map[string]string
-	TempoRatio float64
-	Refresher  SourceRefresher
-	Telemetry  *TelemetryTracker
-	Cache      *EncodedAudioCache
-	CacheKey   string
+	StartAt      time.Duration
+	Headers      map[string]string
+	TempoRatio   float64
+	Refresher    SourceRefresher
+	StreamOpener func(ctx context.Context) (io.ReadCloser, error)
+	Telemetry    *TelemetryTracker
+	Cache        *EncodedAudioCache
+	CacheKey     string
 }
 
 // Decoder reads encoded audio from a local path or HTTP(S) URL and streams
@@ -147,9 +148,10 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 	if isRemote && opts.Cache != nil && opts.CacheKey != "" && opts.StartAt > 0 {
 		if _, cached := opts.Cache.Get(opts.CacheKey); cached {
 			srcReader = NewHTTPSourceReaderWithOptions(ctx, validated, opts.Headers, opts.Refresher, SourceReaderOptions{
-				Telemetry: opts.Telemetry,
-				Cache:     opts.Cache,
-				CacheKey:  opts.CacheKey,
+				Telemetry:    opts.Telemetry,
+				Cache:        opts.Cache,
+				CacheKey:     opts.CacheKey,
+				StreamOpener: opts.StreamOpener,
 			})
 			inputArg = "pipe:0"
 			defer srcReader.Close()
@@ -157,9 +159,10 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 	}
 	if srcReader == nil && isRemote && opts.StartAt == 0 {
 		srcReader = NewHTTPSourceReaderWithOptions(ctx, validated, opts.Headers, opts.Refresher, SourceReaderOptions{
-			Telemetry: opts.Telemetry,
-			Cache:     opts.Cache,
-			CacheKey:  opts.CacheKey,
+			Telemetry:    opts.Telemetry,
+			Cache:        opts.Cache,
+			CacheKey:     opts.CacheKey,
+			StreamOpener: opts.StreamOpener,
 		})
 		inputArg = "pipe:0"
 		defer srcReader.Close()
