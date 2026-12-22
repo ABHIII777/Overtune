@@ -77,4 +77,15 @@ func TestAppServiceEndToEndPersistenceAndPlayback(t *testing.T) {
 	if gotFS := svc2.GetFlowSettings(ctx); gotFS.TransitionDurationMs != 8000 {
 		t.Fatalf("expected restored TransitionDurationMs 8000, got %d", gotFS.TransitionDurationMs)
 	}
+
+	// Security & input validation checks.
+	if _, err := svc2.CreatePlaylist(ctx, "   ", ""); err == nil {
+		t.Fatal("expected blank playlist title to be rejected")
+	}
+	if _, err := svc2.ScanLocalFolder(ctx, "/nonexistent-overtune-dir-999"); err == nil {
+		t.Fatal("expected nonexistent folder scan to fail")
+	}
+	if _, err := svc2.SetStreamingAuth(ctx, "SAPISID=1\r\nEvil: header"); err == nil {
+		t.Fatal("expected CRLF cookie injection to be rejected")
+	}
 }

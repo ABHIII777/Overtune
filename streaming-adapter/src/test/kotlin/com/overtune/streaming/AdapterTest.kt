@@ -126,6 +126,20 @@ class AdapterTest {
 
         client.clearAuth()
         assertEquals(false, client.authStatus().authenticated)
+
+        // Reject CRLF injection in cookie.
+        assertFailsWith<AdapterException> {
+            client.setAuthCookie("SAPISID=abc\r\nX-Injected: true")
+        }
+
+        // Reject non-HTTP stream URLs.
+        val badUrlPlayer = """
+            {"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":128000,"url":"file:///etc/passwd"}]}}
+        """.trimIndent()
+        val badClient = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, badUrlPlayer) })
+        assertFailsWith<AdapterException> {
+            badClient.resolveTrack("vid-bad-url")
+        }
     }
 
     @Test

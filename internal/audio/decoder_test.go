@@ -55,3 +55,39 @@ func TestFFmpegDecoderDecodesGeneratedTone(t *testing.T) {
 		t.Fatal("expected non-zero sine wave PCM samples")
 	}
 }
+
+func TestValidateSourceAndHeaderSanitization(t *testing.T) {
+	badSources := []string{
+		"",
+		"   ",
+		"concat:/etc/passwd|/etc/shadow",
+		"lavfi:sine=frequency=440",
+		"file:///etc/passwd",
+		"ftp://example.com/audio.mp3",
+		"https://example.com/a\r\nb",
+		"https://example.com/a\x00b",
+		"-malicious-flag",
+		t.TempDir(), // directory, not a file
+		"/nonexistent/path/to/song.mp3",
+	}
+	for _, s := range badSources {
+		if _, _, err := ValidateSource(s); err == nil {
+			t.Fatalf("expected ValidateSource to reject %q", s)
+		}
+	}
+
+	got, isRemote, err := ValidateSource("https://music.example.com/stream.webm?id=1")
+	if err != nil || !isRemote || got == "" {
+		t.Fatalf("expected valid remote URL, got %q remote=%v err=%v", got, isRemote, err)
+	}
+
+	sanitized := formatSanitizedHeaders(map[string]string{
+		"User-Agent":   "Overtune/1.0",
+		"Evil\r\nKey":  "val",
+		"Injected-Val": "ok\r\nX-Evil: 1",
+		"Bad:Key":      "val",
+	})
+	if sanitized != "User-Agent: Overtune/1.0\r\n" {
+		t.Fatalf("unexpected sanitized headers: %q", sanitized)
+	}
+}

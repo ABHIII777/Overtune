@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -476,6 +477,7 @@ func (r *LibraryRepository) GetTrackAnalysis(ctx context.Context, trackID string
 }
 
 func (r *LibraryRepository) MarkMissingLocalFiles(ctx context.Context, folderPrefix string, seenPaths map[string]bool) (int, error) {
+	cleanPrefix := filepath.Clean(folderPrefix)
 	rows, err := r.db.QueryContext(ctx, `SELECT path FROM local_files WHERE missing = 0`)
 	if err != nil {
 		return 0, err
@@ -484,7 +486,9 @@ func (r *LibraryRepository) MarkMissingLocalFiles(ctx context.Context, folderPre
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err == nil {
-			if strings.HasPrefix(p, folderPrefix) && !seenPaths[p] {
+			cleanP := filepath.Clean(p)
+			inDir := cleanP == cleanPrefix || strings.HasPrefix(cleanP, cleanPrefix+string(filepath.Separator))
+			if inDir && !seenPaths[p] && !seenPaths[cleanP] {
 				toMark = append(toMark, p)
 			}
 		}
