@@ -99,6 +99,11 @@ func (r *RingBuffer) Available() int {
 	return int(w - rd)
 }
 
+// Capacity returns the total sample capacity of the ring buffer.
+func (r *RingBuffer) Capacity() int {
+	return int(r.cap)
+}
+
 // Free returns the remaining writable capacity in samples.
 func (r *RingBuffer) Free() int {
 	avail := uint64(r.Available())

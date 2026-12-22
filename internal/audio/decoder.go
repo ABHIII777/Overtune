@@ -16,12 +16,15 @@ import (
 )
 
 // DecodeOptions configures optional decoding parameters such as seeking,
-// HTTP headers, pitch-preserving tempo matching, and stream refresh.
+// HTTP headers, pitch-preserving tempo matching, telemetry, caching, and stream refresh.
 type DecodeOptions struct {
 	StartAt    time.Duration
 	Headers    map[string]string
 	TempoRatio float64
 	Refresher  SourceRefresher
+	Telemetry  *TelemetryTracker
+	Cache      *EncodedAudioCache
+	CacheKey   string
 }
 
 // Decoder reads encoded audio from a local path or HTTP(S) URL and streams
@@ -141,10 +144,18 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 
 	var srcReader *HTTPSourceReader
 	inputArg := validated
-	if isRemote && opts.StartAt == 0 && opts.Refresher != nil {
-		srcReader = NewHTTPSourceReader(ctx, validated, opts.Headers, opts.Refresher)
+	if isRemote && opts.StartAt == 0 {
+		srcReader = NewHTTPSourceReaderWithOptions(ctx, validated, opts.Headers, opts.Refresher, SourceReaderOptions{
+			Telemetry: opts.Telemetry,
+			Cache:     opts.Cache,
+			CacheKey:  opts.CacheKey,
+		})
 		inputArg = "pipe:0"
 		defer srcReader.Close()
+		args = append(args,
+			"-probesize", "65536",
+			"-analyzeduration", "500000",
+		)
 	} else if isRemote {
 		args = append(args,
 			"-probesize", "65536",
@@ -193,6 +204,8 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 	const chunkSamples = 4096
 	raw := make([]byte, chunkSamples*4)
 	pcm := make([]float32, chunkSamples)
+	decodeStart := time.Now()
+	var totalSamples int64
 
 	var decodeErr error
 	for {
@@ -202,6 +215,16 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 			for i := 0; i < samples; i++ {
 				bits := binary.LittleEndian.Uint32(raw[i*4 : i*4+4])
 				pcm[i] = math.Float32frombits(bits)
+			}
+			if opts.Telemetry != nil {
+				if totalSamples == 0 {
+					opts.Telemetry.RecordFirstPCM()
+				}
+				totalSamples += int64(samples)
+				if elapsed := time.Since(decodeStart).Seconds(); elapsed > 0.05 {
+					decodedSec := d.Format.DurationForSamples(int(totalSamples)).Seconds()
+					opts.Telemetry.RecordDecoderThroughput(decodedSec / elapsed)
+				}
 			}
 			if err := writeBlocking(ctx, buf, pcm[:samples]); err != nil {
 				decodeErr = err
@@ -261,6 +284,12 @@ func formatSanitizedHeaders(headers map[string]string) string {
 
 func writeBlocking(ctx context.Context, buf *RingBuffer, samples []float32) error {
 	offset := 0
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for offset < len(samples) {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -268,10 +297,15 @@ func writeBlocking(ctx context.Context, buf *RingBuffer, samples []float32) erro
 		n := buf.Write(samples[offset:])
 		offset += n
 		if offset < len(samples) {
+			if timer == nil {
+				timer = time.NewTimer(5 * time.Millisecond)
+			} else {
+				timer.Reset(5 * time.Millisecond)
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(5 * time.Millisecond):
+			case <-timer.C:
 			}
 		}
 	}

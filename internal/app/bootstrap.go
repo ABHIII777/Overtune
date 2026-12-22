@@ -227,6 +227,8 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 				URL:        cached.URL,
 				Headers:    cached.Headers,
 				DurationMs: cached.DurationMs,
+				MimeType:   cached.MimeType,
+				BitrateBps: cached.BitrateBps,
 			}, nil
 		}
 	}
@@ -261,6 +263,8 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 		URL:        media.URL,
 		Headers:    media.Headers,
 		DurationMs: media.DurationMs,
+		MimeType:   media.MimeType,
+		BitrateBps: media.BitrateBps,
 	}, nil
 }
 
@@ -473,6 +477,13 @@ func (s *Service) GetAudioLevels() audio.AudioLevels {
 		return audio.AudioLevels{Bands: make([]float64, 12)}
 	}
 	return s.engine.Levels()
+}
+
+func (s *Service) GetStreamingTelemetry() audio.StreamingTelemetry {
+	if s.engine == nil {
+		return audio.StreamingTelemetry{}
+	}
+	return s.engine.Telemetry()
 }
 
 func (s *Service) GetAlbum(ctx context.Context, id string) (catalog.Album, error) {

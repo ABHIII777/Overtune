@@ -139,6 +139,7 @@ data class MediaSourceDto(
     val mimeType: String,
     val bitrateBps: Int = 0,
     val sampleRateHz: Int = 0,
+    val durationMs: Long = 0,
     val contentLength: Long = 0,
     val expiresAtEpochMs: Long = 0,
     val isSegmented: Boolean = false,

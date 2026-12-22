@@ -20,12 +20,14 @@ var (
 // Flow transitions, and native audio output.
 type Engine struct {
 	mu       sync.Mutex
-	decoder  audio.Decoder
-	mixer    *audio.Mixer
-	meter    *audio.LevelMeter
-	executor *transition.Executor
-	output   audio.OutputDevice
-	format   audio.PCMFormat
+	decoder    audio.Decoder
+	mixer      *audio.Mixer
+	meter      *audio.LevelMeter
+	telemetry  *audio.TelemetryTracker
+	audioCache *audio.EncodedAudioCache
+	executor   *transition.Executor
+	output     audio.OutputDevice
+	format     audio.PCMFormat
 
 	bufs          [2]*audio.RingBuffer
 	cancels       [2]context.CancelFunc
@@ -59,9 +61,11 @@ func NewEngine(decoder audio.Decoder, output audio.OutputDevice) *Engine {
 	mixer.AttachDeck(audio.DeckB, bufB, 0.0, false)
 
 	eng := &Engine{
-		decoder: decoder,
-		mixer:   mixer,
-		meter:   audio.NewLevelMeter(),
+		decoder:    decoder,
+		mixer:      mixer,
+		meter:      audio.NewLevelMeter(),
+		telemetry:  audio.NewTelemetryTracker(),
+		audioCache: audio.NewEncodedAudioCache(64 * 1024 * 1024),
 		executor: transition.NewExecutor(
 			mixer,
 		),
@@ -202,8 +206,10 @@ func (e *Engine) PlaySourceWithOptions(
 	go func() {
 		defer close(done)
 		err := e.decoder.DecodeWithOptions(decodeCtx, source, audio.DecodeOptions{
-			StartAt: startAt,
-			Headers: headers,
+			StartAt:   startAt,
+			Headers:   headers,
+			Telemetry: e.telemetry,
+			Cache:     e.audioCache,
 		}, buf)
 		if err != nil && decodeCtx.Err() == nil {
 			if ptr := e.onErrPtr.Load(); ptr != nil && *ptr != nil {
@@ -213,6 +219,112 @@ func (e *Engine) PlaySourceWithOptions(
 	}()
 
 	return nil
+}
+
+// PlaySourceWithCacheKey starts decoding source with an optional logical cache key,
+// pause control, and sequence verification.
+func (e *Engine) PlaySourceWithCacheKey(
+	ctx context.Context,
+	source string,
+	headers map[string]string,
+	cacheKey string,
+	startAt time.Duration,
+	startPaused bool,
+	expectedSeq uint64,
+	seqFn func() uint64,
+) error {
+	e.mu.Lock()
+	if seqFn != nil && seqFn() != expectedSeq {
+		e.mu.Unlock()
+		return ErrStaleSequence
+	}
+
+	e.cancelAndWaitAllLocked()
+	for i := range e.bufs {
+		e.bufs[i].Reset()
+	}
+
+	active := audio.DeckID(e.activeDeck.Load())
+	standby := standbyDeck(active)
+	e.mixer.SetDeckGain(active, 1.0)
+	e.mixer.SetDeckActive(active, true)
+	e.mixer.SetDeckGain(standby, 0.0)
+	e.mixer.SetDeckActive(standby, false)
+	e.standbyActive.Store(false)
+
+	e.eofSignaled.Store(false)
+	e.posSamples.Store(int64(e.format.SamplesForDuration(startAt)))
+	e.paused = startPaused
+
+	decodeCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	e.cancels[active] = cancel
+	e.doneChs[active] = done
+
+	if !e.started {
+		if err := e.output.Start(e.renderAudio); err != nil {
+			cancel()
+			e.cancels[active] = nil
+			e.mu.Unlock()
+			return err
+		}
+		e.started = true
+		if startPaused {
+			_ = e.output.Pause()
+		}
+	} else {
+		if startPaused {
+			_ = e.output.Pause()
+		} else {
+			_ = e.output.Resume()
+		}
+	}
+
+	buf := e.bufs[active]
+	e.mu.Unlock()
+
+	go func() {
+		defer close(done)
+		err := e.decoder.DecodeWithOptions(decodeCtx, source, audio.DecodeOptions{
+			StartAt:   startAt,
+			Headers:   headers,
+			Telemetry: e.telemetry,
+			Cache:     e.audioCache,
+			CacheKey:  cacheKey,
+		}, buf)
+		if err != nil && decodeCtx.Err() == nil {
+			if ptr := e.onErrPtr.Load(); ptr != nil && *ptr != nil {
+				(*ptr)(err)
+			}
+		}
+	}()
+
+	return nil
+}
+
+// CancelStandby immediately cancels any in-flight standby preload and resets its buffer.
+func (e *Engine) CancelStandby() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
+	e.cancelAndWaitDeckLocked(standby)
+	e.bufs[standby].Reset()
+	e.mixer.SetDeckActive(standby, false)
+	e.mixer.SetDeckGain(standby, 0.0)
+	e.standbyActive.Store(false)
+	e.standbyPosSamples.Store(0)
+}
+
+// TelemetryTracker returns the engine's telemetry tracker.
+func (e *Engine) TelemetryTracker() *audio.TelemetryTracker {
+	return e.telemetry
+}
+
+// Telemetry returns a live snapshot of streaming, decoding, and buffer telemetry.
+func (e *Engine) Telemetry() audio.StreamingTelemetry {
+	active := audio.DeckID(e.activeDeck.Load())
+	buf := e.bufs[active]
+	return e.telemetry.Snapshot(buf.Available(), buf.Capacity(), buf.Underruns())
 }
 
 // PreloadStandby decodes the next track into the standby deck's buffer without interrupting playback.
@@ -244,6 +356,7 @@ func (e *Engine) PreloadStandbyWithTempo(source string, headers map[string]strin
 			StartAt:    startAt,
 			Headers:    headers,
 			TempoRatio: tempoRatio,
+			Cache:      e.audioCache,
 		}, buf)
 	}()
 }
@@ -362,6 +475,9 @@ func (e *Engine) Close() error {
 func (e *Engine) renderAudio(out []float32) int {
 	n := e.mixer.RenderInto(out)
 	if n > 0 {
+		if e.telemetry != nil {
+			e.telemetry.RecordFirstAudible()
+		}
 		if e.meter != nil {
 			e.meter.Observe(out)
 		}
