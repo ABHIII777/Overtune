@@ -108,15 +108,94 @@ func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalo
 }
 
 func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked bool) error {
-	if liked {
-		_, err := r.db.ExecContext(ctx, `
-			INSERT INTO liked_tracks (track_id, liked_at) VALUES (?, ?)
-			ON CONFLICT(track_id) DO NOTHING
-		`, trackID, time.Now().Unix())
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	_, err := r.db.ExecContext(ctx, `DELETE FROM liked_tracks WHERE track_id = ?`, trackID)
-	return err
+	defer tx.Rollback()
+
+	if liked {
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM liked_tracks WHERE track_id = ?`, trackID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			return tx.Commit()
+		}
+		var minPos sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT MIN(position) FROM liked_tracks`).Scan(&minPos); err != nil {
+			return err
+		}
+		pos := 0
+		if minPos.Valid {
+			pos = int(minPos.Int64) - 1
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO liked_tracks (track_id, liked_at, position) VALUES (?, ?, ?)
+		`, trackID, time.Now().Unix(), pos); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+
+	var oldPos int
+	err = tx.QueryRowContext(ctx, `SELECT position FROM liked_tracks WHERE track_id = ?`, trackID).Scan(&oldPos)
+	if err == sql.ErrNoRows {
+		return tx.Commit()
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM liked_tracks WHERE track_id = ?`, trackID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE liked_tracks SET position = position - 1 WHERE position > ?`, oldPos); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *LibraryRepository) ReorderLikedTracks(ctx context.Context, fromIndex, toIndex int) error {
+	if fromIndex == toIndex {
+		return nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx, `SELECT track_id FROM liked_tracks ORDER BY position ASC, liked_at DESC`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if fromIndex < 0 || fromIndex >= len(ids) || toIndex < 0 || toIndex >= len(ids) {
+		return fmt.Errorf("liked track index out of range")
+	}
+
+	item := ids[fromIndex]
+	ids = append(ids[:fromIndex], ids[fromIndex+1:]...)
+	ids = append(ids[:toIndex], append([]string{item}, ids[toIndex:]...)...)
+
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE liked_tracks SET position = ? WHERE track_id = ?`, i, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (r *LibraryRepository) ListLikedTrackIDs(ctx context.Context) (map[string]bool, error) {
@@ -177,18 +256,138 @@ func (r *LibraryRepository) AddTrackToPlaylist(ctx context.Context, playlistID, 
 	`, playlistID, trackID, nextPos, time.Now().Unix()); err != nil {
 		return err
 	}
-	_, _ = tx.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), playlistID)
+	_, _ = tx.ExecContext(ctx, `
+		UPDATE playlists
+		SET updated_at = ?,
+		    artwork_url = CASE
+		        WHEN artwork_url = '' THEN COALESCE((SELECT artwork_url FROM tracks WHERE id = ?), '')
+		        ELSE artwork_url
+		    END
+		WHERE id = ?
+	`, time.Now().Unix(), trackID, playlistID)
 	return tx.Commit()
 }
 
 func (r *LibraryRepository) RemoveTrackFromPlaylist(ctx context.Context, playlistID string, position int) error {
-	if _, err := r.db.ExecContext(ctx, `
-		DELETE FROM playlist_tracks WHERE playlist_id = ? AND position = ?
-	`, playlistID, position); err != nil {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	_, _ = r.db.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), playlistID)
-	return nil
+	defer tx.Rollback()
+
+	type item struct {
+		trackID string
+		addedAt int64
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT track_id, added_at FROM playlist_tracks
+		WHERE playlist_id = ?
+		ORDER BY position ASC
+	`, playlistID)
+	if err != nil {
+		return err
+	}
+	var items []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.trackID, &it.addedAt); err != nil {
+			rows.Close()
+			return err
+		}
+		items = append(items, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if position < 0 || position >= len(items) {
+		return fmt.Errorf("playlist track position %d out of range", position)
+	}
+	items = append(items[:position], items[position+1:]...)
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_tracks WHERE playlist_id = ?`, playlistID); err != nil {
+		return err
+	}
+	for i, it := range items {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at)
+			VALUES (?, ?, ?, ?)
+		`, playlistID, it.trackID, i, it.addedAt); err != nil {
+			return err
+		}
+	}
+	_, _ = tx.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), playlistID)
+	return tx.Commit()
+}
+
+func (r *LibraryRepository) ReorderPlaylistTracks(ctx context.Context, playlistID string, fromIndex, toIndex int) error {
+	if fromIndex == toIndex {
+		return nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	type item struct {
+		trackID string
+		addedAt int64
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT track_id, added_at FROM playlist_tracks
+		WHERE playlist_id = ?
+		ORDER BY position ASC
+	`, playlistID)
+	if err != nil {
+		return err
+	}
+	var items []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.trackID, &it.addedAt); err != nil {
+			rows.Close()
+			return err
+		}
+		items = append(items, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if fromIndex < 0 || fromIndex >= len(items) || toIndex < 0 || toIndex >= len(items) {
+		return fmt.Errorf("playlist track index out of range")
+	}
+
+	moved := items[fromIndex]
+	items = append(items[:fromIndex], items[fromIndex+1:]...)
+	items = append(items[:toIndex], append([]item{moved}, items[toIndex:]...)...)
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_tracks WHERE playlist_id = ?`, playlistID); err != nil {
+		return err
+	}
+	for i, it := range items {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at)
+			VALUES (?, ?, ?, ?)
+		`, playlistID, it.trackID, i, it.addedAt); err != nil {
+			return err
+		}
+	}
+	_, _ = tx.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), playlistID)
+	return tx.Commit()
+}
+
+func (r *LibraryRepository) RenamePlaylist(ctx context.Context, playlistID, title, description string) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE playlists SET title = ?, description = ?, updated_at = ? WHERE id = ?
+	`, title, description, time.Now().Unix(), playlistID)
+	return err
+}
+
+func (r *LibraryRepository) DeletePlaylist(ctx context.Context, playlistID string) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, playlistID)
+	return err
 }
 
 func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
@@ -343,7 +542,7 @@ func (r *LibraryRepository) ListLikedTracks(ctx context.Context) ([]catalog.Trac
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key
 		FROM liked_tracks l
 		JOIN tracks t ON t.id = l.track_id
-		ORDER BY l.liked_at DESC
+		ORDER BY l.position ASC, l.liked_at DESC
 	`)
 	if err != nil {
 		return nil, err

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Play } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Play, Trash2 } from "lucide-react";
 import { overtuneClient, type Album, type Playlist, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
@@ -15,6 +16,9 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
   const navigate = useUIStore((s) => s.navigate);
   const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
 
   const { data, isLoading } = useQuery<Album | Playlist>({
     queryKey: ["catalog", kind, id],
@@ -22,10 +26,50 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
       kind === "album" ? overtuneClient.getAlbum(id) : overtuneClient.getPlaylist(id),
   });
 
+  const { data: userPlaylistsRaw } = useQuery({
+    queryKey: ["library", "playlists"],
+    queryFn: () => overtuneClient.listUserPlaylists(),
+    enabled: kind === "playlist",
+  });
+  const isUserPlaylist =
+    kind === "playlist" &&
+    (id.startsWith("pl-") || (userPlaylistsRaw ?? []).some((p) => p.id === id));
+
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
     await queryClient.invalidateQueries({ queryKey: ["library"] });
+  };
+
+  const handleReorderTrack = async (fromIndex: number, toIndex: number) => {
+    if (!isUserPlaylist || fromIndex === toIndex) return;
+    await overtuneClient.reorderPlaylistTracks(id, fromIndex, toIndex);
+    await queryClient.invalidateQueries({ queryKey: ["catalog", "playlist", id] });
+    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
+  };
+
+  const handleRemoveTrack = async (position: number) => {
+    if (!isUserPlaylist) return;
+    await overtuneClient.removeTrackFromPlaylist(id, position);
+    await queryClient.invalidateQueries({ queryKey: ["catalog", "playlist", id] });
+    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = editTitle.trim();
+    if (!title) return;
+    await overtuneClient.renamePlaylist(id, title, editDesc.trim());
+    setEditing(false);
+    await queryClient.invalidateQueries({ queryKey: ["catalog", "playlist", id] });
+    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
+  };
+
+  const handleDeletePlaylist = async () => {
+    if (!isUserPlaylist) return;
+    await overtuneClient.deletePlaylist(id);
+    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
+    navigate("playlists");
   };
 
   if (isLoading || !data) {
@@ -42,11 +86,11 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
     <div className="space-y-8 p-6 pb-10">
       <button
         type="button"
-        onClick={() => navigate("home")}
+        onClick={() => navigate(isUserPlaylist ? "playlists" : "home")}
         className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 transition hover:text-white"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Home
+        {isUserPlaylist ? "Back to Playlists" : "Back to Home"}
       </button>
 
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
@@ -59,11 +103,48 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
           <p className="text-xs font-semibold uppercase tracking-widest text-sky-400">
             {kind}
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-white">
-            {data.title}
-          </h1>
-          <p className="max-w-xl text-sm text-zinc-400">{subtitle}</p>
-          <div className="pt-1">
+          {editing ? (
+            <form onSubmit={handleSaveEdit} className="space-y-2">
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full max-w-md rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xl font-semibold text-white outline-none focus:border-sky-500/50"
+              />
+              <input
+                type="text"
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                placeholder="Description..."
+                className="w-full max-w-md rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-200 outline-none focus:border-sky-500/50"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-zinc-950"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <h1 className="text-3xl font-semibold tracking-tight text-white">
+                {data.title}
+              </h1>
+              <p className="max-w-xl text-sm text-zinc-400">{subtitle}</p>
+            </>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
               disabled={tracks.length === 0}
@@ -77,24 +158,79 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
               <Play className="h-4 w-4 fill-zinc-950" />
               Play All
             </button>
+
+            {isUserPlaylist && !editing && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditTitle(data.title);
+                    setEditDesc(subtitle);
+                    setEditing(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDeletePlaylist()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="space-y-1">
-        {tracks.map((track, idx) => (
-          <TrackRow
-            key={track.id}
-            track={track}
-            index={idx}
-            isCurrent={state.currentTrack?.id === track.id}
-            isPlaying={state.status === Status.StatusPlaying}
-            onPlay={(t) => void playTrackData(t, tracks)}
-            onToggleLike={() => void handleToggleLike(track)}
-            onAddToQueue={() => void addTrackDataToQueue(track)}
-          />
-        ))}
-      </div>
+      {tracks.length === 0 ? (
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
+          {isUserPlaylist
+            ? "This playlist is empty. Click the Add to Playlist icon on any track to add songs here."
+            : "No tracks available."}
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {tracks.map((track, idx) => (
+            <TrackRow
+              key={`${track.id}-${idx}`}
+              track={track}
+              index={idx}
+              totalCount={tracks.length}
+              isCurrent={state.currentTrack?.id === track.id}
+              isPlaying={state.status === Status.StatusPlaying}
+              canReorder={isUserPlaylist}
+              onPlay={(t) => void playTrackData(t, tracks)}
+              onToggleLike={() => void handleToggleLike(track)}
+              onAddToQueue={() => void addTrackDataToQueue(track)}
+              onMoveUp={
+                isUserPlaylist && idx > 0
+                  ? () => void handleReorderTrack(idx, idx - 1)
+                  : undefined
+              }
+              onMoveDown={
+                isUserPlaylist && idx < tracks.length - 1
+                  ? () => void handleReorderTrack(idx, idx + 1)
+                  : undefined
+              }
+              onRemove={
+                isUserPlaylist
+                  ? () => void handleRemoveTrack(idx)
+                  : undefined
+              }
+              onDragReorder={
+                isUserPlaylist
+                  ? (from, to) => void handleReorderTrack(from, to)
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

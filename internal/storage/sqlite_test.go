@@ -47,9 +47,44 @@ func TestSQLiteMigrationsAndRepositories(t *testing.T) {
 	if err := repo.AddTrackToPlaylist(ctx, pl.ID, track.ID); err != nil {
 		t.Fatalf("AddTrackToPlaylist failed: %v", err)
 	}
+	t2 := catalog.Track{ID: "t2", Title: "Second", ArtistName: "Artist", SourceType: "local", DurationMs: 120000}
+	if err := repo.UpsertTrack(ctx, t2); err != nil {
+		t.Fatalf("UpsertTrack t2 failed: %v", err)
+	}
+	if err := repo.AddTrackToPlaylist(ctx, pl.ID, t2.ID); err != nil {
+		t.Fatalf("AddTrackToPlaylist t2 failed: %v", err)
+	}
+	if err := repo.ReorderPlaylistTracks(ctx, pl.ID, 0, 1); err != nil {
+		t.Fatalf("ReorderPlaylistTracks failed: %v", err)
+	}
+	gotPl, err := repo.GetPlaylistWithTracks(ctx, pl.ID)
+	if err != nil || len(gotPl.Tracks) != 2 || gotPl.Tracks[0].ID != "t2" {
+		t.Fatalf("expected t2 first after reorder, got %+v, err=%v", gotPl.Tracks, err)
+	}
+	if err := repo.RemoveTrackFromPlaylist(ctx, pl.ID, 0); err != nil {
+		t.Fatalf("RemoveTrackFromPlaylist failed: %v", err)
+	}
+	if err := repo.RenamePlaylist(ctx, pl.ID, "Renamed", "Updated desc"); err != nil {
+		t.Fatalf("RenamePlaylist failed: %v", err)
+	}
 	playlists, err := repo.ListPlaylists(ctx)
-	if err != nil || len(playlists) != 1 || playlists[0].TrackCount != 1 {
+	if err != nil || len(playlists) != 1 || playlists[0].TrackCount != 1 || playlists[0].Title != "Renamed" {
 		t.Fatalf("unexpected playlists: %+v, err=%v", playlists, err)
+	}
+
+	// Liked songs ordering.
+	if err := repo.SetLiked(ctx, track.ID, true); err != nil {
+		t.Fatalf("SetLiked t1 failed: %v", err)
+	}
+	if err := repo.SetLiked(ctx, t2.ID, true); err != nil {
+		t.Fatalf("SetLiked t2 failed: %v", err)
+	}
+	if err := repo.ReorderLikedTracks(ctx, 0, 1); err != nil {
+		t.Fatalf("ReorderLikedTracks failed: %v", err)
+	}
+	liked, err := repo.ListLikedTracks(ctx)
+	if err != nil || len(liked) != 2 || liked[0].ID != track.ID {
+		t.Fatalf("expected t1 first in liked after reorder, got %+v, err=%v", liked, err)
 	}
 
 	if err := repo.RecordHistory(ctx, track.ID); err != nil {
