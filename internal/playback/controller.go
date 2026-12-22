@@ -24,6 +24,7 @@ type ResolvedStream struct {
 	DurationMs     int64
 	MimeType       string
 	BitrateBps     int
+	LoudnessDB     float64
 	FallbackOpener func(ctx context.Context) (io.ReadCloser, error)
 }
 
