@@ -1,10 +1,17 @@
 package playback
 
 import (
+	"context"
+	"errors"
+	"os/exec"
+	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
+	"overtune/internal/audio"
 	"overtune/internal/catalog"
+	"overtune/internal/transition"
 )
 
 func sampleTracks() []catalog.Track {
@@ -152,4 +159,91 @@ func TestControllerConcurrentStress(t *testing.T) {
 		}(g)
 	}
 	wg.Wait()
+}
+
+func TestRestoreQueueTogglePlayPauseAndSeekWhilePaused(t *testing.T) {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not found in PATH")
+	}
+
+	wavPath := filepath.Join(t.TempDir(), "tone.wav")
+	gen := exec.Command(ffmpegPath, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.3", wavPath)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Fatalf("generate wav failed: %v (%s)", err, string(out))
+	}
+
+	nullOut := audio.NewNullOutput()
+	eng := NewEngine(audio.NewFFmpegDecoder(ffmpegPath), nullOut)
+	defer eng.Close()
+
+	ctrl := NewController(nil)
+	defer ctrl.Close()
+	ctrl.AttachAudioEngine(eng, func(_ context.Context, _ catalog.Track, _ bool) (ResolvedStream, error) {
+		return ResolvedStream{URL: wavPath}, nil
+	})
+
+	// Empty queue must serialize as non-nil slice.
+	if ctrl.State().Queue == nil {
+		t.Fatal("expected non-nil empty Queue slice")
+	}
+
+	// Standby not ready must return ErrStandbyNotReady.
+	if err := eng.TransitionToStandby(context.Background(), transition.TransitionPlan{}); !errors.Is(err, ErrStandbyNotReady) {
+		t.Fatalf("expected ErrStandbyNotReady, got %v", err)
+	}
+
+	// RestoreQueue -> TogglePlayPause must start the engine.
+	tracks := sampleTracks()
+	ctrl.RestoreQueue(tracks, 0)
+	if eng.IsStarted() {
+		t.Fatal("engine should not be started after RestoreQueue")
+	}
+	ctrl.TogglePlayPause()
+	time.Sleep(150 * time.Millisecond)
+	if !eng.IsStarted() {
+		t.Fatal("expected TogglePlayPause after RestoreQueue to start engine")
+	}
+
+	// Pause, then Seek -> must remain paused and produce silence on Pump.
+	ctrl.TogglePlayPause()
+	if ctrl.State().Status != StatusPaused {
+		t.Fatalf("expected paused, got %s", ctrl.State().Status)
+	}
+	ctrl.Seek(50)
+	time.Sleep(100 * time.Millisecond)
+	if ctrl.State().Status != StatusPaused {
+		t.Fatalf("expected status to remain paused after Seek, got %s", ctrl.State().Status)
+	}
+	for _, s := range nullOut.Pump(256) {
+		if s != 0 {
+			t.Fatal("expected silence when seeking while paused")
+		}
+	}
+}
+
+func TestShuffleRepeatOffTerminatesQueue(t *testing.T) {
+	ctrl := NewController(nil)
+	defer ctrl.Close()
+	tracks := sampleTracks()
+	ctrl.PlayTrack(tracks[0], tracks)
+	ctrl.ToggleShuffle()
+
+	seen := map[string]bool{ctrl.State().CurrentTrack.ID: true}
+	for i := 0; i < len(tracks)-1; i++ {
+		st := ctrl.Next()
+		if st.Status != StatusPlaying {
+			t.Fatalf("expected playing on step %d, got %s", i, st.Status)
+		}
+		seen[st.CurrentTrack.ID] = true
+	}
+	if len(seen) != len(tracks) {
+		t.Fatalf("expected all %d tracks visited in shuffle, got %d", len(tracks), len(seen))
+	}
+
+	// Next at end of shuffled queue with RepeatOff must stop.
+	end := ctrl.Next()
+	if end.Status != StatusStopped {
+		t.Fatalf("expected StatusStopped at end of shuffled queue, got %s", end.Status)
+	}
 }

@@ -31,6 +31,8 @@ func NewExecutor(mixer *audio.Mixer) *Executor {
 }
 
 // ExecuteCrossfade runs equal-power gain automation between outgoingDeck and incomingDeck.
+// On cancellation, it restores outgoingDeck gain to 1.0 and deactivates incomingDeck so
+// neither deck is left stuck mid-fade.
 func (e *Executor) ExecuteCrossfade(
 	ctx context.Context,
 	outgoingDeck audio.DeckID,
@@ -70,6 +72,10 @@ func (e *Executor) ExecuteCrossfade(
 
 		select {
 		case <-ctx.Done():
+			e.mixer.SetDeckGain(outgoingDeck, 1.0)
+			e.mixer.SetDeckActive(outgoingDeck, true)
+			e.mixer.SetDeckGain(incomingDeck, 0.0)
+			e.mixer.SetDeckActive(incomingDeck, false)
 			return ctx.Err()
 		case <-ticker.C:
 		}

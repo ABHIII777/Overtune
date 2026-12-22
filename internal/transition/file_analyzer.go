@@ -11,8 +11,8 @@ import (
 	"overtune/internal/audio"
 )
 
-// AnalyzeAudioFile decodes up to 45 seconds of a local audio file via ffmpeg
-// and extracts BPM, loudness, energy, intro/outro silence, and beat grid.
+// AnalyzeAudioFile stream-decodes up to 30 seconds of a local audio file via ffmpeg
+// and extracts BPM, Camelot key, loudness, energy, intro/outro silence, and beat grid.
 func AnalyzeAudioFile(ctx context.Context, trackID, filePath, ffmpegPath string) (TrackAnalysis, error) {
 	validated, isRemote, err := audio.ValidateSource(filePath)
 	if err != nil {
@@ -27,9 +27,10 @@ func AnalyzeAudioFile(ctx context.Context, trackID, filePath, ffmpegPath string)
 
 	const sr = audio.DefaultSampleRate
 	const ch = audio.DefaultChannels
+	const maxSeconds = 30
 	cmd := exec.CommandContext(ctx, ffmpegPath,
 		"-hide_banner", "-loglevel", "error",
-		"-t", "45",
+		"-t", fmt.Sprintf("%d", maxSeconds),
 		"-i", validated,
 		"-vn",
 		"-f", "f32le",
@@ -38,21 +39,50 @@ func AnalyzeAudioFile(ctx context.Context, trackID, filePath, ffmpegPath string)
 		"-ac", fmt.Sprintf("%d", ch),
 		"pipe:1",
 	)
-	rawBytes, err := cmd.Output()
-	if err != nil && len(rawBytes) < 4 {
-		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, fmt.Errorf("ffmpeg analysis decode failed: %w", err)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, fmt.Errorf("ffmpeg pipe: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, fmt.Errorf("start ffmpeg: %w", err)
 	}
 
-	numSamples := len(rawBytes) / 4
-	if numSamples == 0 {
+	const chunkSamples = 4096
+	raw := make([]byte, chunkSamples*4)
+	maxSamples := sr * ch * maxSeconds
+	samples := make([]float32, 0, sr*ch*5)
+
+	var readErr error
+	for len(samples) < maxSamples {
+		n, rErr := io.ReadFull(stdout, raw)
+		if n >= 4 {
+			count := n / 4
+			for i := 0; i < count && len(samples) < maxSamples; i++ {
+				bits := binary.LittleEndian.Uint32(raw[i*4 : i*4+4])
+				samples = append(samples, math.Float32frombits(bits))
+			}
+		}
+		if rErr != nil {
+			if rErr != io.EOF && rErr != io.ErrUnexpectedEOF {
+				readErr = rErr
+			}
+			break
+		}
+	}
+
+	waitErr := cmd.Wait()
+	if ctx.Err() != nil {
+		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, ctx.Err()
+	}
+	if readErr != nil {
+		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, readErr
+	}
+	if waitErr != nil {
+		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, fmt.Errorf("ffmpeg exited with error: %w", waitErr)
+	}
+	if len(samples) == 0 {
 		return TrackAnalysis{TrackID: trackID, Status: StatusFailed}, io.ErrUnexpectedEOF
 	}
-	samples := make([]float32, numSamples)
-	for i := 0; i < numSamples; i++ {
-		bits := binary.LittleEndian.Uint32(rawBytes[i*4 : i*4+4])
-		samples[i] = math.Float32frombits(bits)
-	}
 
-	analysis := AnalyzePCM(trackID, samples, sr, ch)
-	return analysis, nil
+	return AnalyzePCM(trackID, samples, sr, ch), nil
 }

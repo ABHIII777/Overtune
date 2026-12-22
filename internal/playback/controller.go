@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"math/rand"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,9 @@ type QueuePersister func(queue []catalog.Track, queueIndex int)
 // AnalysisProvider supplies TrackAnalysis for Flow transition planning.
 type AnalysisProvider func(ctx context.Context, track catalog.Track) transition.TrackAnalysis
 
+// HistoryRecorder records that a track started playing.
+type HistoryRecorder func(ctx context.Context, track catalog.Track)
+
 // Controller owns the authoritative playback and queue state.
 type Controller struct {
 	mu               sync.RWMutex
@@ -40,11 +44,19 @@ type Controller struct {
 	queueSaver       QueuePersister
 	flowSettings     func() transition.FlowSettings
 	analysisProvider AnalysisProvider
+	historyRecorder  HistoryRecorder
+
+	shuffleOrder []int
+	shufflePos   int
 
 	playSeq       atomic.Uint64
+	queueGen      atomic.Uint64
+	streamRetries atomic.Int32
 	tickerStop    chan struct{}
 	transitioning atomic.Bool
 	preloadedID   string
+	preloadedGen  uint64
+	preloadOffset int64
 }
 
 // NewController creates a playback Controller with an optional state change listener.
@@ -55,24 +67,27 @@ func NewController(listener StateListener) *Controller {
 	}
 }
 
-// SetQueuePersister registers a callback to persist queue snapshots.
 func (c *Controller) SetQueuePersister(fn QueuePersister) {
 	c.mu.Lock()
 	c.queueSaver = fn
 	c.mu.Unlock()
 }
 
-// SetFlowSettingsProvider registers a callback returning current FlowSettings.
 func (c *Controller) SetFlowSettingsProvider(fn func() transition.FlowSettings) {
 	c.mu.Lock()
 	c.flowSettings = fn
 	c.mu.Unlock()
 }
 
-// SetAnalysisProvider registers a callback returning TrackAnalysis for Flow planning.
 func (c *Controller) SetAnalysisProvider(fn AnalysisProvider) {
 	c.mu.Lock()
 	c.analysisProvider = fn
+	c.mu.Unlock()
+}
+
+func (c *Controller) SetHistoryRecorder(fn HistoryRecorder) {
+	c.mu.Lock()
+	c.historyRecorder = fn
 	c.mu.Unlock()
 }
 
@@ -100,10 +115,12 @@ func (c *Controller) AttachAudioEngine(engine *Engine, resolver StreamResolver) 
 	c.notify(snap)
 }
 
-// RestoreQueue restores a persisted queue and index on startup (in stopped/paused state).
+// RestoreQueue restores a persisted queue and index on startup (paused, engine not yet started).
 func (c *Controller) RestoreQueue(queue []catalog.Track, index int) State {
 	c.mu.Lock()
 	c.state.Queue = append([]catalog.Track(nil), queue...)
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
 	if len(c.state.Queue) > 0 && index >= 0 && index < len(c.state.Queue) {
 		c.setCurrentIndexLocked(index)
 		c.state.Status = StatusPaused
@@ -112,6 +129,7 @@ func (c *Controller) RestoreQueue(queue []catalog.Track, index int) State {
 		c.state.CurrentTrack = nil
 		c.state.Status = StatusStopped
 	}
+	c.rebuildShuffleOrderLocked()
 	snap := c.snapshotLocked()
 	c.mu.Unlock()
 	c.notify(snap)
@@ -145,24 +163,35 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 		}
 	}
 
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.streamRetries.Store(0)
+	c.rebuildShuffleOrderLocked()
+
 	t := track
 	c.state.CurrentTrack = &t
 	c.state.PositionMs = 0
 	c.state.DurationMs = track.DurationMs
 	c.state.Status = StatusPlaying
 	c.state.LastError = ""
-	c.preloadedID = ""
-	c.transitioning.Store(false)
+	c.state.FlowStatus = ""
 	snap := c.snapshotLocked()
 	engine := c.engine
 	resolver := c.resolver
 	saver := c.queueSaver
+	rec := c.historyRecorder
 	c.mu.Unlock()
 
+	if engine != nil {
+		_ = engine.Stop()
+	}
 	if saver != nil {
 		saver(snap.Queue, snap.QueueIndex)
 	}
-	c.startEngineAsync(engine, resolver, t, 0, false)
+	if rec != nil {
+		go rec(context.Background(), t)
+	}
+	c.startEngineAsync(engine, resolver, t, 0, false, false)
 	c.notify(snap)
 	return snap
 }
@@ -176,20 +205,31 @@ func (c *Controller) PlayAt(index int) State {
 		return snap
 	}
 	c.setCurrentIndexLocked(index)
+	c.syncShufflePosLocked(index)
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.streamRetries.Store(0)
 	c.state.Status = StatusPlaying
 	c.state.LastError = ""
-	c.preloadedID = ""
+	c.state.FlowStatus = ""
 	track := *c.state.CurrentTrack
 	snap := c.snapshotLocked()
 	engine := c.engine
 	resolver := c.resolver
 	saver := c.queueSaver
+	rec := c.historyRecorder
 	c.mu.Unlock()
 
+	if engine != nil {
+		_ = engine.Stop()
+	}
 	if saver != nil {
 		saver(snap.Queue, snap.QueueIndex)
 	}
-	c.startEngineAsync(engine, resolver, track, 0, false)
+	if rec != nil {
+		go rec(context.Background(), track)
+	}
+	c.startEngineAsync(engine, resolver, track, 0, false, false)
 	c.notify(snap)
 	return snap
 }
@@ -206,6 +246,9 @@ func (c *Controller) PlayNext(track catalog.Track) State {
 		copy(c.state.Queue[insertAt+1:], c.state.Queue[insertAt:])
 		c.state.Queue[insertAt] = track
 	}
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.rebuildShuffleOrderLocked()
 	snap := c.snapshotLocked()
 	saver := c.queueSaver
 	c.mu.Unlock()
@@ -241,6 +284,9 @@ func (c *Controller) ReorderQueue(fromIndex, toIndex int) State {
 		c.state.QueueIndex++
 	}
 
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.rebuildShuffleOrderLocked()
 	snap := c.snapshotLocked()
 	saver := c.queueSaver
 	c.mu.Unlock()
@@ -253,9 +299,13 @@ func (c *Controller) ReorderQueue(fromIndex, toIndex int) State {
 }
 
 // TogglePlayPause toggles between playing and paused when a track is loaded.
+// If the engine has not started the current source (e.g. after RestoreQueue or Stop),
+// it starts decoding from PositionMs instead of calling Resume() on an unstarted engine.
 func (c *Controller) TogglePlayPause() State {
 	c.mu.Lock()
 	var becamePlaying *bool
+	var trackCopy *catalog.Track
+	var posMs int64
 	if c.state.CurrentTrack != nil {
 		if c.state.Status == StatusPlaying {
 			c.state.Status = StatusPaused
@@ -263,17 +313,26 @@ func (c *Controller) TogglePlayPause() State {
 			becamePlaying = &v
 		} else {
 			c.state.Status = StatusPlaying
+			c.state.LastError = ""
 			v := true
 			becamePlaying = &v
+			t := *c.state.CurrentTrack
+			trackCopy = &t
+			posMs = c.state.PositionMs
 		}
 	}
 	snap := c.snapshotLocked()
 	engine := c.engine
+	resolver := c.resolver
 	c.mu.Unlock()
 
 	if engine != nil && becamePlaying != nil {
 		if *becamePlaying {
-			_ = engine.Resume()
+			if engine.IsStarted() {
+				_ = engine.Resume()
+			} else if trackCopy != nil {
+				c.startEngineAsync(engine, resolver, *trackCopy, time.Duration(posMs)*time.Millisecond, false, false)
+			}
 		} else {
 			_ = engine.Pause()
 		}
@@ -291,10 +350,11 @@ func (c *Controller) Next() State {
 		return snap
 	}
 
-	nextIdx := c.nextIndexLocked()
+	nextIdx := c.nextIndexLocked(true)
 	if nextIdx == -1 {
 		c.state.Status = StatusStopped
 		c.state.PositionMs = 0
+		c.invalidatePreloadLocked()
 		snap := c.snapshotLocked()
 		engine := c.engine
 		c.mu.Unlock()
@@ -306,20 +366,31 @@ func (c *Controller) Next() State {
 	}
 
 	c.setCurrentIndexLocked(nextIdx)
+	c.syncShufflePosLocked(nextIdx)
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.streamRetries.Store(0)
 	c.state.Status = StatusPlaying
 	c.state.LastError = ""
-	c.preloadedID = ""
+	c.state.FlowStatus = ""
 	track := *c.state.CurrentTrack
 	snap := c.snapshotLocked()
 	engine := c.engine
 	resolver := c.resolver
 	saver := c.queueSaver
+	rec := c.historyRecorder
 	c.mu.Unlock()
 
+	if engine != nil {
+		_ = engine.Stop()
+	}
 	if saver != nil {
 		saver(snap.Queue, snap.QueueIndex)
 	}
-	c.startEngineAsync(engine, resolver, track, 0, false)
+	if rec != nil {
+		go rec(context.Background(), track)
+	}
+	c.startEngineAsync(engine, resolver, track, 0, false, false)
 	c.notify(snap)
 	return snap
 }
@@ -335,12 +406,15 @@ func (c *Controller) Previous() State {
 
 	if c.state.PositionMs > 3000 {
 		c.state.PositionMs = 0
+		c.queueGen.Add(1)
+		c.invalidatePreloadLocked()
 		track := *c.state.CurrentTrack
+		startPaused := c.state.Status != StatusPlaying
 		snap := c.snapshotLocked()
 		engine := c.engine
 		resolver := c.resolver
 		c.mu.Unlock()
-		c.startEngineAsync(engine, resolver, track, 0, false)
+		c.startEngineAsync(engine, resolver, track, 0, false, startPaused)
 		c.notify(snap)
 		return snap
 	}
@@ -355,28 +429,41 @@ func (c *Controller) Previous() State {
 	}
 
 	c.setCurrentIndexLocked(prevIdx)
+	c.syncShufflePosLocked(prevIdx)
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.streamRetries.Store(0)
 	c.state.Status = StatusPlaying
 	c.state.LastError = ""
-	c.preloadedID = ""
+	c.state.FlowStatus = ""
 	track := *c.state.CurrentTrack
 	snap := c.snapshotLocked()
 	engine := c.engine
 	resolver := c.resolver
 	saver := c.queueSaver
+	rec := c.historyRecorder
 	c.mu.Unlock()
 
+	if engine != nil {
+		_ = engine.Stop()
+	}
 	if saver != nil {
 		saver(snap.Queue, snap.QueueIndex)
 	}
-	c.startEngineAsync(engine, resolver, track, 0, false)
+	if rec != nil {
+		go rec(context.Background(), track)
+	}
+	c.startEngineAsync(engine, resolver, track, 0, false, false)
 	c.notify(snap)
 	return snap
 }
 
 // Seek updates the current playback position clamped to [0, DurationMs].
+// Preserves the current playing/paused state.
 func (c *Controller) Seek(positionMs int64) State {
 	c.mu.Lock()
 	var trackCopy *catalog.Track
+	startPaused := c.state.Status != StatusPlaying
 	if c.state.CurrentTrack != nil {
 		if positionMs < 0 {
 			positionMs = 0
@@ -385,6 +472,8 @@ func (c *Controller) Seek(positionMs int64) State {
 			positionMs = c.state.DurationMs
 		}
 		c.state.PositionMs = positionMs
+		c.queueGen.Add(1)
+		c.invalidatePreloadLocked()
 		t := *c.state.CurrentTrack
 		trackCopy = &t
 	}
@@ -394,7 +483,7 @@ func (c *Controller) Seek(positionMs int64) State {
 	c.mu.Unlock()
 
 	if trackCopy != nil {
-		c.startEngineAsync(engine, resolver, *trackCopy, time.Duration(positionMs)*time.Millisecond, false)
+		c.startEngineAsync(engine, resolver, *trackCopy, time.Duration(positionMs)*time.Millisecond, false, startPaused)
 	}
 	c.notify(snap)
 	return snap
@@ -439,10 +528,13 @@ func (c *Controller) ToggleMute() State {
 	return snap
 }
 
-// ToggleShuffle toggles shuffle mode.
+// ToggleShuffle toggles deterministic shuffle mode.
 func (c *Controller) ToggleShuffle() State {
 	c.mu.Lock()
 	c.state.Shuffle = !c.state.Shuffle
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.rebuildShuffleOrderLocked()
 	snap := c.snapshotLocked()
 	c.mu.Unlock()
 
@@ -461,6 +553,8 @@ func (c *Controller) CycleRepeat() State {
 	default:
 		c.state.Repeat = RepeatOff
 	}
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
 	snap := c.snapshotLocked()
 	c.mu.Unlock()
 
@@ -489,6 +583,9 @@ func (c *Controller) AddToQueue(track catalog.Track) State {
 	if c.state.CurrentTrack == nil {
 		c.setCurrentIndexLocked(0)
 	}
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.rebuildShuffleOrderLocked()
 	snap := c.snapshotLocked()
 	saver := c.queueSaver
 	c.mu.Unlock()
@@ -522,6 +619,9 @@ func (c *Controller) RemoveFromQueue(index int) State {
 		} else if index < c.state.QueueIndex {
 			c.state.QueueIndex--
 		}
+		c.queueGen.Add(1)
+		c.invalidatePreloadLocked()
+		c.rebuildShuffleOrderLocked()
 	}
 	snap := c.snapshotLocked()
 	engine := c.engine
@@ -533,10 +633,11 @@ func (c *Controller) RemoveFromQueue(index int) State {
 		saver(snap.Queue, snap.QueueIndex)
 	}
 	if removedCurrent {
-		if snap.CurrentTrack != nil && snap.Status == StatusPlaying {
-			c.startEngineAsync(engine, resolver, *snap.CurrentTrack, 0, false)
-		} else if engine != nil {
+		if engine != nil {
 			_ = engine.Stop()
+		}
+		if snap.CurrentTrack != nil && snap.Status == StatusPlaying {
+			c.startEngineAsync(engine, resolver, *snap.CurrentTrack, 0, false, false)
 		}
 	}
 	c.notify(snap)
@@ -553,6 +654,11 @@ func (c *Controller) ClearQueue() State {
 	c.state.PositionMs = 0
 	c.state.DurationMs = 0
 	c.state.LastError = ""
+	c.state.FlowStatus = ""
+	c.queueGen.Add(1)
+	c.invalidatePreloadLocked()
+	c.shuffleOrder = nil
+	c.shufflePos = 0
 	snap := c.snapshotLocked()
 	engine := c.engine
 	saver := c.queueSaver
@@ -628,60 +734,102 @@ func (c *Controller) startProgressTicker() {
 }
 
 func (c *Controller) tickProgress() {
+	// Read FlowSettings outside c.mu so SQLite I/O never blocks controller mutations.
+	c.mu.RLock()
+	fsFn := c.flowSettings
+	c.mu.RUnlock()
+
+	fs := transition.DefaultFlowSettings()
+	if fsFn != nil {
+		fs = fsFn()
+	}
+
 	c.mu.Lock()
 	if c.engine == nil || c.state.Status != StatusPlaying || c.state.CurrentTrack == nil {
 		c.mu.Unlock()
 		return
 	}
+
+	prevPos := c.state.PositionMs
 	posMs := c.engine.Position().Milliseconds()
 	if c.state.DurationMs > 0 && posMs > c.state.DurationMs {
 		posMs = c.state.DurationMs
 	}
 	c.state.PositionMs = posMs
+	posChanged := posMs != prevPos
 
-	// Preload next track 10 seconds before track end.
-	nextIdx := c.nextIndexLocked()
+	// Do not preload or auto-transition to another track when RepeatOne is active.
 	var preloadTrack *catalog.Track
-	if nextIdx >= 0 && c.state.DurationMs > 12000 && posMs >= c.state.DurationMs-10000 {
-		cand := c.state.Queue[nextIdx]
-		if cand.ID != c.preloadedID {
-			c.preloadedID = cand.ID
-			preloadTrack = &cand
-		}
-	}
-
-	// Trigger Flow/Crossfade transition when entering transition window.
+	var preloadGen uint64
 	var triggerTransition bool
-	if nextIdx >= 0 && c.state.Transition != TransitionOff && c.state.DurationMs > 8000 {
-		windowMs := int64(4000)
-		if c.state.Transition == TransitionGapless {
-			windowMs = 400
-		} else if c.flowSettings != nil {
-			fs := c.flowSettings()
-			if fs.TransitionDurationMs > 0 {
-				windowMs = int64(fs.TransitionDurationMs)
+
+	if c.state.Repeat != RepeatOne {
+		nextIdx := c.nextIndexLocked(false)
+		curGen := c.queueGen.Load()
+
+		if nextIdx >= 0 && c.state.DurationMs > 12000 && posMs >= c.state.DurationMs-10000 {
+			cand := c.state.Queue[nextIdx]
+			if cand.ID != c.preloadedID || c.preloadedGen != curGen {
+				c.preloadedID = cand.ID
+				c.preloadedGen = curGen
+				c.preloadOffset = 0
+				preloadTrack = &cand
+				preloadGen = curGen
 			}
 		}
-		if posMs >= c.state.DurationMs-windowMs && c.engine.StandbyReady() && !c.transitioning.Swap(true) {
-			triggerTransition = true
+
+		if nextIdx >= 0 && c.state.Transition != TransitionOff && c.state.DurationMs > 8000 {
+			if c.state.Transition == TransitionFlow && !fs.Enabled {
+				// Flow explicitly disabled in settings: skip auto-crossfade.
+			} else {
+				windowMs := int64(4000)
+				if c.state.Transition == TransitionGapless {
+					windowMs = 400
+				} else if fs.TransitionDurationMs > 0 {
+					windowMs = int64(fs.TransitionDurationMs)
+				}
+				if posMs >= c.state.DurationMs-windowMs &&
+					c.preloadedID == c.state.Queue[nextIdx].ID &&
+					c.preloadedGen == curGen &&
+					c.engine.StandbyReady() &&
+					!c.transitioning.Swap(true) {
+					triggerTransition = true
+				}
+			}
 		}
 	}
 
 	engine := c.engine
 	resolver := c.resolver
+	analyzer := c.analysisProvider
+	curTrack := *c.state.CurrentTrack
 	snap := c.snapshotLocked()
 	c.mu.Unlock()
 
-	c.notify(snap)
+	if posChanged {
+		c.notify(snap)
+	}
 
 	if preloadTrack != nil && resolver != nil {
-		go func(tr catalog.Track) {
+		go func(tr catalog.Track, outTr catalog.Track, gen uint64) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
-			if stream, err := resolver(ctx, tr, false); err == nil && stream.URL != "" {
-				engine.PreloadStandby(stream.URL, stream.Headers, 0)
+			if c.queueGen.Load() != gen {
+				return
 			}
-		}(*preloadTrack)
+			var offsetMs int64
+			if analyzer != nil && fs.Enabled {
+				inA := analyzer(ctx, tr)
+				outA := analyzer(ctx, outTr)
+				plan := transition.NewPlanner().Plan(outA, inA, fs)
+				offsetMs = plan.IncomingOffsetMs
+			}
+			if stream, err := resolver(ctx, tr, false); err == nil && stream.URL != "" {
+				if c.queueGen.Load() == gen {
+					engine.PreloadStandby(stream.URL, stream.Headers, time.Duration(offsetMs)*time.Millisecond)
+				}
+			}
+		}(*preloadTrack, curTrack, preloadGen)
 	}
 
 	if triggerTransition {
@@ -695,24 +843,26 @@ func (c *Controller) executeAutoTransition() {
 	c.mu.RLock()
 	engine := c.engine
 	curTrack := c.state.CurrentTrack
-	nextIdx := c.nextIndexLocked()
-	if engine == nil || nextIdx < 0 || nextIdx >= len(c.state.Queue) {
+	nextIdx := c.nextIndexLocked(false)
+	curGen := c.queueGen.Load()
+	if engine == nil || nextIdx < 0 || nextIdx >= len(c.state.Queue) || c.state.Repeat == RepeatOne {
 		c.mu.RUnlock()
 		return
 	}
 	nextTrack := c.state.Queue[nextIdx]
-	mode := c.state.Transition
-	var fs transition.FlowSettings
-	if c.flowSettings != nil {
-		fs = c.flowSettings()
-	} else {
-		fs = transition.DefaultFlowSettings()
+	if c.preloadedID != nextTrack.ID || c.preloadedGen != curGen {
+		c.mu.RUnlock()
+		return
 	}
+	mode := c.state.Transition
+	fsFn := c.flowSettings
 	analyzer := c.analysisProvider
 	c.mu.RUnlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+	fs := transition.DefaultFlowSettings()
+	if fsFn != nil {
+		fs = fsFn()
+	}
 
 	var plan transition.TransitionPlan
 	switch mode {
@@ -726,8 +876,10 @@ func (c *Controller) executeAutoTransition() {
 		}
 	case TransitionFlow:
 		if analyzer != nil && curTrack != nil {
-			outA := analyzer(ctx, *curTrack)
-			inA := analyzer(ctx, nextTrack)
+			aCtx, aCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			outA := analyzer(aCtx, *curTrack)
+			inA := analyzer(aCtx, nextTrack)
+			aCancel()
 			plan = transition.NewPlanner().Plan(outA, inA, fs)
 		} else {
 			plan = transition.TransitionPlan{
@@ -748,23 +900,32 @@ func (c *Controller) executeAutoTransition() {
 		}
 	}
 
-	if err := engine.TransitionToStandby(ctx, plan); err != nil {
+	fadeCtx, fadeCancel := context.WithTimeout(context.Background(), time.Duration(plan.DurationMs+5000)*time.Millisecond)
+	defer fadeCancel()
+	if err := engine.TransitionToStandby(fadeCtx, plan); err != nil {
 		return
 	}
 
 	c.mu.Lock()
-	if nextIdx >= 0 && nextIdx < len(c.state.Queue) {
+	if c.queueGen.Load() == curGen && nextIdx >= 0 && nextIdx < len(c.state.Queue) {
 		c.setCurrentIndexLocked(nextIdx)
+		c.syncShufflePosLocked(nextIdx)
+		c.state.PositionMs = engine.Position().Milliseconds()
 		c.state.Status = StatusPlaying
 		c.state.FlowStatus = plan.Reason
-		c.preloadedID = ""
+		c.invalidatePreloadLocked()
+		c.streamRetries.Store(0)
 	}
 	snap := c.snapshotLocked()
 	saver := c.queueSaver
+	rec := c.historyRecorder
 	c.mu.Unlock()
 
 	if saver != nil {
 		saver(snap.Queue, snap.QueueIndex)
+	}
+	if rec != nil && snap.CurrentTrack != nil {
+		go rec(context.Background(), *snap.CurrentTrack)
 	}
 	c.notify(snap)
 }
@@ -781,7 +942,7 @@ func (c *Controller) handleEOF() {
 	c.mu.RUnlock()
 
 	if rep == RepeatOne && cur != nil {
-		c.startEngineAsync(engine, resolver, *cur, 0, false)
+		c.startEngineAsync(engine, resolver, *cur, 0, false, false)
 		return
 	}
 	c.Next()
@@ -798,10 +959,22 @@ func (c *Controller) handleEngineError(err error) {
 
 	c.notify(snap)
 
-	// Attempt one forced stream refresh recovery if remote track failed.
+	// Bounded recovery: attempt at most 1 forced stream refresh per track play.
 	if cur != nil && cur.SourceType == "youtube" && resolver != nil {
-		c.startEngineAsync(engine, resolver, *cur, time.Duration(snap.PositionMs)*time.Millisecond, true)
+		if c.streamRetries.Add(1) <= 1 {
+			c.startEngineAsync(engine, resolver, *cur, time.Duration(snap.PositionMs)*time.Millisecond, true, false)
+			return
+		}
 	}
+
+	c.mu.Lock()
+	c.state.Status = StatusStopped
+	stopSnap := c.snapshotLocked()
+	c.mu.Unlock()
+	if engine != nil {
+		_ = engine.Stop()
+	}
+	c.notify(stopSnap)
 }
 
 func (c *Controller) startEngineAsync(
@@ -810,6 +983,7 @@ func (c *Controller) startEngineAsync(
 	track catalog.Track,
 	startAt time.Duration,
 	forceRefresh bool,
+	startPaused bool,
 ) {
 	if engine == nil || resolver == nil {
 		return
@@ -820,21 +994,35 @@ func (c *Controller) startEngineAsync(
 		defer cancel()
 		stream, err := resolver(ctx, track, forceRefresh)
 		if c.playSeq.Load() != seq {
-			return // Stale skip/play request; ignore.
+			return
 		}
 		if err != nil || stream.URL == "" {
 			c.mu.Lock()
-			if err != nil {
-				c.state.LastError = err.Error()
+			if c.playSeq.Load() == seq {
+				if err != nil {
+					c.state.LastError = err.Error()
+				}
+				c.state.Status = StatusStopped
+				snap := c.snapshotLocked()
+				c.mu.Unlock()
+				c.notify(snap)
+			} else {
+				c.mu.Unlock()
 			}
-			snap := c.snapshotLocked()
-			c.mu.Unlock()
-			c.notify(snap)
 			return
 		}
-		if err := engine.PlaySourceWithHeaders(ctx, stream.URL, stream.Headers, startAt); err != nil {
+		if err := engine.PlaySourceWithOptions(
+			ctx,
+			stream.URL,
+			stream.Headers,
+			startAt,
+			startPaused,
+			seq,
+			func() uint64 { return c.playSeq.Load() },
+		); err != nil && !errors.Is(err, ErrStaleSequence) {
 			c.mu.Lock()
 			c.state.LastError = err.Error()
+			c.state.Status = StatusStopped
 			snap := c.snapshotLocked()
 			c.mu.Unlock()
 			c.notify(snap)
@@ -842,18 +1030,27 @@ func (c *Controller) startEngineAsync(
 	}()
 }
 
-func (c *Controller) nextIndexLocked() int {
+func (c *Controller) nextIndexLocked(advance bool) int {
 	n := len(c.state.Queue)
 	if n == 0 {
 		return -1
 	}
-	if c.state.Shuffle && n > 1 {
-		for {
-			cand := rand.Intn(n)
-			if cand != c.state.QueueIndex {
-				return cand
+	if c.state.Shuffle {
+		if len(c.shuffleOrder) != n {
+			c.rebuildShuffleOrderLocked()
+		}
+		nextPos := c.shufflePos + 1
+		if nextPos >= n {
+			if c.state.Repeat == RepeatAll {
+				nextPos = 0
+			} else {
+				return -1
 			}
 		}
+		if advance {
+			c.shufflePos = nextPos
+		}
+		return c.shuffleOrder[nextPos]
 	}
 	nextIdx := c.state.QueueIndex + 1
 	if nextIdx >= n {
@@ -863,6 +1060,45 @@ func (c *Controller) nextIndexLocked() int {
 		return -1
 	}
 	return nextIdx
+}
+
+func (c *Controller) rebuildShuffleOrderLocked() {
+	n := len(c.state.Queue)
+	if n == 0 {
+		c.shuffleOrder = nil
+		c.shufflePos = 0
+		return
+	}
+	order := make([]int, 0, n)
+	if c.state.QueueIndex >= 0 && c.state.QueueIndex < n {
+		order = append(order, c.state.QueueIndex)
+	}
+	rest := make([]int, 0, n)
+	for i := 0; i < n; i++ {
+		if i != c.state.QueueIndex {
+			rest = append(rest, i)
+		}
+	}
+	rand.Shuffle(len(rest), func(i, j int) {
+		rest[i], rest[j] = rest[j], rest[i]
+	})
+	c.shuffleOrder = append(order, rest...)
+	c.shufflePos = 0
+}
+
+func (c *Controller) syncShufflePosLocked(queueIdx int) {
+	for i, idx := range c.shuffleOrder {
+		if idx == queueIdx {
+			c.shufflePos = i
+			return
+		}
+	}
+}
+
+func (c *Controller) invalidatePreloadLocked() {
+	c.preloadedID = ""
+	c.preloadedGen = 0
+	c.preloadOffset = 0
 }
 
 func (c *Controller) setCurrentIndexLocked(idx int) {
@@ -875,7 +1111,12 @@ func (c *Controller) setCurrentIndexLocked(idx int) {
 
 func (c *Controller) snapshotLocked() State {
 	snap := c.state
-	snap.Queue = append([]catalog.Track(nil), c.state.Queue...)
+	if len(c.state.Queue) == 0 {
+		snap.Queue = []catalog.Track{}
+	} else {
+		snap.Queue = make([]catalog.Track, len(c.state.Queue))
+		copy(snap.Queue, c.state.Queue)
+	}
 	if c.state.CurrentTrack != nil {
 		t := *c.state.CurrentTrack
 		snap.CurrentTrack = &t
