@@ -44,6 +44,12 @@ var sharedHTTPClient = &http.Client{
 	Timeout:   20 * time.Second,
 }
 
+var encodedRingPool = sync.Pool{
+	New: func() any {
+		return make([]byte, encodedBufCapacity)
+	},
+}
+
 // SourceRefresher resolves a fresh stream URL and headers when an upstream URL expires (401/403).
 type SourceRefresher func(ctx context.Context) (url string, headers map[string]string, err error)
 
@@ -125,6 +131,7 @@ func NewHTTPSourceReaderWithOptions(
 	}
 
 	rCtx, cancel := context.WithCancel(ctx)
+	ringBuf := encodedRingPool.Get().([]byte)
 	r := &HTTPSourceReader{
 		ctx:            rCtx,
 		cancel:         cancel,
@@ -135,7 +142,7 @@ func NewHTTPSourceReaderWithOptions(
 		telemetry:      opts.Telemetry,
 		cache:          opts.Cache,
 		cacheKey:       opts.CacheKey,
-		ring:           make([]byte, encodedBufCapacity),
+		ring:           ringBuf,
 		chunkSize:      initialChunkSize,
 		totalSize:      -1,
 		prefetchDoneCh: make(chan struct{}),
@@ -512,5 +519,11 @@ func (r *HTTPSourceReader) Close() error {
 	if r.prefetchDoneCh != nil {
 		<-r.prefetchDoneCh
 	}
+	r.mu.Lock()
+	if r.ring != nil {
+		encodedRingPool.Put(r.ring)
+		r.ring = nil
+	}
+	r.mu.Unlock()
 	return nil
 }
