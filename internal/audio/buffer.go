@@ -1,19 +1,15 @@
 package audio
 
-import (
-	"sync"
-	"sync/atomic"
-)
+import "sync/atomic"
 
-// RingBuffer is a bounded, thread-safe circular buffer for interleaved float32 PCM samples.
-// ReadInto performs zero heap allocations so it is safe to call from real-time audio callbacks.
+// RingBuffer is a bounded, lock-free single-producer/single-consumer circular buffer
+// for interleaved float32 PCM samples. ReadInto and Write perform zero heap allocations
+// and take no mutexes, making ReadInto safe for real-time audio callbacks.
 type RingBuffer struct {
-	mu       sync.Mutex
 	buf      []float32
-	cap      int
-	readPos  int
-	writePos int
-	size     int
+	cap      uint64
+	readIdx  atomic.Uint64
+	writeIdx atomic.Uint64
 
 	eof      atomic.Bool
 	underrun atomic.Uint64
@@ -26,98 +22,99 @@ func NewRingBuffer(capacitySamples int) *RingBuffer {
 	}
 	return &RingBuffer{
 		buf: make([]float32, capacitySamples),
-		cap: capacitySamples,
+		cap: uint64(capacitySamples),
 	}
 }
 
-// Write appends up to len(src) samples into the buffer without blocking.
-// Returns the number of samples actually written.
+// Write appends up to len(src) samples into the buffer without blocking or allocating.
+// Must be called from a single producer goroutine.
 func (r *RingBuffer) Write(src []float32) int {
 	if len(src) == 0 {
 		return 0
 	}
-	r.mu.Lock()
-	avail := r.cap - r.size
-	n := len(src)
+	w := r.writeIdx.Load()
+	rd := r.readIdx.Load()
+	avail := r.cap - (w - rd)
+	n := uint64(len(src))
 	if n > avail {
 		n = avail
 	}
 	if n > 0 {
-		first := r.cap - r.writePos
+		pos := w % r.cap
+		first := r.cap - pos
 		if first > n {
 			first = n
 		}
-		copy(r.buf[r.writePos:r.writePos+first], src[:first])
+		copy(r.buf[pos:pos+first], src[:first])
 		if n > first {
 			copy(r.buf[0:n-first], src[first:n])
 		}
-		r.writePos = (r.writePos + n) % r.cap
-		r.size += n
+		r.writeIdx.Store(w + n)
 	}
-	r.mu.Unlock()
-	return n
+	return int(n)
 }
 
-// ReadInto copies up to len(dst) samples into dst without allocating.
-// If fewer than len(dst) samples are available, the remaining tail of dst is zero-filled
-// and an underrun is recorded (unless EOF has been signaled).
+// ReadInto copies up to len(dst) samples into dst without allocating or locking.
+// Must be called from a single consumer thread (the real-time audio callback).
 func (r *RingBuffer) ReadInto(dst []float32) int {
 	if len(dst) == 0 {
 		return 0
 	}
-	r.mu.Lock()
-	n := len(dst)
-	if n > r.size {
-		n = r.size
+	rd := r.readIdx.Load()
+	w := r.writeIdx.Load()
+	avail := w - rd
+	n := uint64(len(dst))
+	if n > avail {
+		n = avail
 	}
 	if n > 0 {
-		first := r.cap - r.readPos
+		pos := rd % r.cap
+		first := r.cap - pos
 		if first > n {
 			first = n
 		}
-		copy(dst[:first], r.buf[r.readPos:r.readPos+first])
+		copy(dst[:first], r.buf[pos:pos+first])
 		if n > first {
 			copy(dst[first:n], r.buf[0:n-first])
 		}
-		r.readPos = (r.readPos + n) % r.cap
-		r.size -= n
+		r.readIdx.Store(rd + n)
 	}
-	r.mu.Unlock()
 
-	if n < len(dst) {
+	if int(n) < len(dst) {
 		clear(dst[n:])
 		if !r.eof.Load() {
 			r.underrun.Add(1)
 		}
 	}
-	return n
+	return int(n)
 }
 
 // Available returns the number of samples currently buffered for reading.
 func (r *RingBuffer) Available() int {
-	r.mu.Lock()
-	s := r.size
-	r.mu.Unlock()
-	return s
+	w := r.writeIdx.Load()
+	rd := r.readIdx.Load()
+	if w < rd {
+		return 0
+	}
+	return int(w - rd)
 }
 
 // Free returns the remaining writable capacity in samples.
 func (r *RingBuffer) Free() int {
-	r.mu.Lock()
-	f := r.cap - r.size
-	r.mu.Unlock()
-	return f
+	avail := uint64(r.Available())
+	if avail >= r.cap {
+		return 0
+	}
+	return int(r.cap - avail)
 }
 
 // Reset clears all buffered samples and resets EOF/underrun counters.
+// Should be called when producer and consumer are idle or deck is deactivated.
 func (r *RingBuffer) Reset() {
-	r.mu.Lock()
-	r.readPos = 0
-	r.writePos = 0
-	r.size = 0
-	r.mu.Unlock()
 	r.eof.Store(false)
 	r.underrun.Store(0)
+	r.readIdx.Store(0)
+	r.writeIdx.Store(0)
 }
 
 // MarkEOF signals that no more samples will be written for the current stream.

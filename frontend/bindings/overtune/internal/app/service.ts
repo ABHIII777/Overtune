@@ -62,6 +62,14 @@ export function CycleRepeat(): $CancellablePromise<playback$0.State> {
     return $Call.ByID(2145872069);
 }
 
+export function EnsurePaused(): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(3149965608);
+}
+
+export function EnsurePlaying(): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(1869125156);
+}
+
 export function GetAlbum(id: string): $CancellablePromise<catalog$0.Album> {
     return $Call.ByID(751940383, id);
 }

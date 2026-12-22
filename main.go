@@ -5,6 +5,7 @@ import (
 	"embed"
 	"log"
 	"os"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -24,7 +25,7 @@ func main() {
 	logger := log.New(os.Stdout, "[overtune] ", log.LstdFlags)
 	lifecycle := app.NewLifecycle(logger)
 
-	var wailsApp *application.App
+	var wailsApp atomic.Pointer[application.App]
 
 	appService := app.NewService(func(state playback.State) {
 		if state.CurrentTrack != nil {
@@ -39,19 +40,21 @@ func main() {
 		} else {
 			darwinmedia.ClearNowPlaying()
 		}
-		if wailsApp != nil {
-			wailsApp.Event.Emit("playback:state", state)
+		if a := wailsApp.Load(); a != nil {
+			a.Event.Emit("playback:state", state)
 		}
 	})
 	defer appService.Shutdown()
 
 	darwinmedia.RegisterRemoteCommands(darwinmedia.RemoteCallbacks{
+		OnPlay:            func() { _ = appService.EnsurePlaying() },
+		OnPause:           func() { _ = appService.EnsurePaused() },
 		OnTogglePlayPause: func() { _ = appService.TogglePlayPause() },
 		OnNext:            func() { _ = appService.NextTrack() },
 		OnPrevious:        func() { _ = appService.PreviousTrack() },
 	})
 
-	wailsApp = application.New(application.Options{
+	createdApp := application.New(application.Options{
 		Name:        "Overtune",
 		Description: "Premium Desktop Music Player with Flow Intelligent Transitions",
 		Services: []application.Service{
@@ -64,16 +67,17 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+	wailsApp.Store(createdApp)
 
 	appService.SetFolderPicker(func() (string, error) {
-		return wailsApp.Dialog.OpenFile().
+		return createdApp.Dialog.OpenFile().
 			SetTitle("Select Music Folder").
 			CanChooseDirectories(true).
 			CanChooseFiles(false).
 			PromptForSingleSelection()
 	})
 
-	menu := wailsApp.Menu.New()
+	menu := createdApp.Menu.New()
 	menu.AddRole(application.AppMenu)
 	menu.AddRole(application.EditMenu)
 	playbackMenu := menu.AddSubmenu("Playback")
@@ -87,9 +91,9 @@ func main() {
 		_ = appService.PreviousTrack()
 	})
 	menu.AddRole(application.WindowMenu)
-	wailsApp.Menu.Set(menu)
+	createdApp.Menu.Set(menu)
 
-	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	createdApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Overtune",
 		Width:     1280,
 		Height:    800,
@@ -107,7 +111,7 @@ func main() {
 	lifecycle.OnStartup(context.Background())
 	defer lifecycle.OnShutdown()
 
-	if err := wailsApp.Run(); err != nil {
+	if err := createdApp.Run(); err != nil {
 		logger.Fatal(err)
 	}
 }

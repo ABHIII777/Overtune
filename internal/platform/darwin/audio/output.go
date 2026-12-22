@@ -7,12 +7,16 @@ package audio
 #include <AudioToolbox/AudioToolbox.h>
 #include <stdint.h>
 
-extern void overtuneAudioQueueCallback(void *inUserData, AudioQueueRef inAQ, AudioQueueBufferRef inBuffer);
+extern void overtuneAudioQueueCallback(uintptr_t inUserData, AudioQueueRef inAQ, AudioQueueBufferRef inBuffer);
+
+static void overtuneAQTrampoline(void *inUserData, AudioQueueRef inAQ, AudioQueueBufferRef inBuffer) {
+	overtuneAudioQueueCallback((uintptr_t)inUserData, inAQ, inBuffer);
+}
 
 static OSStatus createOvertuneAudioQueue(
 	double sampleRate,
 	UInt32 channels,
-	void *userData,
+	uintptr_t userData,
 	AudioQueueRef *outQueue
 ) {
 	AudioStreamBasicDescription fmt = {0};
@@ -27,8 +31,8 @@ static OSStatus createOvertuneAudioQueue(
 
 	return AudioQueueNewOutput(
 		&fmt,
-		overtuneAudioQueueCallback,
-		userData,
+		overtuneAQTrampoline,
+		(void *)userData,
 		NULL,
 		kCFRunLoopCommonModes,
 		0,
@@ -42,6 +46,7 @@ import (
 	"fmt"
 	"runtime/cgo"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"overtune/internal/audio"
@@ -62,7 +67,7 @@ type CoreAudioOutput struct {
 	queue   C.AudioQueueRef
 	buffers [numBuffers]C.AudioQueueBufferRef
 	handle  cgo.Handle
-	render  audio.RenderFunc
+	render  atomic.Pointer[audio.RenderFunc]
 	running bool
 }
 
@@ -73,22 +78,22 @@ func NewCoreAudioOutput() *CoreAudioOutput {
 
 //export overtuneAudioQueueCallback
 func overtuneAudioQueueCallback(
-	inUserData unsafe.Pointer,
+	inUserData C.uintptr_t,
 	inAQ C.AudioQueueRef,
 	inBuffer C.AudioQueueBufferRef,
 ) {
-	if inUserData == nil || inBuffer == nil {
+	if inUserData == 0 || inBuffer == nil {
 		return
 	}
-	h := cgo.Handle(inUserData)
+	h := cgo.Handle(uintptr(inUserData))
 	out, ok := h.Value().(*CoreAudioOutput)
 	if !ok || out == nil {
 		return
 	}
 
 	samples := unsafe.Slice((*float32)(inBuffer.mAudioData), bufferSamples)
-	if out.render != nil {
-		out.render(samples)
+	if fnPtr := out.render.Load(); fnPtr != nil && *fnPtr != nil {
+		(*fnPtr)(samples)
 	} else {
 		clear(samples)
 	}
@@ -104,14 +109,14 @@ func (o *CoreAudioOutput) Start(render audio.RenderFunc) error {
 		_ = o.stopLocked()
 	}
 
-	o.render = render
+	o.render.Store(&render)
 	o.handle = cgo.NewHandle(o)
 
 	var q C.AudioQueueRef
 	status := C.createOvertuneAudioQueue(
 		C.double(sampleRateHz),
 		C.UInt32(channelCount),
-		unsafe.Pointer(o.handle),
+		C.uintptr_t(uintptr(o.handle)),
 		&q,
 	)
 	if status != 0 {
@@ -178,6 +183,7 @@ func (o *CoreAudioOutput) Close() error {
 
 func (o *CoreAudioOutput) stopLocked() error {
 	o.running = false
+	o.render.Store(nil)
 	if o.queue != nil {
 		C.AudioQueueStop(o.queue, C.Boolean(1))
 		C.AudioQueueDispose(o.queue, C.Boolean(1))

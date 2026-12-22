@@ -8,6 +8,8 @@ package media
 #import <Foundation/Foundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 
+extern void overtuneRemotePlay(void);
+extern void overtuneRemotePause(void);
 extern void overtuneRemotePlayPause(void);
 extern void overtuneRemoteNext(void);
 extern void overtuneRemotePrevious(void);
@@ -17,13 +19,13 @@ static void registerOvertuneRemoteCommands(void) {
 
     [center.playCommand setEnabled:YES];
     [center.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
-        overtuneRemotePlayPause();
+        overtuneRemotePlay();
         return MPRemoteCommandHandlerStatusSuccess;
     }];
 
     [center.pauseCommand setEnabled:YES];
     [center.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
-        overtuneRemotePlayPause();
+        overtuneRemotePause();
         return MPRemoteCommandHandlerStatusSuccess;
     }];
 
@@ -79,6 +81,8 @@ import (
 )
 
 type RemoteCallbacks struct {
+	OnPlay            func()
+	OnPause           func()
 	OnTogglePlayPause func()
 	OnNext            func()
 	OnPrevious        func()
@@ -89,6 +93,32 @@ var (
 	callbacks RemoteCallbacks
 	regOnce   sync.Once
 )
+
+//export overtuneRemotePlay
+func overtuneRemotePlay() {
+	cbMu.RLock()
+	fn := callbacks.OnPlay
+	if fn == nil {
+		fn = callbacks.OnTogglePlayPause
+	}
+	cbMu.RUnlock()
+	if fn != nil {
+		go fn()
+	}
+}
+
+//export overtuneRemotePause
+func overtuneRemotePause() {
+	cbMu.RLock()
+	fn := callbacks.OnPause
+	if fn == nil {
+		fn = callbacks.OnTogglePlayPause
+	}
+	cbMu.RUnlock()
+	if fn != nil {
+		go fn()
+	}
+}
 
 //export overtuneRemotePlayPause
 func overtuneRemotePlayPause() {
