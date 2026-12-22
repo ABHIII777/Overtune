@@ -27,15 +27,19 @@ type StreamResolver func(ctx context.Context, track catalog.Track, forceRefresh 
 // QueuePersister persists queue state whenever it changes.
 type QueuePersister func(queue []catalog.Track, queueIndex int)
 
+// AnalysisProvider supplies TrackAnalysis for Flow transition planning.
+type AnalysisProvider func(ctx context.Context, track catalog.Track) transition.TrackAnalysis
+
 // Controller owns the authoritative playback and queue state.
 type Controller struct {
-	mu           sync.RWMutex
-	state        State
-	listener     StateListener
-	engine       *Engine
-	resolver     StreamResolver
-	queueSaver   QueuePersister
-	flowSettings func() transition.FlowSettings
+	mu               sync.RWMutex
+	state            State
+	listener         StateListener
+	engine           *Engine
+	resolver         StreamResolver
+	queueSaver       QueuePersister
+	flowSettings     func() transition.FlowSettings
+	analysisProvider AnalysisProvider
 
 	playSeq       atomic.Uint64
 	tickerStop    chan struct{}
@@ -62,6 +66,13 @@ func (c *Controller) SetQueuePersister(fn QueuePersister) {
 func (c *Controller) SetFlowSettingsProvider(fn func() transition.FlowSettings) {
 	c.mu.Lock()
 	c.flowSettings = fn
+	c.mu.Unlock()
+}
+
+// SetAnalysisProvider registers a callback returning TrackAnalysis for Flow planning.
+func (c *Controller) SetAnalysisProvider(fn AnalysisProvider) {
+	c.mu.Lock()
+	c.analysisProvider = fn
 	c.mu.Unlock()
 }
 
@@ -683,11 +694,13 @@ func (c *Controller) executeAutoTransition() {
 
 	c.mu.RLock()
 	engine := c.engine
+	curTrack := c.state.CurrentTrack
 	nextIdx := c.nextIndexLocked()
-	if engine == nil || nextIdx < 0 {
+	if engine == nil || nextIdx < 0 || nextIdx >= len(c.state.Queue) {
 		c.mu.RUnlock()
 		return
 	}
+	nextTrack := c.state.Queue[nextIdx]
 	mode := c.state.Transition
 	var fs transition.FlowSettings
 	if c.flowSettings != nil {
@@ -695,21 +708,46 @@ func (c *Controller) executeAutoTransition() {
 	} else {
 		fs = transition.DefaultFlowSettings()
 	}
+	analyzer := c.analysisProvider
 	c.mu.RUnlock()
-
-	plan := transition.TransitionPlan{
-		Strategy:     transition.StrategyCrossfade,
-		DurationMs:   fs.TransitionDurationMs,
-		OutgoingGain: 1.0,
-		IncomingGain: 1.0,
-	}
-	if mode == TransitionGapless {
-		plan.Strategy = transition.StrategyGapless
-		plan.DurationMs = 300
-	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+
+	var plan transition.TransitionPlan
+	switch mode {
+	case TransitionGapless:
+		plan = transition.TransitionPlan{
+			Strategy:     transition.StrategyGapless,
+			DurationMs:   300,
+			OutgoingGain: 1.0,
+			IncomingGain: 1.0,
+			Reason:       "Gapless transition",
+		}
+	case TransitionFlow:
+		if analyzer != nil && curTrack != nil {
+			outA := analyzer(ctx, *curTrack)
+			inA := analyzer(ctx, nextTrack)
+			plan = transition.NewPlanner().Plan(outA, inA, fs)
+		} else {
+			plan = transition.TransitionPlan{
+				Strategy:     transition.StrategyCrossfade,
+				DurationMs:   fs.TransitionDurationMs,
+				OutgoingGain: 1.0,
+				IncomingGain: 1.0,
+				Reason:       "Flow fallback crossfade",
+			}
+		}
+	default:
+		plan = transition.TransitionPlan{
+			Strategy:     transition.StrategyCrossfade,
+			DurationMs:   fs.TransitionDurationMs,
+			OutgoingGain: 1.0,
+			IncomingGain: 1.0,
+			Reason:       "Equal-power crossfade",
+		}
+	}
+
 	if err := engine.TransitionToStandby(ctx, plan); err != nil {
 		return
 	}
@@ -718,6 +756,7 @@ func (c *Controller) executeAutoTransition() {
 	if nextIdx >= 0 && nextIdx < len(c.state.Queue) {
 		c.setCurrentIndexLocked(nextIdx)
 		c.state.Status = StatusPlaying
+		c.state.FlowStatus = plan.Reason
 		c.preloadedID = ""
 	}
 	snap := c.snapshotLocked()

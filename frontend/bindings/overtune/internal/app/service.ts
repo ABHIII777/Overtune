@@ -166,6 +166,10 @@ export function Search(query: string): $CancellablePromise<catalog$0.SearchResul
     return $Call.ByID(45132968, query);
 }
 
+export function SearchMore(query: string, continuation: string): $CancellablePromise<catalog$0.SearchResults> {
+    return $Call.ByID(4073199673, query, continuation);
+}
+
 export function Seek(positionMs: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(1209421500, positionMs);
 }
