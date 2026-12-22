@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"sync"
 	"testing"
 
 	"overtune/internal/catalog"
@@ -126,4 +127,29 @@ func TestControllerPlayNextReorderRestore(t *testing.T) {
 	if restored.CurrentTrack.ID != "t2" || restored.Status != StatusPaused {
 		t.Fatalf("unexpected restored state: %+v", restored)
 	}
+}
+
+func TestControllerConcurrentStress(t *testing.T) {
+	ctrl := NewController(nil)
+	defer ctrl.Close()
+	tracks := sampleTracks()
+
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < 25; i++ {
+				ctrl.PlayTrack(tracks[i%len(tracks)], tracks)
+				ctrl.TogglePlayPause()
+				ctrl.Seek(int64(i * 1000))
+				ctrl.Next()
+				ctrl.Previous()
+				ctrl.ReorderQueue(0, 2)
+				ctrl.SetVolume(0.5)
+				ctrl.State()
+			}
+		}(g)
+	}
+	wg.Wait()
 }

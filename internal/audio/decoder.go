@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -36,6 +39,55 @@ func NewFFmpegDecoder(ffmpegPath string) *FFmpegDecoder {
 	}
 }
 
+// ValidateSource verifies that source is either a valid HTTP(S) URL or an existing
+// regular local file, preventing ffmpeg flag injection and pseudo-protocol abuse.
+func ValidateSource(source string) (string, bool, error) {
+	source = strings.TrimSpace(source)
+	if source == "" {
+		return "", false, fmt.Errorf("empty audio source")
+	}
+	if strings.ContainsAny(source, "\r\n\x00") {
+		return "", false, fmt.Errorf("invalid control characters in audio source")
+	}
+
+	if strings.Contains(source, "://") {
+		u, err := url.Parse(source)
+		if err != nil {
+			return "", false, fmt.Errorf("invalid URL: %w", err)
+		}
+		scheme := strings.ToLower(u.Scheme)
+		if scheme != "http" && scheme != "https" {
+			return "", false, fmt.Errorf("unsupported URL scheme: %s", u.Scheme)
+		}
+		if u.Host == "" {
+			return "", false, fmt.Errorf("URL missing host")
+		}
+		return u.String(), true, nil
+	}
+
+	// Reject ffmpeg pseudo-protocols like concat:, lavfi:, pipe:, subfile:
+	if idx := strings.IndexByte(source, ':'); idx > 0 && !strings.HasPrefix(source, "/") {
+		return "", false, fmt.Errorf("unsupported source protocol prefix")
+	}
+
+	abs, err := filepath.Abs(filepath.Clean(source))
+	if err != nil {
+		return "", false, fmt.Errorf("invalid file path: %w", err)
+	}
+	if strings.HasPrefix(filepath.Base(abs), "-") && !strings.HasPrefix(abs, "/") {
+		return "", false, fmt.Errorf("invalid file path")
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", false, fmt.Errorf("stat audio file: %w", err)
+	}
+	if info.IsDir() {
+		return "", false, fmt.Errorf("audio source is a directory")
+	}
+	return abs, false, nil
+}
+
+// DecodeToBuffer spawns ffmpeg to decode source starting at startAt.
 func (d *FFmpegDecoder) DecodeToBuffer(
 	ctx context.Context,
 	source string,
@@ -53,36 +105,30 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 	headers map[string]string,
 	buf *RingBuffer,
 ) error {
-	if strings.TrimSpace(source) == "" {
-		return fmt.Errorf("empty audio source")
+	validated, isRemote, err := ValidateSource(source)
+	if err != nil {
+		return err
 	}
 
 	args := []string{
 		"-hide_banner",
 		"-loglevel", "error",
 	}
-	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
+	if isRemote {
 		args = append(args,
 			"-reconnect", "1",
 			"-reconnect_streamed", "1",
 			"-reconnect_delay_max", "2",
 		)
-		if len(headers) > 0 {
-			var hb strings.Builder
-			for k, v := range headers {
-				hb.WriteString(k)
-				hb.WriteString(": ")
-				hb.WriteString(v)
-				hb.WriteString("\r\n")
-			}
-			args = append(args, "-headers", hb.String())
+		if sanitized := formatSanitizedHeaders(headers); sanitized != "" {
+			args = append(args, "-headers", sanitized)
 		}
 	}
 	if startAt > 0 {
 		args = append(args, "-ss", fmt.Sprintf("%.3f", startAt.Seconds()))
 	}
 	args = append(args,
-		"-i", source,
+		"-i", validated,
 		"-vn",
 		"-f", "f32le",
 		"-acodec", "pcm_f32le",
@@ -139,6 +185,27 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 
 	buf.MarkEOF()
 	return nil
+}
+
+func formatSanitizedHeaders(headers map[string]string) string {
+	if len(headers) == 0 {
+		return ""
+	}
+	var hb strings.Builder
+	for k, v := range headers {
+		if strings.ContainsAny(k, "\r\n\x00:") || strings.ContainsAny(v, "\r\n\x00") {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		hb.WriteString(k)
+		hb.WriteString(": ")
+		hb.WriteString(v)
+		hb.WriteString("\r\n")
+	}
+	return hb.String()
 }
 
 func writeBlocking(ctx context.Context, buf *RingBuffer, samples []float32) error {

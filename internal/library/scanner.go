@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -64,13 +66,30 @@ func (s *Scanner) ScanFolderWithProgress(
 	root string,
 	onProgress func(scanned int, currentPath string),
 ) (ScanSummary, error) {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return ScanSummary{}, fmt.Errorf("folder path is empty")
+	}
+	absRoot, err := filepath.Abs(filepath.Clean(root))
+	if err != nil {
+		return ScanSummary{}, fmt.Errorf("invalid folder path: %w", err)
+	}
+	info, err := os.Stat(absRoot)
+	if err != nil {
+		return ScanSummary{}, fmt.Errorf("cannot access folder: %w", err)
+	}
+	if !info.IsDir() {
+		return ScanSummary{}, fmt.Errorf("path is not a directory")
+	}
+	root = absRoot
+
 	if err := s.repo.AddLocalFolder(ctx, root); err != nil {
 		return ScanSummary{}, err
 	}
 
 	var summary ScanSummary
 	seen := make(map[string]bool)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}

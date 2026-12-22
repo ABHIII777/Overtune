@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 
@@ -47,7 +48,11 @@ class InnerTubeClient(
     }
 
     fun setAuthCookie(cookie: String) {
-        cookieRef.set(cookie.trim())
+        val cleaned = cookie.trim()
+        if (cleaned.isEmpty() || cleaned.length > 16384 || cleaned.any { it == '\r' || it == '\n' || it == '\u0000' }) {
+            throw AdapterException(-32602, "Invalid authentication cookie format", "invalid_params", false)
+        }
+        cookieRef.set(cleaned)
     }
 
     fun clearAuth() {
@@ -68,7 +73,12 @@ class InnerTubeClient(
                 put("query", query)
             }
         }
-        val endpoint = if (continuation.isNotBlank()) "search?continuation=$continuation&prettyPrint=false" else "search?prettyPrint=false"
+        val endpoint = if (continuation.isNotBlank()) {
+            val encoded = URLEncoder.encode(continuation, Charsets.UTF_8)
+            "search?continuation=$encoded&prettyPrint=false"
+        } else {
+            "search?prettyPrint=false"
+        }
         val root = postRawEndpoint(endpoint, payload, WEB_UA)
         return parseSearchResults(root)
     }
@@ -288,7 +298,10 @@ class InnerTubeClient(
             else -> audioFormats.first()
         }
 
-        val url = selected["url"]!!.jsonPrimitive.content
+        val url = selected["url"]!!.jsonPrimitive.content.trim()
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            throw AdapterException(-32013, "Resolved stream URL has unsupported scheme", "stream_unsupported", false)
+        }
         val mime = selected["mimeType"]?.jsonPrimitive?.contentOrNull ?: "audio/mp4"
         val bitrate = selected["bitrate"]?.jsonPrimitive?.intOrNull ?: 0
         val sampleRate = selected["audioSampleRate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 48000

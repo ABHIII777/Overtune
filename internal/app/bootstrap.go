@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -182,6 +183,12 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 	if err != nil {
 		return playback.ResolvedStream{}, err
 	}
+	validatedURL, isRemote, vErr := audio.ValidateSource(media.URL)
+	if vErr != nil || !isRemote {
+		return playback.ResolvedStream{}, errors.New("resolved stream URL is invalid or non-HTTP")
+	}
+	media.URL = validatedURL
+
 	s.streamMu.Lock()
 	s.streamCache[track.ID] = media
 	s.streamMu.Unlock()
@@ -276,7 +283,11 @@ func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResul
 	if s.catalog == nil {
 		return catalog.SearchResults{}, errors.New("streaming adapter unavailable")
 	}
-	return s.catalog.Search(ctx, query)
+	q := strings.TrimSpace(query)
+	if len(q) > 512 {
+		q = q[:512]
+	}
+	return s.catalog.Search(ctx, q)
 }
 
 func (s *Service) GetAlbum(ctx context.Context, id string) (catalog.Album, error) {
@@ -564,8 +575,12 @@ func (s *Service) CreatePlaylist(ctx context.Context, title, description string)
 	if s.repo == nil {
 		return catalog.Playlist{}, fmt.Errorf("database unavailable")
 	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return catalog.Playlist{}, fmt.Errorf("playlist title cannot be empty")
+	}
 	id := fmt.Sprintf("pls-%d", time.Now().UnixNano())
-	return s.repo.CreatePlaylist(ctx, id, title, description)
+	return s.repo.CreatePlaylist(ctx, id, title, strings.TrimSpace(description))
 }
 
 func (s *Service) AddTrackToPlaylist(ctx context.Context, playlistID string, track catalog.Track) error {
@@ -588,6 +603,10 @@ func (s *Service) ListUserPlaylists(ctx context.Context) ([]catalog.Playlist, er
 func (s *Service) SetStreamingAuth(ctx context.Context, cookie string) (youtube.AuthStatus, error) {
 	if s.yt == nil {
 		return youtube.AuthStatus{}, errors.New("streaming adapter unavailable")
+	}
+	cookie = strings.TrimSpace(cookie)
+	if cookie == "" || len(cookie) > 16384 || strings.ContainsAny(cookie, "\r\n\x00") {
+		return youtube.AuthStatus{}, errors.New("invalid authentication cookie")
 	}
 	if err := darwinsecurity.SaveSecret(keychainCookieAccount, cookie); err != nil {
 		return youtube.AuthStatus{}, err

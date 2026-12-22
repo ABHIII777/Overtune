@@ -22,15 +22,15 @@ type Engine struct {
 
 	bufs       [2]*audio.RingBuffer
 	cancels    [2]context.CancelFunc
-	activeDeck audio.DeckID
+	activeDeck atomic.Int32
 
 	started     bool
 	paused      bool
 	posSamples  atomic.Int64
 	eofSignaled atomic.Bool
 
-	onEOF func()
-	onErr func(error)
+	onEOFPtr atomic.Pointer[func()]
+	onErrPtr atomic.Pointer[func(error)]
 }
 
 // NewEngine creates a dual-deck audio Engine with the given decoder and output device.
@@ -44,23 +44,30 @@ func NewEngine(decoder audio.Decoder, output audio.OutputDevice) *Engine {
 	mixer.AttachDeck(audio.DeckA, bufA, 1.0, true)
 	mixer.AttachDeck(audio.DeckB, bufB, 0.0, false)
 
-	return &Engine{
-		decoder:    decoder,
-		mixer:      mixer,
-		executor:   transition.NewExecutor(mixer),
-		output:     output,
-		format:     fmt,
-		bufs:       [2]*audio.RingBuffer{bufA, bufB},
-		activeDeck: audio.DeckA,
+	eng := &Engine{
+		decoder:  decoder,
+		mixer:    mixer,
+		executor: transition.NewExecutor(mixer),
+		output:   output,
+		format:   fmt,
+		bufs:     [2]*audio.RingBuffer{bufA, bufB},
 	}
+	eng.activeDeck.Store(int32(audio.DeckA))
+	return eng
 }
 
 // SetCallbacks registers asynchronous EOF and decode error handlers.
 func (e *Engine) SetCallbacks(onEOF func(), onErr func(error)) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.onEOF = onEOF
-	e.onErr = onErr
+	if onEOF != nil {
+		e.onEOFPtr.Store(&onEOF)
+	} else {
+		e.onEOFPtr.Store(nil)
+	}
+	if onErr != nil {
+		e.onErrPtr.Store(&onErr)
+	} else {
+		e.onErrPtr.Store(nil)
+	}
 }
 
 // PlaySource starts decoding source on the active deck from startAt and begins audio output.
@@ -84,7 +91,7 @@ func (e *Engine) PlaySourceWithHeaders(
 		e.bufs[i].Reset()
 	}
 
-	active := e.activeDeck
+	active := audio.DeckID(e.activeDeck.Load())
 	standby := standbyDeck(active)
 	e.mixer.SetDeckGain(active, 1.0)
 	e.mixer.SetDeckActive(active, true)
@@ -110,14 +117,15 @@ func (e *Engine) PlaySourceWithHeaders(
 		_ = e.output.Resume()
 	}
 
-	onErr := e.onErr
 	buf := e.bufs[active]
 	e.mu.Unlock()
 
 	go func() {
 		err := e.decoder.DecodeWithHeaders(decodeCtx, source, startAt, headers, buf)
-		if err != nil && decodeCtx.Err() == nil && onErr != nil {
-			onErr(err)
+		if err != nil && decodeCtx.Err() == nil {
+			if ptr := e.onErrPtr.Load(); ptr != nil && *ptr != nil {
+				(*ptr)(err)
+			}
 		}
 	}()
 
@@ -127,7 +135,7 @@ func (e *Engine) PlaySourceWithHeaders(
 // PreloadStandby decodes the next track into the standby deck's buffer without interrupting playback.
 func (e *Engine) PreloadStandby(source string, headers map[string]string, startAt time.Duration) {
 	e.mu.Lock()
-	standby := standbyDeck(e.activeDeck)
+	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
 	if e.cancels[standby] != nil {
 		e.cancels[standby]()
 		e.cancels[standby] = nil
@@ -149,7 +157,7 @@ func (e *Engine) PreloadStandby(source string, headers map[string]string, startA
 // TransitionToStandby executes a TransitionPlan from the active deck to the preloaded standby deck.
 func (e *Engine) TransitionToStandby(ctx context.Context, plan transition.TransitionPlan) error {
 	e.mu.Lock()
-	outgoing := e.activeDeck
+	outgoing := audio.DeckID(e.activeDeck.Load())
 	incoming := standbyDeck(outgoing)
 	if e.bufs[incoming].Available() == 0 {
 		e.mu.Unlock()
@@ -167,7 +175,7 @@ func (e *Engine) TransitionToStandby(ctx context.Context, plan transition.Transi
 		e.cancels[outgoing] = nil
 	}
 	e.bufs[outgoing].Reset()
-	e.activeDeck = incoming
+	e.activeDeck.Store(int32(incoming))
 	e.eofSignaled.Store(false)
 	e.posSamples.Store(0)
 	e.mu.Unlock()
@@ -176,11 +184,8 @@ func (e *Engine) TransitionToStandby(ctx context.Context, plan transition.Transi
 
 // StandbyReady returns true if the standby deck has buffered PCM ready for transition.
 func (e *Engine) StandbyReady() bool {
-	e.mu.Lock()
-	standby := standbyDeck(e.activeDeck)
-	avail := e.bufs[standby].Available()
-	e.mu.Unlock()
-	return avail > 0
+	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
+	return e.bufs[standby].Available() > 0
 }
 
 // Pause pauses hardware audio output.
@@ -248,19 +253,16 @@ func (e *Engine) Close() error {
 	return e.output.Close()
 }
 
-// renderAudio runs on the real-time audio output thread. It performs zero allocations.
+// renderAudio runs on the real-time audio output thread. It performs zero allocations and zero mutex locks on e.mu.
 func (e *Engine) renderAudio(out []float32) int {
 	n := e.mixer.RenderInto(out)
 	if n > 0 {
 		e.posSamples.Add(int64(n))
 	}
-	active := e.activeDeck
+	active := audio.DeckID(e.activeDeck.Load())
 	if e.bufs[active].IsEOF() && !e.eofSignaled.Swap(true) {
-		e.mu.Lock()
-		cb := e.onEOF
-		e.mu.Unlock()
-		if cb != nil {
-			go cb()
+		if ptr := e.onEOFPtr.Load(); ptr != nil && *ptr != nil {
+			go (*ptr)()
 		}
 	}
 	return n
