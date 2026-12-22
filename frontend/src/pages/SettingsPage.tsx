@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { overtuneClient } from "../services/overtuneClient";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { overtuneClient, type FlowSettings } from "../services/overtuneClient";
 import { useUIStore, type ThemeMode } from "../stores/uiStore";
 
 const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
@@ -11,29 +11,24 @@ const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
 export function SettingsPage() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
+  const queryClient = useQueryClient();
 
   const { data: info } = useQuery({
     queryKey: ["app", "info"],
     queryFn: () => overtuneClient.getAppInfo(),
   });
 
-  const sections = [
-    {
-      title: "Flow — Intelligent Transitions",
-      description: "Beat-matched, harmonic, and loudness-normalized transitions.",
-      status: "Scheduled for Phase 6",
-    },
-    {
-      title: "Audio Engine",
-      description: "Dedicated decoding pipeline and macOS Core Audio output.",
-      status: info?.audioEngineReady ? "Ready" : "Scheduled for Phase 4",
-    },
-    {
-      title: "Streaming & Library",
-      description: "YouTube Music Kotlin adapter and SQLite local persistence.",
-      status: "Phases 3 & 5",
-    },
-  ];
+  const { data: flow } = useQuery({
+    queryKey: ["settings", "flow"],
+    queryFn: () => overtuneClient.getFlowSettings(),
+  });
+
+  const updateFlow = async (patch: Partial<FlowSettings>) => {
+    if (!flow) return;
+    const next = { ...flow, ...patch };
+    queryClient.setQueryData(["settings", "flow"], next);
+    await overtuneClient.updateFlowSettings(next);
+  };
 
   return (
     <div className="max-w-2xl space-y-6 p-6 pb-10">
@@ -44,6 +39,7 @@ export function SettingsPage() {
         </p>
       </div>
 
+      {/* Appearance */}
       <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -71,21 +67,70 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="space-y-3">
-        {sections.map((section) => (
-          <div
-            key={section.title}
-            className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] p-4"
-          >
-            <div className="pr-4">
-              <h2 className="text-sm font-medium">{section.title}</h2>
-              <p className="mt-0.5 text-xs text-zinc-500">{section.description}</p>
+      {/* Flow — Intelligent Transitions */}
+      <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+        <div>
+          <h2 className="text-sm font-medium">Flow — Intelligent Transitions</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            Beat-matched, harmonic, and loudness-normalized transitions persisted in SQLite.
+          </p>
+        </div>
+
+        {flow && (
+          <div className="space-y-3 pt-1">
+            {(
+              [
+                ["enabled", "Enable Flow"],
+                ["beatMatching", "Beat Matching"],
+                ["harmonicMixing", "Harmonic Mixing (Camelot)"],
+                ["tempoAdjustment", "Tempo Adjustment (+/- 6%)"],
+                ["loudnessNormalization", "Loudness Normalization (-14 LUFS)"],
+                ["avoidVocalOverlap", "Avoid Vocal Overlap"],
+              ] as const
+            ).map(([key, label]) => (
+              <label
+                key={key}
+                className="flex cursor-pointer items-center justify-between text-xs text-zinc-300"
+              >
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(flow[key])}
+                  onChange={(e) => void updateFlow({ [key]: e.target.checked })}
+                  className="h-4 w-4 accent-sky-400"
+                />
+              </label>
+            ))}
+
+            <div className="flex items-center justify-between pt-1 text-xs text-zinc-300">
+              <span>Transition Duration ({(flow.transitionDurationMs / 1000).toFixed(1)}s)</span>
+              <input
+                type="range"
+                min={1000}
+                max={12000}
+                step={500}
+                value={flow.transitionDurationMs}
+                onChange={(e) =>
+                  void updateFlow({ transitionDurationMs: Number(e.target.value) })
+                }
+                className="w-36 accent-sky-400"
+              />
             </div>
-            <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
-              {section.status}
-            </span>
           </div>
-        ))}
+        )}
+      </div>
+
+      {/* Audio & System Status */}
+      <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+        <div className="pr-4">
+          <h2 className="text-sm font-medium">Audio Engine</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            FFmpeg out-of-process PCM decoder + macOS Core Audio output.
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
+          {info?.audioEngineReady ? "Ready" : "Standby"}
+        </span>
       </div>
     </div>
   );

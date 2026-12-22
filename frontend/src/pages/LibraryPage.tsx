@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileMusic } from "lucide-react";
+import { FileMusic, FolderPlus } from "lucide-react";
 import { overtuneClient } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
@@ -40,25 +41,92 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   const playlists = data?.playlists ?? [];
   const artists = data?.artists ?? [];
 
+  const [folderInput, setFolderInput] = useState("");
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
+
+  const { data: localTracksRaw } = useQuery({
+    queryKey: ["library", "local-tracks"],
+    queryFn: () => overtuneClient.listLocalTracks(),
+    enabled: mode === "local",
+  });
+  const localTracks = localTracksRaw ?? [];
+
+  const handleScanFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = folderInput.trim();
+    if (!target) return;
+    setScanMessage("Scanning...");
+    try {
+      const summary = await overtuneClient.scanLocalFolder(target);
+      setScanMessage(`Scanned ${summary.scannedFiles} files (${summary.addedTracks} indexed).`);
+      setFolderInput("");
+      await queryClient.invalidateQueries({ queryKey: ["library", "local-tracks"] });
+    } catch (err) {
+      setScanMessage(`Scan failed: ${String(err)}`);
+    }
+  };
+
   if (mode === "local") {
     return (
       <div className="space-y-6 p-6 pb-10">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Local Music</h1>
           <p className="mt-1 text-xs text-zinc-500">
-            Folder scanning and metadata indexing arrive in Phase 5
+            Index MP3, FLAC, WAV, AAC, M4A, OGG, Opus, and ALAC folders into SQLite.
           </p>
         </div>
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
-          <FileMusic className="h-10 w-10 text-zinc-600" />
-          <p className="mt-3 text-sm font-medium text-zinc-200">
-            No local music folders configured yet
-          </p>
-          <p className="mt-1 max-w-md text-xs text-zinc-500">
-            In Phase 5, you will be able to index FLAC, ALAC, WAV, MP3, AAC, and Opus
-            libraries with automatic file watching.
-          </p>
-        </div>
+
+        <form onSubmit={handleScanFolder} className="flex max-w-xl gap-2">
+          <input
+            type="text"
+            value={folderInput}
+            onChange={(e) => setFolderInput(e.target.value)}
+            placeholder="/Users/you/Music"
+            aria-label="Local music folder path"
+            className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-500/50"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200"
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+            Scan Folder
+          </button>
+        </form>
+
+        {scanMessage && <p className="text-xs text-sky-400">{scanMessage}</p>}
+
+        {localTracks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
+            <FileMusic className="h-10 w-10 text-zinc-600" />
+            <p className="mt-3 text-sm font-medium text-zinc-200">
+              No local tracks indexed yet
+            </p>
+            <p className="mt-1 max-w-md text-xs text-zinc-500">
+              Enter a folder path above to scan and play local audio files via FFmpeg + Core Audio.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {localTracks.map((track, idx) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                index={idx}
+                isCurrent={state.currentTrack?.id === track.id}
+                isPlaying={state.status === Status.StatusPlaying}
+                onPlay={(t) =>
+                  void playTrack(
+                    t.id,
+                    localTracks.map((item) => item.id),
+                  )
+                }
+                onToggleLike={handleToggleLike}
+                onAddToQueue={(id) => void addToQueue(id)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   }
