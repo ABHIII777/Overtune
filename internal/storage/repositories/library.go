@@ -1,0 +1,281 @@
+package repositories
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"overtune/internal/catalog"
+)
+
+// LibraryRepository provides persistent SQLite operations for tracks, playlists,
+// liked songs, listening history, local folders/files, and user settings.
+type LibraryRepository struct {
+	db *sql.DB
+}
+
+func NewLibraryRepository(db *sql.DB) *LibraryRepository {
+	return &LibraryRepository{db: db}
+}
+
+func (r *LibraryRepository) UpsertTrack(ctx context.Context, t catalog.Track) error {
+	now := time.Now().Unix()
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO tracks (id, title, artist_id, artist_name, album_id, album_title, duration_ms, artwork_url, source_type, accent_color, bpm, musical_key, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			title = excluded.title,
+			artist_id = excluded.artist_id,
+			artist_name = excluded.artist_name,
+			album_id = excluded.album_id,
+			album_title = excluded.album_title,
+			duration_ms = excluded.duration_ms,
+			artwork_url = excluded.artwork_url,
+			source_type = excluded.source_type,
+			accent_color = excluded.accent_color,
+			bpm = excluded.bpm,
+			musical_key = excluded.musical_key,
+			updated_at = excluded.updated_at
+	`, t.ID, t.Title, t.ArtistID, t.ArtistName, t.AlbumID, t.AlbumTitle, t.DurationMs, t.ArtworkURL, t.SourceType, t.AccentColor, t.BPM, t.MusicalKey, now)
+	return err
+}
+
+func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string) ([]catalog.Track, error) {
+	query := `
+		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
+		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
+		FROM tracks t
+		LEFT JOIN liked_tracks l ON l.track_id = t.id
+	`
+	var args []any
+	if sourceFilter != "" {
+		query += ` WHERE t.source_type = ?`
+		args = append(args, sourceFilter)
+	}
+	query += ` ORDER BY t.updated_at DESC, t.title ASC`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []catalog.Track
+	for rows.Next() {
+		var t catalog.Track
+		var likedInt int
+		if err := rows.Scan(
+			&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
+			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey, &likedInt,
+		); err != nil {
+			return nil, err
+		}
+		t.IsLiked = likedInt == 1
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked bool) error {
+	if liked {
+		_, err := r.db.ExecContext(ctx, `
+			INSERT INTO liked_tracks (track_id, liked_at) VALUES (?, ?)
+			ON CONFLICT(track_id) DO NOTHING
+		`, trackID, time.Now().Unix())
+		return err
+	}
+	_, err := r.db.ExecContext(ctx, `DELETE FROM liked_tracks WHERE track_id = ?`, trackID)
+	return err
+}
+
+func (r *LibraryRepository) ListLikedTrackIDs(ctx context.Context) (map[string]bool, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT track_id FROM liked_tracks`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		res[id] = true
+	}
+	return res, rows.Err()
+}
+
+func (r *LibraryRepository) CreatePlaylist(ctx context.Context, id, title, description string) (catalog.Playlist, error) {
+	now := time.Now().Unix()
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO playlists (id, title, description, artwork_url, accent_color, created_at, updated_at)
+		VALUES (?, ?, ?, '', '#38bdf8', ?, ?)
+	`, id, title, description, now, now)
+	if err != nil {
+		return catalog.Playlist{}, err
+	}
+	return catalog.Playlist{
+		ID:          id,
+		Title:       title,
+		Description: description,
+		AccentColor: "#38bdf8",
+		Tracks:      []catalog.Track{},
+	}, nil
+}
+
+func (r *LibraryRepository) AddTrackToPlaylist(ctx context.Context, playlistID, trackID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var maxPos sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT MAX(position) FROM playlist_tracks WHERE playlist_id = ?`, playlistID).Scan(&maxPos); err != nil {
+		return err
+	}
+	nextPos := 0
+	if maxPos.Valid {
+		nextPos = int(maxPos.Int64) + 1
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at)
+		VALUES (?, ?, ?, ?)
+	`, playlistID, trackID, nextPos, time.Now().Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT p.id, p.title, p.description, p.artwork_url, p.accent_color, COUNT(pt.track_id)
+		FROM playlists p
+		LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+		GROUP BY p.id
+		ORDER BY p.updated_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []catalog.Playlist
+	for rows.Next() {
+		var p catalog.Playlist
+		if err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.ArtworkURL, &p.AccentColor, &p.TrackCount); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *LibraryRepository) RecordHistory(ctx context.Context, trackID string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO listening_history (track_id, played_at) VALUES (?, ?)
+	`, trackID, time.Now().Unix())
+	return err
+}
+
+func (r *LibraryRepository) ListRecentHistory(ctx context.Context, limit int) ([]catalog.Track, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key
+		FROM listening_history h
+		JOIN tracks t ON t.id = h.track_id
+		ORDER BY h.played_at DESC, h.id DESC
+		LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []catalog.Track
+	for rows.Next() {
+		var t catalog.Track
+		if err := rows.Scan(
+			&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
+			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (r *LibraryRepository) AddLocalFolder(ctx context.Context, path string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO local_folders (path, added_at) VALUES (?, ?)
+		ON CONFLICT(path) DO NOTHING
+	`, path, time.Now().Unix())
+	return err
+}
+
+func (r *LibraryRepository) ListLocalFolders(ctx context.Context) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT path FROM local_folders ORDER BY added_at ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *LibraryRepository) UpsertLocalFile(ctx context.Context, path, trackID string, fileSize, modTime int64) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO local_files (path, track_id, file_size, mod_time, missing)
+		VALUES (?, ?, ?, ?, 0)
+		ON CONFLICT(path) DO UPDATE SET
+			track_id = excluded.track_id,
+			file_size = excluded.file_size,
+			mod_time = excluded.mod_time,
+			missing = 0
+	`, path, trackID, fileSize, modTime)
+	return err
+}
+
+func (r *LibraryRepository) ResolveLocalPath(ctx context.Context, trackID string) (string, error) {
+	var p string
+	err := r.db.QueryRowContext(ctx, `SELECT path FROM local_files WHERE track_id = ? AND missing = 0 LIMIT 1`, trackID).Scan(&p)
+	if err != nil {
+		return "", fmt.Errorf("local file for track %s: %w", trackID, err)
+	}
+	return p, nil
+}
+
+func (r *LibraryRepository) SetSetting(ctx context.Context, key, value string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO user_settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, key, value)
+	return err
+}
+
+func (r *LibraryRepository) GetSetting(ctx context.Context, key string) (string, bool, error) {
+	var val string
+	err := r.db.QueryRowContext(ctx, `SELECT value FROM user_settings WHERE key = ?`, key).Scan(&val)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return val, true, nil
+}
