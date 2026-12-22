@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Play } from "lucide-react";
+import { Disc3, Play } from "lucide-react";
 
 interface AlbumCardProps {
   title: string;
@@ -16,6 +17,9 @@ export function AlbumCard({
   onOpen,
   onPlay,
 }: AlbumCardProps) {
+  const [imgError, setImgError] = useState(false);
+  const showImage = Boolean(artworkUrl) && !imgError;
+
   return (
     <motion.div
       whileHover={{ y: -2 }}
@@ -28,11 +32,18 @@ export function AlbumCard({
           onClick={onOpen}
           className="block h-full w-full text-left"
         >
-          <img
-            src={artworkUrl}
-            alt={title}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
+          {showImage ? (
+            <img
+              src={artworkUrl}
+              alt={title}
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-sky-500/20 via-indigo-500/15 to-zinc-900">
+              <Disc3 className="h-10 w-10 text-zinc-500" />
+            </div>
+          )}
         </button>
         {onPlay && (
           <button
