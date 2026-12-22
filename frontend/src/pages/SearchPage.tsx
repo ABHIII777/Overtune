@@ -23,6 +23,12 @@ export function SearchPage() {
     enabled: searchQuery.trim().length > 0,
   });
 
+  const { data: liveSuggestions } = useQuery({
+    queryKey: ["catalog", "suggestions", searchQuery],
+    queryFn: () => overtuneClient.searchSuggestions(searchQuery),
+    enabled: searchQuery.trim().length >= 2,
+  });
+
   useEffect(() => {
     setExtraTracks([]);
     setContinuation(results?.continuation ?? "");
@@ -70,6 +76,20 @@ export function SearchPage() {
             </button>
           )}
         </div>
+        {liveSuggestions && liveSuggestions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {liveSuggestions.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => setSearchQuery(term)}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-xs text-zinc-300 transition hover:bg-white/[0.08]"
+              >
+                {term}
+              </button>
+            ))}
+          </div>
+        )}
         {!searchQuery && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-zinc-500">Suggestions:</span>

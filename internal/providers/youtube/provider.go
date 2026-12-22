@@ -68,6 +68,24 @@ func (p *Provider) SearchContinuation(ctx context.Context, query, continuation s
 	return res, err
 }
 
+func (p *Provider) SearchSuggestions(ctx context.Context, query string) ([]string, error) {
+	var out []string
+	err := p.callWithRetry(ctx, "searchSuggestions", map[string]any{"query": query}, &out)
+	if out == nil {
+		out = []string{}
+	}
+	return out, err
+}
+
+func (p *Provider) GetRadio(ctx context.Context, trackID string) ([]catalog.Track, error) {
+	var out []catalog.Track
+	err := p.callWithRetry(ctx, "getRadio", map[string]any{"id": trackID}, &out)
+	if out == nil {
+		out = []catalog.Track{}
+	}
+	return out, err
+}
+
 func (p *Provider) ResolveTrack(ctx context.Context, id string) (catalog.MediaSource, error) {
 	return p.ResolveTrackWithQuality(ctx, id, "high")
 }

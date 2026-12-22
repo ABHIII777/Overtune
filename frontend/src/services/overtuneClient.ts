@@ -15,11 +15,13 @@ import type { FlowSettings } from "../../bindings/overtune/internal/transition/m
 import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/models";
 import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
 import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
+import type { AudioLevels } from "../../bindings/overtune/internal/audio/models";
 
 export type {
   AppInfo,
   Album,
   Artist,
+  AudioLevels,
   AuthStatus,
   ExploreFeed,
   FlowSettings,
@@ -39,6 +41,9 @@ export const overtuneClient = {
   search: (query: string) => AppBindings.Search(query),
   searchMore: (query: string, continuation: string) =>
     AppBindings.SearchMore(query, continuation),
+  searchSuggestions: (query: string) => AppBindings.SearchSuggestions(query),
+  startTrackRadio: (track: Track) => AppBindings.StartTrackRadio(track),
+  getAudioLevels: () => AppBindings.GetAudioLevels(),
   getAlbum: (id: string) => AppBindings.GetAlbum(id),
   getArtist: (id: string) => AppBindings.GetArtist(id),
   getPlaylist: (id: string) => AppBindings.GetPlaylist(id),
@@ -88,6 +93,18 @@ export const overtuneClient = {
   getStreamingAuthStatus: () => AppBindings.GetStreamingAuthStatus(),
   subscribePlaybackState: (handler: (state: PlaybackState) => void) => {
     const off = Events.On("playback:state", (ev: { data: PlaybackState }) => {
+      if (ev?.data) {
+        handler(ev.data);
+      }
+    });
+    return () => {
+      if (typeof off === "function") {
+        off();
+      }
+    };
+  },
+  subscribeAudioLevels: (handler: (levels: AudioLevels) => void) => {
+    const off = Events.On("audio:levels", (ev: { data: AudioLevels }) => {
       if (ev?.data) {
         handler(ev.data);
       }

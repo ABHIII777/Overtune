@@ -9,6 +9,11 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "audio:levels".
+ */
+export const AudioLevels = "audio:levels";
+
+/**
  * Name of the custom event "playback:state".
  */
 export const PlaybackState = "playback:state";

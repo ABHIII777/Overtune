@@ -1,12 +1,26 @@
-import { Disc3, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Disc3, Radio, Sparkles } from "lucide-react";
 import { usePlayback } from "../hooks/usePlayback";
+import { overtuneClient } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { formatDuration } from "../utils/format";
+
+const EMPTY_BANDS = Array.from({ length: 12 }, () => 0.08);
 
 export function NowPlayingPage() {
   const { state } = usePlayback();
   const navigate = useUIStore((s) => s.navigate);
+  const [bands, setBands] = useState<number[]>(EMPTY_BANDS);
+  const [radioStatus, setRadioStatus] = useState<string | null>(null);
   const track = state.currentTrack;
+
+  useEffect(() => {
+    return overtuneClient.subscribeAudioLevels((levels) => {
+      if (levels.bands && levels.bands.length === 12) {
+        setBands(levels.bands.map((b) => Math.max(0.08, Math.min(1, b))));
+      }
+    });
+  }, []);
 
   if (!track) {
     return (
@@ -28,6 +42,16 @@ export function NowPlayingPage() {
     );
   }
 
+  const handleStartRadio = async () => {
+    setRadioStatus("Starting radio...");
+    try {
+      await overtuneClient.startTrackRadio(track);
+      setRadioStatus("Radio queue loaded");
+    } catch (err) {
+      setRadioStatus(`Radio unavailable: ${String(err)}`);
+    }
+  };
+
   return (
     <div className="relative flex h-full flex-col items-center justify-center overflow-hidden p-8">
       {/* Restrained artwork-derived ambient glow */}
@@ -44,7 +68,21 @@ export function NowPlayingPage() {
           className="h-64 w-64 rounded-2xl object-cover shadow-2xl ring-1 ring-white/15"
         />
 
-        <div className="mt-7 space-y-1.5">
+        {/* Real-time 12-band spectrum visualizer */}
+        <div
+          aria-label="Audio spectrum"
+          className="mt-5 flex h-8 items-end justify-center gap-1"
+        >
+          {bands.map((val, idx) => (
+            <span
+              key={idx}
+              className="w-1.5 rounded-full bg-sky-400/75 transition-all duration-75"
+              style={{ height: `${Math.round(val * 32)}px` }}
+            />
+          ))}
+        </div>
+
+        <div className="mt-5 space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-white">
             {track.title}
           </h1>
@@ -71,17 +109,24 @@ export function NowPlayingPage() {
           <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 tabular-nums">
             {formatDuration(state.positionMs)} / {formatDuration(state.durationMs)}
           </span>
+          {track.sourceType === "youtube" && (
+            <button
+              type="button"
+              onClick={() => void handleStartRadio()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-zinc-200 transition hover:bg-white/10"
+            >
+              <Radio className="h-3.5 w-3.5 text-sky-400" />
+              Start Radio
+            </button>
+          )}
         </div>
 
-        {state.flowStatus && (
-          <p className="mt-4 text-xs text-sky-300/90">{state.flowStatus}</p>
+        {radioStatus && (
+          <p className="mt-3 text-xs text-zinc-400">{radioStatus}</p>
         )}
 
-        {!state.audioEngineReady && (
-          <p className="mt-6 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3.5 py-2 text-xs text-amber-300/90">
-            Phase 1 UI Shell: Playback state is managed by Go. Real audio decoding & output
-            will be enabled in Phase 4.
-          </p>
+        {state.flowStatus && (
+          <p className="mt-3 text-xs text-sky-300/90">{state.flowStatus}</p>
         )}
       </div>
     </div>
