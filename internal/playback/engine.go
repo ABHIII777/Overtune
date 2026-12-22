@@ -2,12 +2,18 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"overtune/internal/audio"
 	"overtune/internal/transition"
+)
+
+var (
+	ErrStandbyNotReady = errors.New("standby deck not ready")
+	ErrStaleSequence   = errors.New("stale play sequence")
 )
 
 // Engine coordinates decoding, bounded PCM buffering, dual-deck mixing,
@@ -20,14 +26,21 @@ type Engine struct {
 	output   audio.OutputDevice
 	format   audio.PCMFormat
 
-	bufs       [2]*audio.RingBuffer
-	cancels    [2]context.CancelFunc
-	activeDeck atomic.Int32
+	bufs          [2]*audio.RingBuffer
+	cancels       [2]context.CancelFunc
+	doneChs       [2]chan struct{}
+	activeDeck    atomic.Int32
+	standbyActive atomic.Bool
 
-	started     bool
-	paused      bool
-	posSamples  atomic.Int64
-	eofSignaled atomic.Bool
+	started           bool
+	paused            bool
+	posSamples        atomic.Int64
+	standbyPosSamples atomic.Int64
+	eofSignaled       atomic.Bool
+
+	eofCh     chan struct{}
+	closeOnce sync.Once
+	closeCh   chan struct{}
 
 	onEOFPtr atomic.Pointer[func()]
 	onErrPtr atomic.Pointer[func(error)]
@@ -45,15 +58,33 @@ func NewEngine(decoder audio.Decoder, output audio.OutputDevice) *Engine {
 	mixer.AttachDeck(audio.DeckB, bufB, 0.0, false)
 
 	eng := &Engine{
-		decoder:  decoder,
-		mixer:    mixer,
-		executor: transition.NewExecutor(mixer),
-		output:   output,
-		format:   fmt,
-		bufs:     [2]*audio.RingBuffer{bufA, bufB},
+		decoder: decoder,
+		mixer:   mixer,
+		executor: transition.NewExecutor(
+			mixer,
+		),
+		output:  output,
+		format:  fmt,
+		bufs:    [2]*audio.RingBuffer{bufA, bufB},
+		eofCh:   make(chan struct{}, 1),
+		closeCh: make(chan struct{}),
 	}
 	eng.activeDeck.Store(int32(audio.DeckA))
+	go eng.eofLoop()
 	return eng
+}
+
+func (e *Engine) eofLoop() {
+	for {
+		select {
+		case <-e.closeCh:
+			return
+		case <-e.eofCh:
+			if ptr := e.onEOFPtr.Load(); ptr != nil && *ptr != nil {
+				(*ptr)()
+			}
+		}
+	}
 }
 
 // SetCallbacks registers asynchronous EOF and decode error handlers.
@@ -70,24 +101,46 @@ func (e *Engine) SetCallbacks(onEOF func(), onErr func(error)) {
 	}
 }
 
+// IsStarted returns true if the audio output has been started for a source.
+func (e *Engine) IsStarted() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.started
+}
+
 // PlaySource starts decoding source on the active deck from startAt and begins audio output.
 func (e *Engine) PlaySource(ctx context.Context, source string, startAt time.Duration) error {
-	return e.PlaySourceWithHeaders(ctx, source, nil, startAt)
+	return e.PlaySourceWithOptions(ctx, source, nil, startAt, false, 0, nil)
 }
 
 // PlaySourceWithHeaders starts decoding source with optional HTTP headers on the active deck.
 func (e *Engine) PlaySourceWithHeaders(
-	_ context.Context,
+	ctx context.Context,
 	source string,
 	headers map[string]string,
 	startAt time.Duration,
 ) error {
+	return e.PlaySourceWithOptions(ctx, source, headers, startAt, false, 0, nil)
+}
+
+// PlaySourceWithOptions starts decoding source with pause control and sequence verification.
+func (e *Engine) PlaySourceWithOptions(
+	_ context.Context,
+	source string,
+	headers map[string]string,
+	startAt time.Duration,
+	startPaused bool,
+	expectedSeq uint64,
+	seqFn func() uint64,
+) error {
 	e.mu.Lock()
-	for i := range e.cancels {
-		if e.cancels[i] != nil {
-			e.cancels[i]()
-			e.cancels[i] = nil
-		}
+	if seqFn != nil && seqFn() != expectedSeq {
+		e.mu.Unlock()
+		return ErrStaleSequence
+	}
+
+	e.cancelAndWaitAllLocked()
+	for i := range e.bufs {
 		e.bufs[i].Reset()
 	}
 
@@ -97,13 +150,16 @@ func (e *Engine) PlaySourceWithHeaders(
 	e.mixer.SetDeckActive(active, true)
 	e.mixer.SetDeckGain(standby, 0.0)
 	e.mixer.SetDeckActive(standby, false)
+	e.standbyActive.Store(false)
 
 	e.eofSignaled.Store(false)
 	e.posSamples.Store(int64(e.format.SamplesForDuration(startAt)))
-	e.paused = false
+	e.paused = startPaused
 
 	decodeCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	e.cancels[active] = cancel
+	e.doneChs[active] = done
 
 	if !e.started {
 		if err := e.output.Start(e.renderAudio); err != nil {
@@ -113,14 +169,22 @@ func (e *Engine) PlaySourceWithHeaders(
 			return err
 		}
 		e.started = true
+		if startPaused {
+			_ = e.output.Pause()
+		}
 	} else {
-		_ = e.output.Resume()
+		if startPaused {
+			_ = e.output.Pause()
+		} else {
+			_ = e.output.Resume()
+		}
 	}
 
 	buf := e.bufs[active]
 	e.mu.Unlock()
 
 	go func() {
+		defer close(done)
 		err := e.decoder.DecodeWithHeaders(decodeCtx, source, startAt, headers, buf)
 		if err != nil && decodeCtx.Err() == nil {
 			if ptr := e.onErrPtr.Load(); ptr != nil && *ptr != nil {
@@ -136,20 +200,22 @@ func (e *Engine) PlaySourceWithHeaders(
 func (e *Engine) PreloadStandby(source string, headers map[string]string, startAt time.Duration) {
 	e.mu.Lock()
 	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
-	if e.cancels[standby] != nil {
-		e.cancels[standby]()
-		e.cancels[standby] = nil
-	}
+	e.cancelAndWaitDeckLocked(standby)
 	e.bufs[standby].Reset()
 	e.mixer.SetDeckActive(standby, false)
 	e.mixer.SetDeckGain(standby, 0.0)
+	e.standbyActive.Store(false)
+	e.standbyPosSamples.Store(int64(e.format.SamplesForDuration(startAt)))
 
 	decodeCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	e.cancels[standby] = cancel
+	e.doneChs[standby] = done
 	buf := e.bufs[standby]
 	e.mu.Unlock()
 
 	go func() {
+		defer close(done)
 		_ = e.decoder.DecodeWithHeaders(decodeCtx, source, startAt, headers, buf)
 	}()
 }
@@ -161,23 +227,24 @@ func (e *Engine) TransitionToStandby(ctx context.Context, plan transition.Transi
 	incoming := standbyDeck(outgoing)
 	if e.bufs[incoming].Available() == 0 {
 		e.mu.Unlock()
-		return nil
+		return ErrStandbyNotReady
 	}
+	e.standbyActive.Store(true)
 	e.mu.Unlock()
 
-	if err := e.executor.ExecuteCrossfade(ctx, outgoing, incoming, plan); err != nil {
+	err := e.executor.ExecuteCrossfade(ctx, outgoing, incoming, plan)
+	e.standbyActive.Store(false)
+	if err != nil {
 		return err
 	}
 
 	e.mu.Lock()
-	if e.cancels[outgoing] != nil {
-		e.cancels[outgoing]()
-		e.cancels[outgoing] = nil
-	}
+	e.cancelAndWaitDeckLocked(outgoing)
 	e.bufs[outgoing].Reset()
 	e.activeDeck.Store(int32(incoming))
 	e.eofSignaled.Store(false)
-	e.posSamples.Store(0)
+	e.posSamples.Store(e.standbyPosSamples.Load())
+	e.standbyPosSamples.Store(0)
 	e.mu.Unlock()
 	return nil
 }
@@ -213,14 +280,13 @@ func (e *Engine) Resume() error {
 // Stop halts decoding and audio output.
 func (e *Engine) Stop() error {
 	e.mu.Lock()
-	for i := range e.cancels {
-		if e.cancels[i] != nil {
-			e.cancels[i]()
-			e.cancels[i] = nil
-		}
+	e.cancelAndWaitAllLocked()
+	for i := range e.bufs {
 		e.bufs[i].Reset()
 	}
+	e.standbyActive.Store(false)
 	e.posSamples.Store(0)
+	e.standbyPosSamples.Store(0)
 	e.paused = false
 	started := e.started
 	e.started = false
@@ -247,25 +313,52 @@ func (e *Engine) Position() time.Duration {
 	return e.format.DurationForSamples(int(e.posSamples.Load()))
 }
 
-// Close stops playback and releases the output device.
+// Close stops playback, closes the EOF loop, and releases the output device.
 func (e *Engine) Close() error {
+	e.closeOnce.Do(func() {
+		close(e.closeCh)
+	})
 	_ = e.Stop()
 	return e.output.Close()
 }
 
-// renderAudio runs on the real-time audio output thread. It performs zero allocations and zero mutex locks on e.mu.
+// renderAudio runs on the real-time audio output thread. Zero allocations and zero mutex locks.
 func (e *Engine) renderAudio(out []float32) int {
 	n := e.mixer.RenderInto(out)
 	if n > 0 {
 		e.posSamples.Add(int64(n))
+		if e.standbyActive.Load() {
+			e.standbyPosSamples.Add(int64(n))
+		}
 	}
 	active := audio.DeckID(e.activeDeck.Load())
 	if e.bufs[active].IsEOF() && !e.eofSignaled.Swap(true) {
-		if ptr := e.onEOFPtr.Load(); ptr != nil && *ptr != nil {
-			go (*ptr)()
+		select {
+		case e.eofCh <- struct{}{}:
+		default:
 		}
 	}
 	return n
+}
+
+func (e *Engine) cancelAndWaitDeckLocked(d audio.DeckID) {
+	cancel := e.cancels[d]
+	done := e.doneChs[d]
+	e.cancels[d] = nil
+	e.doneChs[d] = nil
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		e.mu.Unlock()
+		<-done
+		e.mu.Lock()
+	}
+}
+
+func (e *Engine) cancelAndWaitAllLocked() {
+	e.cancelAndWaitDeckLocked(audio.DeckA)
+	e.cancelAndWaitDeckLocked(audio.DeckB)
 }
 
 func standbyDeck(d audio.DeckID) audio.DeckID {
