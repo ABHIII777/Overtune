@@ -223,7 +223,11 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 		cached, ok := s.streamCache[track.ID]
 		s.streamMu.Unlock()
 		if ok && cached.URL != "" && (cached.ExpiresAtEpochMs == 0 || cached.ExpiresAtEpochMs > nowMs+30000) {
-			return playback.ResolvedStream{URL: cached.URL, Headers: cached.Headers}, nil
+			return playback.ResolvedStream{
+				URL:        cached.URL,
+				Headers:    cached.Headers,
+				DurationMs: cached.DurationMs,
+			}, nil
 		}
 	}
 
@@ -249,7 +253,11 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 	s.streamCache[track.ID] = media
 	s.streamMu.Unlock()
 
-	return playback.ResolvedStream{URL: media.URL, Headers: media.Headers}, nil
+	return playback.ResolvedStream{
+		URL:        media.URL,
+		Headers:    media.Headers,
+		DurationMs: media.DurationMs,
+	}, nil
 }
 
 var safeVideoIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)

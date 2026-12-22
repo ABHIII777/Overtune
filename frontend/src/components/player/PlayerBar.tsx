@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Heart,
   ListMusic,
@@ -58,8 +59,32 @@ export function PlayerBar() {
 
   const track = state.currentTrack;
   const isPlaying = state.status === Status.StatusPlaying;
-  const duration = state.durationMs || 0;
-  const position = Math.min(state.positionMs || 0, duration);
+  const duration = state.durationMs || track?.durationMs || 0;
+  const [displayPosMs, setDisplayPosMs] = useState(state.positionMs || 0);
+  const scrubbingRef = useRef(false);
+
+  useEffect(() => {
+    if (!scrubbingRef.current) {
+      setDisplayPosMs(state.positionMs || 0);
+    }
+  }, [state.positionMs, track?.id, state.status]);
+
+  useEffect(() => {
+    if (!isPlaying || !track) return;
+    const basePos = state.positionMs || 0;
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      if (scrubbingRef.current) return;
+      const elapsed = Date.now() - startedAt;
+      const next = basePos + elapsed;
+      setDisplayPosMs(duration > 0 ? Math.min(next, duration) : next);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [isPlaying, track?.id, state.positionMs, duration]);
+
+  const position = duration > 0 ? Math.min(displayPosMs, duration) : displayPosMs;
+  const progressPct =
+    duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
 
   const cycleTransition = () => {
     const idx = TRANSITION_ORDER.indexOf(state.transition);
@@ -201,8 +226,24 @@ export function PlayerBar() {
             max={duration || 100}
             value={position}
             disabled={!track}
-            onChange={(e) => void seek(Number(e.target.value))}
-            className="h-1 flex-1 cursor-pointer appearance-none rounded-full bg-white/15 accent-sky-400 disabled:cursor-default disabled:opacity-40"
+            onPointerDown={() => {
+              scrubbingRef.current = true;
+            }}
+            onPointerUp={() => {
+              scrubbingRef.current = false;
+            }}
+            onBlur={() => {
+              scrubbingRef.current = false;
+            }}
+            onChange={(e) => {
+              const nextPos = Number(e.target.value);
+              setDisplayPosMs(nextPos);
+              void seek(nextPos);
+            }}
+            style={{
+              background: `linear-gradient(to right, rgb(56 189 248) ${progressPct}%, rgba(255, 255, 255, 0.15) ${progressPct}%)`,
+            }}
+            className="overtune-range h-1 flex-1 cursor-pointer appearance-none rounded-full disabled:cursor-default disabled:opacity-40"
           />
           <span className="w-9 text-[11px] tabular-nums text-zinc-500">
             {formatDuration(duration)}
@@ -273,7 +314,10 @@ export function PlayerBar() {
             step={0.01}
             value={state.isMuted ? 0 : state.volume}
             onChange={(e) => void setVolume(Number(e.target.value))}
-            className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/15 accent-zinc-200"
+            style={{
+              background: `linear-gradient(to right, rgb(228 228 231) ${(state.isMuted ? 0 : state.volume) * 100}%, rgba(255, 255, 255, 0.15) ${(state.isMuted ? 0 : state.volume) * 100}%)`,
+            }}
+            className="overtune-range h-1 w-20 cursor-pointer appearance-none rounded-full"
           />
         </div>
       </div>
