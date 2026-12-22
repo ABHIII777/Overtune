@@ -185,7 +185,10 @@ func (e *Engine) PlaySourceWithOptions(
 
 	go func() {
 		defer close(done)
-		err := e.decoder.DecodeWithHeaders(decodeCtx, source, startAt, headers, buf)
+		err := e.decoder.DecodeWithOptions(decodeCtx, source, audio.DecodeOptions{
+			StartAt: startAt,
+			Headers: headers,
+		}, buf)
 		if err != nil && decodeCtx.Err() == nil {
 			if ptr := e.onErrPtr.Load(); ptr != nil && *ptr != nil {
 				(*ptr)(err)
@@ -198,6 +201,11 @@ func (e *Engine) PlaySourceWithOptions(
 
 // PreloadStandby decodes the next track into the standby deck's buffer without interrupting playback.
 func (e *Engine) PreloadStandby(source string, headers map[string]string, startAt time.Duration) {
+	e.PreloadStandbyWithTempo(source, headers, startAt, 1.0)
+}
+
+// PreloadStandbyWithTempo decodes the next track into the standby deck with optional pitch-preserving tempo matching.
+func (e *Engine) PreloadStandbyWithTempo(source string, headers map[string]string, startAt time.Duration, tempoRatio float64) {
 	e.mu.Lock()
 	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
 	e.cancelAndWaitDeckLocked(standby)
@@ -216,7 +224,11 @@ func (e *Engine) PreloadStandby(source string, headers map[string]string, startA
 
 	go func() {
 		defer close(done)
-		_ = e.decoder.DecodeWithHeaders(decodeCtx, source, startAt, headers, buf)
+		_ = e.decoder.DecodeWithOptions(decodeCtx, source, audio.DecodeOptions{
+			StartAt:    startAt,
+			Headers:    headers,
+			TempoRatio: tempoRatio,
+		}, buf)
 	}()
 }
 

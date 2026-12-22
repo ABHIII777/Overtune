@@ -15,11 +15,21 @@ import (
 	"time"
 )
 
+// DecodeOptions configures optional decoding parameters such as seeking,
+// HTTP headers, pitch-preserving tempo matching, and stream refresh.
+type DecodeOptions struct {
+	StartAt    time.Duration
+	Headers    map[string]string
+	TempoRatio float64
+	Refresher  SourceRefresher
+}
+
 // Decoder reads encoded audio from a local path or HTTP(S) URL and streams
 // normalized stereo 48kHz float32 PCM into a bounded RingBuffer.
 type Decoder interface {
 	DecodeToBuffer(ctx context.Context, source string, startAt time.Duration, buf *RingBuffer) error
 	DecodeWithHeaders(ctx context.Context, source string, startAt time.Duration, headers map[string]string, buf *RingBuffer) error
+	DecodeWithOptions(ctx context.Context, source string, opts DecodeOptions, buf *RingBuffer) error
 }
 
 // FFmpegDecoder decodes local files and HTTP(S) audio streams via an out-of-process
@@ -106,6 +116,19 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 	headers map[string]string,
 	buf *RingBuffer,
 ) error {
+	return d.DecodeWithOptions(ctx, source, DecodeOptions{
+		StartAt: startAt,
+		Headers: headers,
+	}, buf)
+}
+
+// DecodeWithOptions decodes source using optional seeking, HTTP Range streaming, and tempo matching.
+func (d *FFmpegDecoder) DecodeWithOptions(
+	ctx context.Context,
+	source string,
+	opts DecodeOptions,
+	buf *RingBuffer,
+) error {
 	validated, isRemote, err := ValidateSource(source)
 	if err != nil {
 		return err
@@ -115,22 +138,35 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 		"-hide_banner",
 		"-loglevel", "error",
 	}
-	if isRemote {
+
+	var srcReader *HTTPSourceReader
+	inputArg := validated
+	if isRemote && opts.StartAt == 0 && opts.Refresher != nil {
+		srcReader = NewHTTPSourceReader(ctx, validated, opts.Headers, opts.Refresher)
+		inputArg = "pipe:0"
+		defer srcReader.Close()
+	} else if isRemote {
 		args = append(args,
 			"-reconnect", "1",
 			"-reconnect_streamed", "1",
 			"-reconnect_delay_max", "2",
 		)
-		if sanitized := formatSanitizedHeaders(headers); sanitized != "" {
+		if sanitized := formatSanitizedHeaders(opts.Headers); sanitized != "" {
 			args = append(args, "-headers", sanitized)
 		}
 	}
-	if startAt > 0 {
-		args = append(args, "-ss", fmt.Sprintf("%.3f", startAt.Seconds()))
+
+	if opts.StartAt > 0 {
+		args = append(args, "-ss", fmt.Sprintf("%.3f", opts.StartAt.Seconds()))
 	}
 	args = append(args,
-		"-i", validated,
+		"-i", inputArg,
 		"-vn",
+	)
+	if opts.TempoRatio >= 0.94 && opts.TempoRatio <= 1.06 && opts.TempoRatio != 1.0 {
+		args = append(args, "-af", fmt.Sprintf("atempo=%.4f", opts.TempoRatio))
+	}
+	args = append(args,
 		"-f", "f32le",
 		"-acodec", "pcm_f32le",
 		"-ar", fmt.Sprintf("%d", d.Format.SampleRate),
@@ -139,6 +175,9 @@ func (d *FFmpegDecoder) DecodeWithHeaders(
 	)
 
 	cmd := exec.CommandContext(ctx, d.FFmpegPath, args...)
+	if srcReader != nil {
+		cmd.Stdin = srcReader
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("ffmpeg stdout pipe: %w", err)

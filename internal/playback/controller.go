@@ -818,15 +818,19 @@ func (c *Controller) tickProgress() {
 				return
 			}
 			var offsetMs int64
+			tempoRatio := 1.0
 			if analyzer != nil && fs.Enabled {
 				inA := analyzer(ctx, tr)
 				outA := analyzer(ctx, outTr)
 				plan := transition.NewPlanner().Plan(outA, inA, fs)
 				offsetMs = plan.IncomingOffsetMs
+				if plan.TempoRatio >= 0.94 && plan.TempoRatio <= 1.06 {
+					tempoRatio = plan.TempoRatio
+				}
 			}
 			if stream, err := resolver(ctx, tr, false); err == nil && stream.URL != "" {
 				if c.queueGen.Load() == gen {
-					engine.PreloadStandby(stream.URL, stream.Headers, time.Duration(offsetMs)*time.Millisecond)
+					engine.PreloadStandbyWithTempo(stream.URL, stream.Headers, time.Duration(offsetMs)*time.Millisecond, tempoRatio)
 				}
 			}
 		}(*preloadTrack, curTrack, preloadGen)
