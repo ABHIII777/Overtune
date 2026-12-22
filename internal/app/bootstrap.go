@@ -871,6 +871,13 @@ func (s *Service) ListLikedTracks(ctx context.Context) ([]catalog.Track, error) 
 	return s.repo.ListLikedTracks(ctx)
 }
 
+func (s *Service) ReorderLikedTracks(ctx context.Context, fromIndex, toIndex int) error {
+	if s.repo == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return s.repo.ReorderLikedTracks(ctx, fromIndex, toIndex)
+}
+
 func (s *Service) ListAllLibraryTracks(ctx context.Context) ([]catalog.Track, error) {
 	if s.repo == nil {
 		return []catalog.Track{}, nil
@@ -1009,6 +1016,31 @@ func (s *Service) RemoveTrackFromPlaylist(ctx context.Context, playlistID string
 		return fmt.Errorf("database unavailable")
 	}
 	return s.repo.RemoveTrackFromPlaylist(ctx, playlistID, position)
+}
+
+func (s *Service) ReorderPlaylistTracks(ctx context.Context, playlistID string, fromIndex, toIndex int) error {
+	if s.repo == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return s.repo.ReorderPlaylistTracks(ctx, playlistID, fromIndex, toIndex)
+}
+
+func (s *Service) RenamePlaylist(ctx context.Context, playlistID, title, description string) error {
+	if s.repo == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return errors.New("playlist title cannot be empty")
+	}
+	return s.repo.RenamePlaylist(ctx, playlistID, title, strings.TrimSpace(description))
+}
+
+func (s *Service) DeletePlaylist(ctx context.Context, playlistID string) error {
+	if s.repo == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	return s.repo.DeletePlaylist(ctx, playlistID)
 }
 
 func (s *Service) ListUserPlaylists(ctx context.Context) ([]catalog.Playlist, error) {

@@ -1,10 +1,12 @@
-import { ArrowDown, ArrowUp, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { ArrowDown, ArrowUp, GripVertical, Trash2, X } from "lucide-react";
 import { usePlayback } from "../hooks/usePlayback";
 import { formatDuration } from "../utils/format";
 
 export function QueuePage() {
   const { state, playQueueIndex, reorderQueue, removeFromQueue, clearQueue } = usePlayback();
   const queue = state.queue ?? [];
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
   return (
     <div className="space-y-6 p-6 pb-10">
@@ -12,7 +14,7 @@ export function QueuePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Queue</h1>
           <p className="mt-1 text-xs text-zinc-500">
-            {queue.length} {queue.length === 1 ? "track" : "tracks"} · Persisted in SQLite
+            {queue.length} {queue.length === 1 ? "track" : "tracks"} · Drag or use arrows to reorder
           </p>
         </div>
 
@@ -39,10 +41,36 @@ export function QueuePage() {
             return (
               <div
                 key={`${track.id}-${idx}`}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", String(idx));
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverIdx(idx);
+                }}
+                onDragLeave={() => setDragOverIdx((prev) => (prev === idx ? null : prev))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverIdx(null);
+                  const from = Number(e.dataTransfer.getData("text/plain"));
+                  if (!Number.isNaN(from) && from !== idx) {
+                    void reorderQueue(from, idx);
+                  }
+                }}
                 className={`group flex items-center gap-3 rounded-lg px-3 py-2 transition-colors ${
+                  dragOverIdx === idx ? "ring-1 ring-sky-400/70 bg-sky-500/10" : ""
+                } ${
                   isCurrent ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
                 }`}
               >
+                <span
+                  title="Drag to reorder"
+                  className="cursor-grab text-zinc-600 opacity-0 transition group-hover:opacity-100 active:cursor-grabbing"
+                >
+                  <GripVertical className="h-4 w-4" />
+                </span>
                 <span className="w-5 text-center text-xs tabular-nums text-zinc-500">
                   {idx + 1}
                 </span>

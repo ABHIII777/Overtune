@@ -60,6 +60,12 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
   };
 
+  const handleReorderLiked = async (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
+    await overtuneClient.reorderLikedTracks(fromIndex, toIndex);
+    await queryClient.invalidateQueries({ queryKey: ["library", "liked"] });
+  };
+
   const handleScanFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     const target = folderInput.trim();
@@ -241,11 +247,28 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
               key={track.id}
               track={track}
               index={idx}
+              totalCount={tracks.length}
               isCurrent={state.currentTrack?.id === track.id}
               isPlaying={state.status === Status.StatusPlaying}
+              canReorder={mode === "liked"}
               onPlay={(t) => void playTrackData(t, tracks)}
               onToggleLike={() => void handleToggleLike(track)}
               onAddToQueue={() => void addTrackDataToQueue(track)}
+              onMoveUp={
+                mode === "liked" && idx > 0
+                  ? () => void handleReorderLiked(idx, idx - 1)
+                  : undefined
+              }
+              onMoveDown={
+                mode === "liked" && idx < tracks.length - 1
+                  ? () => void handleReorderLiked(idx, idx + 1)
+                  : undefined
+              }
+              onDragReorder={
+                mode === "liked"
+                  ? (from, to) => void handleReorderLiked(from, to)
+                  : undefined
+              }
             />
           ))}
         </div>

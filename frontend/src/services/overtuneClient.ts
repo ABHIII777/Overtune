@@ -72,6 +72,8 @@ export const overtuneClient = {
   toggleLike: (trackId: string) => AppBindings.ToggleLike(trackId),
   toggleLikeTrack: (track: Track) => AppBindings.ToggleLikeTrack(track),
   listLikedTracks: () => AppBindings.ListLikedTracks(),
+  reorderLikedTracks: (fromIndex: number, toIndex: number) =>
+    AppBindings.ReorderLikedTracks(fromIndex, toIndex),
   listAllLibraryTracks: () => AppBindings.ListAllLibraryTracks(),
   listRecentHistory: () => AppBindings.ListRecentHistory(),
   getFlowSettings: () => AppBindings.GetFlowSettings(),
@@ -87,6 +89,12 @@ export const overtuneClient = {
     AppBindings.AddTrackToPlaylist(playlistId, track),
   removeTrackFromPlaylist: (playlistId: string, position: number) =>
     AppBindings.RemoveTrackFromPlaylist(playlistId, position),
+  reorderPlaylistTracks: (playlistId: string, fromIndex: number, toIndex: number) =>
+    AppBindings.ReorderPlaylistTracks(playlistId, fromIndex, toIndex),
+  renamePlaylist: (playlistId: string, title: string, description: string) =>
+    AppBindings.RenamePlaylist(playlistId, title, description),
+  deletePlaylist: (playlistId: string) =>
+    AppBindings.DeletePlaylist(playlistId),
   listUserPlaylists: () => AppBindings.ListUserPlaylists(),
   setStreamingAuth: (cookie: string) => AppBindings.SetStreamingAuth(cookie),
   clearStreamingAuth: () => AppBindings.ClearStreamingAuth(),
