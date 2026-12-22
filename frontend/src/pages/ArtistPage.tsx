@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Play } from "lucide-react";
+import { ArrowLeft, Play, UserCheck, UserPlus } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
@@ -20,6 +20,18 @@ export function ArtistPage({ id }: ArtistPageProps) {
     queryKey: ["catalog", "artist", id],
     queryFn: () => overtuneClient.getArtist(id),
   });
+
+  const { data: artistFollowed = false } = useQuery({
+    queryKey: ["library", "artist-saved", id],
+    queryFn: () => overtuneClient.isArtistSaved(id),
+  });
+
+  const handleToggleFollow = async () => {
+    if (!artist) return;
+    await overtuneClient.toggleFollowArtist(artist);
+    await queryClient.invalidateQueries({ queryKey: ["library", "artist-saved", id] });
+    await queryClient.invalidateQueries({ queryKey: ["library", "artists"] });
+  };
 
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
@@ -57,8 +69,8 @@ export function ArtistPage({ id }: ArtistPageProps) {
           </p>
           <h1 className="text-3xl font-semibold tracking-tight">{artist.name}</h1>
           <p className="max-w-2xl text-sm text-zinc-400">{artist.description}</p>
-          {artistTracks.length > 0 && (
-            <div className="pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {artistTracks.length > 0 && (
               <button
                 type="button"
                 onClick={() => void playTrackData(artistTracks[0], artistTracks)}
@@ -67,8 +79,29 @@ export function ArtistPage({ id }: ArtistPageProps) {
                 <Play className="h-4 w-4 fill-zinc-950" />
                 Play Top Tracks
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => void handleToggleFollow()}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition ${
+                artistFollowed
+                  ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                  : "border-white/15 bg-white/[0.04] text-zinc-200 hover:bg-white/10"
+              }`}
+            >
+              {artistFollowed ? (
+                <>
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Following
+                </>
+              ) : (
+                <>
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Follow
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 

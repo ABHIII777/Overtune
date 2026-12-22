@@ -224,3 +224,28 @@ func TestHTTPSourceReaderTelemetryAndCache(t *testing.T) {
 		t.Fatalf("expected CacheHit=true on warm read")
 	}
 }
+
+func TestRemoteMidTrackSeek(t *testing.T) {
+	wavPath := generateTestWAV(t, t.TempDir(), 4*time.Second)
+	raw, err := os.ReadFile(wavPath)
+	if err != nil {
+		t.Fatalf("read wav: %v", err)
+	}
+	srv := startRangeTestServer(raw, 1*time.Millisecond)
+	defer srv.Close()
+
+	dec := NewFFmpegDecoder("ffmpeg")
+	buf := NewRingBuffer(DefaultFormat().SamplesForDuration(5 * time.Second))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := dec.DecodeWithOptions(ctx, srv.URL, DecodeOptions{
+		StartAt: 2 * time.Second,
+	}, buf); err != nil {
+		t.Fatalf("mid-track seek decode failed: %v", err)
+	}
+	gotDur := DefaultFormat().DurationForSamples(buf.Available())
+	if gotDur < 1500*time.Millisecond || gotDur > 2500*time.Millisecond {
+		t.Fatalf("expected ~2s decoded audio after 2s seek, got %v", gotDur)
+	}
+}

@@ -1043,6 +1043,72 @@ func (s *Service) DeletePlaylist(ctx context.Context, playlistID string) error {
 	return s.repo.DeletePlaylist(ctx, playlistID)
 }
 
+func (s *Service) ToggleSaveAlbum(ctx context.Context, album catalog.Album) (bool, error) {
+	if s.repo == nil {
+		return false, fmt.Errorf("database unavailable")
+	}
+	if err := s.repo.UpsertAlbum(ctx, album); err != nil {
+		return false, err
+	}
+	saved, err := s.repo.IsAlbumSaved(ctx, album.ID)
+	if err != nil {
+		return false, err
+	}
+	next := !saved
+	if err := s.repo.SetAlbumSaved(ctx, album.ID, next); err != nil {
+		return false, err
+	}
+	return next, nil
+}
+
+func (s *Service) IsAlbumSaved(ctx context.Context, albumID string) bool {
+	if s.repo == nil || albumID == "" {
+		return false
+	}
+	saved, err := s.repo.IsAlbumSaved(ctx, albumID)
+	return err == nil && saved
+}
+
+func (s *Service) ListSavedAlbums(ctx context.Context) ([]catalog.Album, error) {
+	if s.repo == nil {
+		return []catalog.Album{}, nil
+	}
+	return s.repo.ListSavedAlbums(ctx)
+}
+
+func (s *Service) ToggleFollowArtist(ctx context.Context, artist catalog.Artist) (bool, error) {
+	if s.repo == nil {
+		return false, fmt.Errorf("database unavailable")
+	}
+	if err := s.repo.UpsertArtist(ctx, artist); err != nil {
+		return false, err
+	}
+	saved, err := s.repo.IsArtistSaved(ctx, artist.ID)
+	if err != nil {
+		return false, err
+	}
+	next := !saved
+	if err := s.repo.SetArtistSaved(ctx, artist.ID, next); err != nil {
+		return false, err
+	}
+	return next, nil
+}
+
+func (s *Service) IsArtistSaved(ctx context.Context, artistID string) bool {
+	if s.repo == nil || artistID == "" {
+		return false
+	}
+	saved, err := s.repo.IsArtistSaved(ctx, artistID)
+	return err == nil && saved
+}
+
+func (s *Service) ListSavedArtists(ctx context.Context) ([]catalog.Artist, error) {
+	if s.repo == nil {
+		return []catalog.Artist{}, nil
+	}
+	return s.repo.ListSavedArtists(ctx)
+}
+
 func (s *Service) ListUserPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
 	if s.repo == nil {
 		return []catalog.Playlist{}, nil

@@ -87,6 +87,31 @@ func TestSQLiteMigrationsAndRepositories(t *testing.T) {
 		t.Fatalf("expected t1 first in liked after reorder, got %+v, err=%v", liked, err)
 	}
 
+	// Saved albums & followed artists.
+	alb := catalog.Album{ID: "alb-1", Title: "Blue", ArtistID: "art-1", ArtistName: "Kiasmos", ReleaseYear: 2017}
+	if err := repo.UpsertAlbum(ctx, alb); err != nil {
+		t.Fatalf("UpsertAlbum failed: %v", err)
+	}
+	if err := repo.SetAlbumSaved(ctx, alb.ID, true); err != nil {
+		t.Fatalf("SetAlbumSaved failed: %v", err)
+	}
+	savedAlbs, err := repo.ListSavedAlbums(ctx)
+	if err != nil || len(savedAlbs) != 1 || savedAlbs[0].ID != alb.ID {
+		t.Fatalf("unexpected saved albums: %+v, err=%v", savedAlbs, err)
+	}
+
+	art := catalog.Artist{ID: "art-1", Name: "Kiasmos", Subscribers: "100K"}
+	if err := repo.UpsertArtist(ctx, art); err != nil {
+		t.Fatalf("UpsertArtist failed: %v", err)
+	}
+	if err := repo.SetArtistSaved(ctx, art.ID, true); err != nil {
+		t.Fatalf("SetArtistSaved failed: %v", err)
+	}
+	savedArts, err := repo.ListSavedArtists(ctx)
+	if err != nil || len(savedArts) != 1 || savedArts[0].ID != art.ID {
+		t.Fatalf("unexpected saved artists: %+v, err=%v", savedArts, err)
+	}
+
 	if err := repo.RecordHistory(ctx, track.ID); err != nil {
 		t.Fatalf("RecordHistory failed: %v", err)
 	}
