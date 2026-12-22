@@ -500,6 +500,20 @@ func (s *Service) TogglePlayPause() playback.State {
 	return s.playback.TogglePlayPause()
 }
 
+func (s *Service) EnsurePlaying() playback.State {
+	if s.playback.State().Status != playback.StatusPlaying {
+		return s.playback.TogglePlayPause()
+	}
+	return s.playback.State()
+}
+
+func (s *Service) EnsurePaused() playback.State {
+	if s.playback.State().Status == playback.StatusPlaying {
+		return s.playback.TogglePlayPause()
+	}
+	return s.playback.State()
+}
+
 func (s *Service) NextTrack() playback.State {
 	return s.playback.Next()
 }
