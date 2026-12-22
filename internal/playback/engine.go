@@ -110,6 +110,20 @@ func (e *Engine) IsStarted() bool {
 	return e.started
 }
 
+// IsBuffering returns true when the engine is actively playing (not paused)
+// and the active deck's PCM ring buffer is currently empty awaiting decoded audio.
+func (e *Engine) IsBuffering() bool {
+	e.mu.Lock()
+	started := e.started
+	paused := e.paused
+	e.mu.Unlock()
+	if !started || paused {
+		return false
+	}
+	active := audio.DeckID(e.activeDeck.Load())
+	return e.bufs[active].Available() == 0 && !e.bufs[active].IsEOF()
+}
+
 // PlaySource starts decoding source on the active deck from startAt and begins audio output.
 func (e *Engine) PlaySource(ctx context.Context, source string, startAt time.Duration) error {
 	return e.PlaySourceWithOptions(ctx, source, nil, startAt, false, 0, nil)

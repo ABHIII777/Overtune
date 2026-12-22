@@ -59,6 +59,7 @@ export function PlayerBar() {
 
   const track = state.currentTrack;
   const isPlaying = state.status === Status.StatusPlaying;
+  const isBuffering = Boolean(state.buffering);
   const duration = state.durationMs || track?.durationMs || 0;
   const [displayPosMs, setDisplayPosMs] = useState(state.positionMs || 0);
   const scrubbingRef = useRef(false);
@@ -67,10 +68,10 @@ export function PlayerBar() {
     if (!scrubbingRef.current) {
       setDisplayPosMs(state.positionMs || 0);
     }
-  }, [state.positionMs, track?.id, state.status]);
+  }, [state.positionMs, track?.id, state.status, isBuffering]);
 
   useEffect(() => {
-    if (!isPlaying || !track) return;
+    if (!isPlaying || isBuffering || !track) return;
     const basePos = state.positionMs || 0;
     const startedAt = Date.now();
     const id = window.setInterval(() => {
@@ -80,11 +81,12 @@ export function PlayerBar() {
       setDisplayPosMs(duration > 0 ? Math.min(next, duration) : next);
     }, 200);
     return () => window.clearInterval(id);
-  }, [isPlaying, track?.id, state.positionMs, duration]);
+  }, [isPlaying, isBuffering, track?.id, state.positionMs, duration]);
 
-  const position = duration > 0 ? Math.min(displayPosMs, duration) : displayPosMs;
+  const elapsedMs = duration > 0 ? Math.min(displayPosMs, duration) : displayPosMs;
+  const sliderPos = duration > 0 ? elapsedMs : 0;
   const progressPct =
-    duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+    duration > 0 ? Math.min(100, Math.max(0, (elapsedMs / duration) * 100)) : 0;
 
   const cycleTransition = () => {
     const idx = TRANSITION_ORDER.indexOf(state.transition);
@@ -217,15 +219,15 @@ export function PlayerBar() {
 
         <div className="flex w-full items-center gap-2.5">
           <span className="w-9 text-right text-[11px] tabular-nums text-zinc-500">
-            {formatDuration(position)}
+            {formatDuration(elapsedMs)}
           </span>
           <input
             type="range"
             aria-label="Seek position"
             min={0}
             max={duration || 100}
-            value={position}
-            disabled={!track}
+            value={sliderPos}
+            disabled={!track || duration === 0}
             onPointerDown={() => {
               scrubbingRef.current = true;
             }}

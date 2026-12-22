@@ -147,6 +147,8 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 		defer srcReader.Close()
 	} else if isRemote {
 		args = append(args,
+			"-probesize", "65536",
+			"-analyzeduration", "500000",
 			"-reconnect", "1",
 			"-reconnect_streamed", "1",
 			"-reconnect_delay_max", "2",

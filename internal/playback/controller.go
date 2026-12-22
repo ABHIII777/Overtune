@@ -310,6 +310,7 @@ func (c *Controller) TogglePlayPause() State {
 	if c.state.CurrentTrack != nil {
 		if c.state.Status == StatusPlaying {
 			c.state.Status = StatusPaused
+			c.state.Buffering = false
 			v := false
 			becamePlaying = &v
 		} else {
@@ -752,12 +753,20 @@ func (c *Controller) tickProgress() {
 	}
 
 	prevPos := c.state.PositionMs
-	posMs := c.engine.Position().Milliseconds()
-	if c.state.DurationMs > 0 && posMs > c.state.DurationMs {
-		posMs = c.state.DurationMs
+	prevBuffering := c.state.Buffering
+	posMs := prevPos
+	if c.engine.IsStarted() {
+		posMs = c.engine.Position().Milliseconds()
+		if c.state.DurationMs > 0 && posMs > c.state.DurationMs {
+			posMs = c.state.DurationMs
+		}
+		c.state.PositionMs = posMs
+		c.state.Buffering = c.engine.IsBuffering()
+	} else {
+		c.state.Buffering = true
 	}
-	c.state.PositionMs = posMs
 	posChanged := posMs != prevPos
+	bufferingChanged := c.state.Buffering != prevBuffering
 
 	// Do not preload or auto-transition to another track when RepeatOne is active.
 	var preloadTrack *catalog.Track
@@ -807,7 +816,7 @@ func (c *Controller) tickProgress() {
 	snap := c.snapshotLocked()
 	c.mu.Unlock()
 
-	if posChanged {
+	if posChanged || bufferingChanged {
 		c.notify(snap)
 	}
 
@@ -994,6 +1003,17 @@ func (c *Controller) startEngineAsync(
 		return
 	}
 	seq := c.playSeq.Add(1)
+	if !startPaused {
+		c.mu.Lock()
+		if c.playSeq.Load() == seq && !c.state.Buffering {
+			c.state.Buffering = true
+			snap := c.snapshotLocked()
+			c.mu.Unlock()
+			c.notify(snap)
+		} else {
+			c.mu.Unlock()
+		}
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -1007,6 +1027,7 @@ func (c *Controller) startEngineAsync(
 				if err != nil {
 					c.state.LastError = err.Error()
 				}
+				c.state.Buffering = false
 				c.state.Status = StatusStopped
 				snap := c.snapshotLocked()
 				c.mu.Unlock()
@@ -1044,10 +1065,21 @@ func (c *Controller) startEngineAsync(
 		); err != nil && !errors.Is(err, ErrStaleSequence) {
 			c.mu.Lock()
 			c.state.LastError = err.Error()
+			c.state.Buffering = false
 			c.state.Status = StatusStopped
 			snap := c.snapshotLocked()
 			c.mu.Unlock()
 			c.notify(snap)
+		} else if err == nil {
+			c.mu.Lock()
+			if c.playSeq.Load() == seq {
+				c.state.Buffering = engine.IsBuffering()
+				snap := c.snapshotLocked()
+				c.mu.Unlock()
+				c.notify(snap)
+			} else {
+				c.mu.Unlock()
+			}
 		}
 	}()
 }
