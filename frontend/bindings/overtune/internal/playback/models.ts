@@ -35,6 +35,9 @@ export interface State {
     "queue": catalog$0.Track[] | null;
     "queueIndex": number;
     "audioEngineReady": boolean;
+    "buffering": boolean;
+    "lastError"?: string;
+    "flowStatus"?: string;
 }
 
 /**

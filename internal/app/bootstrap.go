@@ -64,11 +64,12 @@ func NewService(onPlaybackChange playback.StateListener) *Service {
 	}
 
 	eng := playback.NewEngine(audio.NewFFmpegDecoder("ffmpeg"), darwinaudio.NewCoreAudioOutput())
-	playbackController.AttachAudioEngine(eng, func(ctx context.Context, track catalog.Track) (string, error) {
+	playbackController.AttachAudioEngine(eng, func(ctx context.Context, track catalog.Track, _ bool) (playback.ResolvedStream, error) {
 		if track.SourceType == "local" && repo != nil {
-			return repo.ResolveLocalPath(ctx, track.ID)
+			p, err := repo.ResolveLocalPath(ctx, track.ID)
+			return playback.ResolvedStream{URL: p}, err
 		}
-		return "", fmt.Errorf("no direct audio stream for %s", track.ID)
+		return playback.ResolvedStream{}, fmt.Errorf("no direct audio stream for %s", track.ID)
 	})
 
 	return &Service{

@@ -15,6 +15,7 @@ import (
 // normalized stereo 48kHz float32 PCM into a bounded RingBuffer.
 type Decoder interface {
 	DecodeToBuffer(ctx context.Context, source string, startAt time.Duration, buf *RingBuffer) error
+	DecodeWithHeaders(ctx context.Context, source string, startAt time.Duration, headers map[string]string, buf *RingBuffer) error
 }
 
 // FFmpegDecoder decodes local files and HTTP(S) audio streams via an out-of-process
@@ -35,12 +36,21 @@ func NewFFmpegDecoder(ffmpegPath string) *FFmpegDecoder {
 	}
 }
 
-// DecodeToBuffer spawns ffmpeg to decode source starting at startAt and writes PCM into buf
-// until EOF or ctx cancellation.
 func (d *FFmpegDecoder) DecodeToBuffer(
 	ctx context.Context,
 	source string,
 	startAt time.Duration,
+	buf *RingBuffer,
+) error {
+	return d.DecodeWithHeaders(ctx, source, startAt, nil, buf)
+}
+
+// DecodeWithHeaders spawns ffmpeg to decode source starting at startAt with optional HTTP headers.
+func (d *FFmpegDecoder) DecodeWithHeaders(
+	ctx context.Context,
+	source string,
+	startAt time.Duration,
+	headers map[string]string,
 	buf *RingBuffer,
 ) error {
 	if strings.TrimSpace(source) == "" {
@@ -57,6 +67,16 @@ func (d *FFmpegDecoder) DecodeToBuffer(
 			"-reconnect_streamed", "1",
 			"-reconnect_delay_max", "2",
 		)
+		if len(headers) > 0 {
+			var hb strings.Builder
+			for k, v := range headers {
+				hb.WriteString(k)
+				hb.WriteString(": ")
+				hb.WriteString(v)
+				hb.WriteString("\r\n")
+			}
+			args = append(args, "-headers", hb.String())
+		}
 	}
 	if startAt > 0 {
 		args = append(args, "-ss", fmt.Sprintf("%.3f", startAt.Seconds()))

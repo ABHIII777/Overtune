@@ -44,6 +44,9 @@ type State struct {
 	Queue            []catalog.Track `json:"queue"`
 	QueueIndex       int             `json:"queueIndex"`
 	AudioEngineReady bool            `json:"audioEngineReady"`
+	Buffering        bool            `json:"buffering"`
+	LastError        string          `json:"lastError,omitempty"`
+	FlowStatus       string          `json:"flowStatus,omitempty"`
 }
 
 // DefaultState returns the initial idle playback state.
