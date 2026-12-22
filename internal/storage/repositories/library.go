@@ -3,10 +3,14 @@ package repositories
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"overtune/internal/catalog"
+	"overtune/internal/transition"
 )
 
 // LibraryRepository provides persistent SQLite operations for tracks, playlists,
@@ -278,4 +282,219 @@ func (r *LibraryRepository) GetSetting(ctx context.Context, key string) (string,
 		return "", false, err
 	}
 	return val, true, nil
+}
+
+func (r *LibraryRepository) ListLikedTracks(ctx context.Context) ([]catalog.Track, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key
+		FROM liked_tracks l
+		JOIN tracks t ON t.id = l.track_id
+		ORDER BY l.liked_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []catalog.Track
+	for rows.Next() {
+		var t catalog.Track
+		if err := rows.Scan(
+			&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
+			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey,
+		); err != nil {
+			return nil, err
+		}
+		t.IsLiked = true
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (r *LibraryRepository) IsLiked(ctx context.Context, trackID string) (bool, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM liked_tracks WHERE track_id = ?`, trackID).Scan(&count)
+	return count > 0, err
+}
+
+func (r *LibraryRepository) GetPlaylistWithTracks(ctx context.Context, playlistID string) (catalog.Playlist, error) {
+	var p catalog.Playlist
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id, title, description, artwork_url, accent_color
+		FROM playlists WHERE id = ?
+	`, playlistID).Scan(&p.ID, &p.Title, &p.Description, &p.ArtworkURL, &p.AccentColor)
+	if err != nil {
+		return catalog.Playlist{}, err
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
+		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
+		FROM playlist_tracks pt
+		JOIN tracks t ON t.id = pt.track_id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		WHERE pt.playlist_id = ?
+		ORDER BY pt.position ASC
+	`, playlistID)
+	if err != nil {
+		return catalog.Playlist{}, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var t catalog.Track
+		var likedInt int
+		if err := rows.Scan(
+			&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
+			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey, &likedInt,
+		); err != nil {
+			return catalog.Playlist{}, err
+		}
+		t.IsLiked = likedInt == 1
+		p.Tracks = append(p.Tracks, t)
+	}
+	p.TrackCount = len(p.Tracks)
+	return p, rows.Err()
+}
+
+func (r *LibraryRepository) SaveQueue(ctx context.Context, tracks []catalog.Track, queueIndex int) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM queue_items`); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	for idx, t := range tracks {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO tracks (id, title, artist_id, artist_name, album_id, album_title, duration_ms, artwork_url, source_type, accent_color, bpm, musical_key, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at
+		`, t.ID, t.Title, t.ArtistID, t.ArtistName, t.AlbumID, t.AlbumTitle, t.DurationMs, t.ArtworkURL, t.SourceType, t.AccentColor, t.BPM, t.MusicalKey, now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO queue_items (position, track_id) VALUES (?, ?)`, idx, t.ID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO user_settings (key, value) VALUES ('queue_index', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, strconv.Itoa(queueIndex)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *LibraryRepository) LoadQueue(ctx context.Context) ([]catalog.Track, int, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
+		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
+		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
+		FROM queue_items q
+		JOIN tracks t ON t.id = q.track_id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		ORDER BY q.position ASC
+	`)
+	if err != nil {
+		return nil, -1, err
+	}
+	defer rows.Close()
+
+	var tracks []catalog.Track
+	for rows.Next() {
+		var t catalog.Track
+		var likedInt int
+		if err := rows.Scan(
+			&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
+			&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey, &likedInt,
+		); err != nil {
+			return nil, -1, err
+		}
+		t.IsLiked = likedInt == 1
+		tracks = append(tracks, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, -1, err
+	}
+
+	idx := -1
+	if val, ok, err := r.GetSetting(ctx, "queue_index"); err == nil && ok {
+		if parsed, err := strconv.Atoi(val); err == nil {
+			idx = parsed
+		}
+	}
+	if len(tracks) == 0 {
+		idx = -1
+	} else if idx >= len(tracks) {
+		idx = len(tracks) - 1
+	}
+	return tracks, idx, nil
+}
+
+func (r *LibraryRepository) SaveTrackAnalysis(ctx context.Context, a transition.TrackAnalysis) error {
+	beatJSON, _ := json.Marshal(a.BeatGrid)
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO track_analysis (track_id, bpm, musical_key, loudness_lufs, energy, intro_silence_ms, outro_silence_ms, beat_grid_json, confidence, status, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(track_id) DO UPDATE SET
+			bpm = excluded.bpm,
+			musical_key = excluded.musical_key,
+			loudness_lufs = excluded.loudness_lufs,
+			energy = excluded.energy,
+			intro_silence_ms = excluded.intro_silence_ms,
+			outro_silence_ms = excluded.outro_silence_ms,
+			beat_grid_json = excluded.beat_grid_json,
+			confidence = excluded.confidence,
+			status = excluded.status,
+			updated_at = excluded.updated_at
+	`, a.TrackID, a.BPM, a.MusicalKey, a.LoudnessLUFS, a.Energy, a.IntroSilenceMs, a.OutroSilenceMs, string(beatJSON), a.Confidence, string(a.Status), time.Now().Unix())
+	return err
+}
+
+func (r *LibraryRepository) GetTrackAnalysis(ctx context.Context, trackID string) (transition.TrackAnalysis, bool, error) {
+	var a transition.TrackAnalysis
+	var beatJSON, statusStr string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT track_id, bpm, musical_key, loudness_lufs, energy, intro_silence_ms, outro_silence_ms, beat_grid_json, confidence, status
+		FROM track_analysis WHERE track_id = ?
+	`, trackID).Scan(&a.TrackID, &a.BPM, &a.MusicalKey, &a.LoudnessLUFS, &a.Energy, &a.IntroSilenceMs, &a.OutroSilenceMs, &beatJSON, &a.Confidence, &statusStr)
+	if err == sql.ErrNoRows {
+		return transition.TrackAnalysis{}, false, nil
+	}
+	if err != nil {
+		return transition.TrackAnalysis{}, false, err
+	}
+	a.Status = transition.AnalysisStatus(statusStr)
+	_ = json.Unmarshal([]byte(beatJSON), &a.BeatGrid)
+	return a, true, nil
+}
+
+func (r *LibraryRepository) MarkMissingLocalFiles(ctx context.Context, folderPrefix string, seenPaths map[string]bool) (int, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT path FROM local_files WHERE missing = 0`)
+	if err != nil {
+		return 0, err
+	}
+	var toMark []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err == nil {
+			if strings.HasPrefix(p, folderPrefix) && !seenPaths[p] {
+				toMark = append(toMark, p)
+			}
+		}
+	}
+	rows.Close()
+
+	for _, p := range toMark {
+		if _, err := r.db.ExecContext(ctx, `UPDATE local_files SET missing = 1 WHERE path = ?`, p); err != nil {
+			return 0, err
+		}
+	}
+	return len(toMark), nil
 }
