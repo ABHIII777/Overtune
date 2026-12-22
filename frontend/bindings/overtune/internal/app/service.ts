@@ -46,6 +46,10 @@ export function GetArtist(id: string): $CancellablePromise<catalog$0.Artist> {
     return $Call.ByID(1860565123, id);
 }
 
+export function GetExplore(): $CancellablePromise<catalog$0.ExploreFeed> {
+    return $Call.ByID(3739112511);
+}
+
 export function GetHome(): $CancellablePromise<catalog$0.HomeFeed> {
     return $Call.ByID(133269703);
 }

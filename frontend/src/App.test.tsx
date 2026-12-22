@@ -62,6 +62,11 @@ vi.mock("./services/overtuneClient", () => ({
       moodPlaylists: [],
       recentlyPlayed: [],
     }),
+    getExplore: vi.fn().mockResolvedValue({
+      moods: [{ id: "mood-focus", title: "Deep Focus", accentColor: "#38bdf8" }],
+      topTracks: [mockTrack],
+      newReleases: [],
+    }),
     search: vi.fn().mockResolvedValue({
       tracks: [mockTrack],
       albums: [],
@@ -124,9 +129,17 @@ describe("Overtune App Shell", () => {
       expect(screen.getByLabelText("Search catalog")).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+    await waitFor(() => {
+      expect(screen.getByText("Deep Focus")).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await waitFor(() => {
       expect(screen.getByText("Flow — Intelligent Transitions")).toBeInTheDocument();
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(document.documentElement.classList.contains("light")).toBe(true);
   });
 });

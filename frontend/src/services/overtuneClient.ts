@@ -4,6 +4,7 @@ import type { AppInfo } from "../../bindings/overtune/internal/app/models";
 import type {
   Album,
   Artist,
+  ExploreFeed,
   HomeFeed,
   Playlist,
   SearchResults,
@@ -11,11 +12,22 @@ import type {
 } from "../../bindings/overtune/internal/catalog/models";
 import type { State as PlaybackState } from "../../bindings/overtune/internal/playback/models";
 
-export type { AppInfo, Album, Artist, HomeFeed, Playlist, SearchResults, Track, PlaybackState };
+export type {
+  AppInfo,
+  Album,
+  Artist,
+  ExploreFeed,
+  HomeFeed,
+  Playlist,
+  SearchResults,
+  Track,
+  PlaybackState,
+};
 
 export const overtuneClient = {
   getAppInfo: () => AppBindings.GetAppInfo(),
   getHome: () => AppBindings.GetHome(),
+  getExplore: () => AppBindings.GetExplore(),
   search: (query: string) => AppBindings.Search(query),
   getAlbum: (id: string) => AppBindings.GetAlbum(id),
   getArtist: (id: string) => AppBindings.GetArtist(id),

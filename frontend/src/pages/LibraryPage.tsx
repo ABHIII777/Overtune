@@ -1,15 +1,28 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileMusic } from "lucide-react";
 import { overtuneClient } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
+import { useUIStore } from "../stores/uiStore";
 import { TrackRow } from "../components/ui/TrackRow";
+import { AlbumCard } from "../components/ui/AlbumCard";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 
 interface LibraryPageProps {
-  likedOnly?: boolean;
+  mode?: "all" | "liked" | "playlists" | "albums" | "artists" | "local";
 }
 
-export function LibraryPage({ likedOnly = false }: LibraryPageProps) {
+const TITLES: Record<NonNullable<LibraryPageProps["mode"]>, string> = {
+  all: "Library",
+  liked: "Liked Songs",
+  playlists: "Playlists",
+  albums: "Albums",
+  artists: "Artists",
+  local: "Local Music",
+};
+
+export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   const { state, playTrack, addToQueue } = usePlayback();
+  const navigate = useUIStore((s) => s.navigate);
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -23,46 +36,119 @@ export function LibraryPage({ likedOnly = false }: LibraryPageProps) {
   };
 
   const allTracks = data?.tracks ?? [];
-  const tracks = likedOnly ? allTracks.filter((t) => t.isLiked) : allTracks;
+  const albums = data?.albums ?? [];
+  const playlists = data?.playlists ?? [];
+  const artists = data?.artists ?? [];
+
+  if (mode === "local") {
+    return (
+      <div className="space-y-6 p-6 pb-10">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Local Music</h1>
+          <p className="mt-1 text-xs text-zinc-500">
+            Folder scanning and metadata indexing arrive in Phase 5
+          </p>
+        </div>
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
+          <FileMusic className="h-10 w-10 text-zinc-600" />
+          <p className="mt-3 text-sm font-medium text-zinc-200">
+            No local music folders configured yet
+          </p>
+          <p className="mt-1 max-w-md text-xs text-zinc-500">
+            In Phase 5, you will be able to index FLAC, ALAC, WAV, MP3, AAC, and Opus
+            libraries with automatic file watching.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 p-6 pb-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
-          {likedOnly ? "Liked Songs" : "Library"}
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{TITLES[mode]}</h1>
         <p className="mt-1 text-xs text-zinc-500">
-          {tracks.length} {tracks.length === 1 ? "track" : "tracks"} · Persistent SQLite
-          library arrives in Phase 5
+          Persistent SQLite library arrives in Phase 5
         </p>
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-zinc-500">Loading tracks...</p>
-      ) : tracks.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
-          No liked tracks yet. Click the heart icon on any track to add it here.
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {tracks.map((track, idx) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              index={idx}
-              isCurrent={state.currentTrack?.id === track.id}
-              isPlaying={state.status === Status.StatusPlaying}
-              onPlay={(t) =>
-                void playTrack(
-                  t.id,
-                  tracks.map((item) => item.id),
-                )
-              }
-              onToggleLike={handleToggleLike}
-              onAddToQueue={(id) => void addToQueue(id)}
+        <p className="text-sm text-zinc-500">Loading...</p>
+      ) : mode === "albums" ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {albums.map((album) => (
+            <AlbumCard
+              key={album.id}
+              title={album.title}
+              subtitle={`${album.artistName} · ${album.releaseYear}`}
+              artworkUrl={album.artworkUrl}
+              onOpen={() => navigate("album", album.id)}
             />
           ))}
         </div>
+      ) : mode === "playlists" ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {playlists.map((playlist) => (
+            <AlbumCard
+              key={playlist.id}
+              title={playlist.title}
+              subtitle={playlist.description}
+              artworkUrl={playlist.artworkUrl}
+              onOpen={() => navigate("playlist", playlist.id)}
+            />
+          ))}
+        </div>
+      ) : mode === "artists" ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {artists.map((artist) => (
+            <button
+              key={artist.id}
+              type="button"
+              onClick={() => navigate("artist", artist.id)}
+              className="rounded-xl border border-white/[0.06] bg-[#141720]/80 p-4 text-left transition hover:border-white/15 hover:bg-[#191d28]"
+            >
+              <img
+                src={artist.imageUrl}
+                alt={artist.name}
+                className="mb-3 h-16 w-16 rounded-full object-cover"
+              />
+              <p className="text-sm font-medium text-zinc-100">{artist.name}</p>
+              <p className="text-xs text-zinc-500">{artist.subscribers}</p>
+            </button>
+          ))}
+        </div>
+      ) : (
+        (() => {
+          const tracks = mode === "liked" ? allTracks.filter((t) => t.isLiked) : allTracks;
+          if (tracks.length === 0) {
+            return (
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
+                No liked tracks yet. Click the heart icon on any track to add it here.
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-1">
+              {tracks.map((track, idx) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                  index={idx}
+                  isCurrent={state.currentTrack?.id === track.id}
+                  isPlaying={state.status === Status.StatusPlaying}
+                  onPlay={(t) =>
+                    void playTrack(
+                      t.id,
+                      tracks.map((item) => item.id),
+                    )
+                  }
+                  onToggleLike={handleToggleLike}
+                  onAddToQueue={(id) => void addToQueue(id)}
+                />
+              ))}
+            </div>
+          );
+        })()
       )}
     </div>
   );

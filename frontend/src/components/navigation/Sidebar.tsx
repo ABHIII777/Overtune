@@ -1,12 +1,17 @@
 import {
+  Compass,
   Disc3,
+  FileMusic,
   Heart,
   Home,
   Library,
   ListMusic,
+  MessageSquareQuote,
+  Mic2,
   Search,
   Settings,
   Sparkles,
+  ListVideo,
 } from "lucide-react";
 import { useUIStore, type NavPage } from "../../stores/uiStore";
 
@@ -16,16 +21,25 @@ interface NavItem {
   icon: typeof Home;
 }
 
-const PRIMARY_NAV: NavItem[] = [
+const DISCOVER_NAV: NavItem[] = [
   { id: "home", label: "Home", icon: Home },
+  { id: "explore", label: "Explore", icon: Compass },
   { id: "search", label: "Search", icon: Search },
-  { id: "library", label: "Library", icon: Library },
 ];
 
-const COLLECTION_NAV: NavItem[] = [
+const LIBRARY_NAV: NavItem[] = [
+  { id: "library", label: "Library", icon: Library },
+  { id: "playlists", label: "Playlists", icon: ListVideo },
   { id: "liked", label: "Liked Songs", icon: Heart },
+  { id: "albums", label: "Albums", icon: Disc3 },
+  { id: "artists", label: "Artists", icon: Mic2 },
+  { id: "local", label: "Local Music", icon: FileMusic },
+];
+
+const PLAYER_NAV: NavItem[] = [
+  { id: "now-playing", label: "Now Playing", icon: Sparkles },
   { id: "queue", label: "Queue", icon: ListMusic },
-  { id: "now-playing", label: "Now Playing", icon: Disc3 },
+  { id: "lyrics", label: "Lyrics", icon: MessageSquareQuote },
 ];
 
 export function Sidebar() {
@@ -40,7 +54,7 @@ export function Sidebar() {
         key={item.id}
         type="button"
         onClick={() => navigate(item.id)}
-        className={`wails-no-drag group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+        className={`wails-no-drag group flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
           isActive
             ? "bg-white/10 text-white"
             : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
@@ -66,29 +80,31 @@ export function Sidebar() {
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-        <nav aria-label="Primary" className="space-y-1">
-          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
+        <nav aria-label="Discover" className="space-y-0.5">
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
             Discover
           </p>
-          {PRIMARY_NAV.map(renderItem)}
+          {DISCOVER_NAV.map(renderItem)}
         </nav>
 
-        <nav aria-label="Collection" className="space-y-1">
-          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-            Collection
+        <nav aria-label="Library" className="space-y-0.5">
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            Library
           </p>
-          {COLLECTION_NAV.map(renderItem)}
+          {LIBRARY_NAV.map(renderItem)}
+        </nav>
+
+        <nav aria-label="Player" className="space-y-0.5">
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            Playback
+          </p>
+          {PLAYER_NAV.map(renderItem)}
         </nav>
       </div>
 
       <div className="border-t border-white/[0.07] p-3 space-y-2">
         {renderItem({ id: "settings", label: "Settings", icon: Settings })}
-        <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-zinc-500">
-          <span className="font-medium text-zinc-400">Phase 1 Foundation</span>
-          <br />
-          Mock catalog · Audio engine in Phase 4
-        </div>
       </div>
     </aside>
   );

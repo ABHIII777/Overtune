@@ -58,6 +58,20 @@ type HomeFeed struct {
 	RecentlyPlayed []Track    `json:"recentlyPlayed"`
 }
 
+// MoodCategory represents a mood or genre tile in Explore.
+type MoodCategory struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	AccentColor string `json:"accentColor"`
+}
+
+// ExploreFeed represents discovery categories and charts for the Explore screen.
+type ExploreFeed struct {
+	Moods       []MoodCategory `json:"moods"`
+	TopTracks   []Track        `json:"topTracks"`
+	NewReleases []Album        `json:"newReleases"`
+}
+
 // SearchResults groups catalog matches across entity types.
 type SearchResults struct {
 	Tracks    []Track    `json:"tracks"`

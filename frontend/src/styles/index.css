@@ -1,15 +1,31 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
+  :root,
+  html.dark {
     --surface-base: #0a0b0f;
-    --surface-elevated: #11131a;
-    --surface-card: #161923;
+    --surface-elevated: #0d0f15;
+    --surface-card: #141720;
     --surface-hover: #1e2230;
     --border-subtle: rgba(255, 255, 255, 0.07);
     --text-primary: #f4f4f5;
     --text-secondary: #a1a1aa;
     --text-muted: #71717a;
+    --accent-primary: #38bdf8;
+    color-scheme: dark;
+  }
+
+  html.light {
+    --surface-base: #f8fafc;
+    --surface-elevated: #f1f5f9;
+    --surface-card: #ffffff;
+    --surface-hover: #e2e8f0;
+    --border-subtle: rgba(15, 23, 42, 0.09);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --accent-primary: #0284c7;
+    color-scheme: light;
   }
 
   html,
@@ -23,7 +39,7 @@
   }
 }
 
-/* Subtle custom scrollbars matching macOS dark aesthetic */
+/* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -34,12 +50,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(128, 128, 140, 0.25);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(128, 128, 140, 0.42);
 }
 
 /* Wails 3 macOS window drag region */

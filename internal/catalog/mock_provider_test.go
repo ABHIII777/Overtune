@@ -21,6 +21,14 @@ func TestMockProviderGetHome(t *testing.T) {
 	if len(home.MoodPlaylists) == 0 {
 		t.Fatal("expected non-empty MoodPlaylists")
 	}
+
+	explore, err := p.GetExplore(context.Background())
+	if err != nil {
+		t.Fatalf("GetExplore failed: %v", err)
+	}
+	if len(explore.Moods) == 0 || len(explore.TopTracks) == 0 {
+		t.Fatal("expected non-empty Explore moods and top tracks")
+	}
 }
 
 func TestMockProviderSearch(t *testing.T) {

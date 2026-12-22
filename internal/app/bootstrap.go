@@ -51,6 +51,10 @@ func (s *Service) GetHome(ctx context.Context) (catalog.HomeFeed, error) {
 	return s.catalog.GetHome(ctx)
 }
 
+func (s *Service) GetExplore(ctx context.Context) (catalog.ExploreFeed, error) {
+	return s.catalog.GetExplore(ctx)
+}
+
 func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResults, error) {
 	return s.catalog.Search(ctx, query)
 }

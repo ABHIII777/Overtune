@@ -28,6 +28,15 @@ export interface Artist {
 }
 
 /**
+ * ExploreFeed represents discovery categories and charts for the Explore screen.
+ */
+export interface ExploreFeed {
+    "moods": MoodCategory[] | null;
+    "topTracks": Track[] | null;
+    "newReleases": Album[] | null;
+}
+
+/**
  * HomeFeed represents the structured discovery feed for the Home screen.
  */
 export interface HomeFeed {
@@ -35,6 +44,15 @@ export interface HomeFeed {
     "featuredAlbums": Album[] | null;
     "moodPlaylists": Playlist[] | null;
     "recentlyPlayed": Track[] | null;
+}
+
+/**
+ * MoodCategory represents a mood or genre tile in Explore.
+ */
+export interface MoodCategory {
+    "id": string;
+    "title": string;
+    "accentColor": string;
 }
 
 /**
