@@ -15,7 +15,7 @@ import type { FlowSettings } from "../../bindings/overtune/internal/transition/m
 import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/models";
 import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
 import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
-import type { AudioLevels } from "../../bindings/overtune/internal/audio/models";
+import type { AudioLevels, StreamingTelemetry } from "../../bindings/overtune/internal/audio/models";
 
 export type {
   AppInfo,
@@ -28,6 +28,7 @@ export type {
   HomeFeed,
   LyricsResult,
   Playlist,
+  StreamingTelemetry,
   ScanSummary,
   SearchResults,
   Track,
@@ -96,6 +97,13 @@ export const overtuneClient = {
   deletePlaylist: (playlistId: string) =>
     AppBindings.DeletePlaylist(playlistId),
   listUserPlaylists: () => AppBindings.ListUserPlaylists(),
+  toggleSaveAlbum: (album: Album) => AppBindings.ToggleSaveAlbum(album),
+  isAlbumSaved: (albumId: string) => AppBindings.IsAlbumSaved(albumId),
+  listSavedAlbums: () => AppBindings.ListSavedAlbums(),
+  toggleFollowArtist: (artist: Artist) => AppBindings.ToggleFollowArtist(artist),
+  isArtistSaved: (artistId: string) => AppBindings.IsArtistSaved(artistId),
+  listSavedArtists: () => AppBindings.ListSavedArtists(),
+  getStreamingTelemetry: () => AppBindings.GetStreamingTelemetry(),
   setStreamingAuth: (cookie: string) => AppBindings.SetStreamingAuth(cookie),
   clearStreamingAuth: () => AppBindings.ClearStreamingAuth(),
   getStreamingAuthStatus: () => AppBindings.GetStreamingAuthStatus(),

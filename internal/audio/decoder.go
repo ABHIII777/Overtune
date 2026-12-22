@@ -145,19 +145,7 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 
 	var srcReader *HTTPSourceReader
 	inputArg := validated
-	if isRemote && opts.Cache != nil && opts.CacheKey != "" && opts.StartAt > 0 {
-		if _, cached := opts.Cache.Get(opts.CacheKey); cached {
-			srcReader = NewHTTPSourceReaderWithOptions(ctx, validated, opts.Headers, opts.Refresher, SourceReaderOptions{
-				Telemetry:    opts.Telemetry,
-				Cache:        opts.Cache,
-				CacheKey:     opts.CacheKey,
-				StreamOpener: opts.StreamOpener,
-			})
-			inputArg = "pipe:0"
-			defer srcReader.Close()
-		}
-	}
-	if srcReader == nil && isRemote && opts.StartAt == 0 {
+	if isRemote {
 		srcReader = NewHTTPSourceReaderWithOptions(ctx, validated, opts.Headers, opts.Refresher, SourceReaderOptions{
 			Telemetry:    opts.Telemetry,
 			Cache:        opts.Cache,
@@ -171,18 +159,7 @@ func (d *FFmpegDecoder) DecodeWithOptions(
 			"-probesize", "65536",
 			"-analyzeduration", "500000",
 		)
-	} else if srcReader == nil && isRemote {
-		args = append(args,
-			"-probesize", "65536",
-			"-analyzeduration", "500000",
-			"-reconnect", "1",
-			"-reconnect_streamed", "1",
-			"-reconnect_delay_max", "2",
-		)
-		if sanitized := formatSanitizedHeaders(opts.Headers); sanitized != "" {
-			args = append(args, "-headers", sanitized)
-		}
-	} else if !isRemote && opts.StartAt == 0 {
+	} else if opts.StartAt == 0 {
 		args = append(args,
 			"-probesize", "65536",
 			"-analyzeduration", "500000",

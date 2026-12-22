@@ -753,3 +753,118 @@ func (r *LibraryRepository) MarkMissingLocalFiles(ctx context.Context, folderPre
 	}
 	return len(toMark), nil
 }
+
+func (r *LibraryRepository) UpsertAlbum(ctx context.Context, a catalog.Album) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO albums (id, title, artist_id, artist_name, release_year, artwork_url, accent_color, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			title = excluded.title,
+			artist_id = excluded.artist_id,
+			artist_name = excluded.artist_name,
+			release_year = excluded.release_year,
+			artwork_url = excluded.artwork_url,
+			accent_color = excluded.accent_color,
+			updated_at = excluded.updated_at
+	`, a.ID, a.Title, a.ArtistID, a.ArtistName, a.ReleaseYear, a.ArtworkURL, a.AccentColor, time.Now().Unix())
+	return err
+}
+
+func (r *LibraryRepository) SetAlbumSaved(ctx context.Context, albumID string, saved bool) error {
+	if saved {
+		_, err := r.db.ExecContext(ctx, `
+			INSERT INTO saved_albums (album_id, saved_at) VALUES (?, ?)
+			ON CONFLICT(album_id) DO NOTHING
+		`, albumID, time.Now().Unix())
+		return err
+	}
+	_, err := r.db.ExecContext(ctx, `DELETE FROM saved_albums WHERE album_id = ?`, albumID)
+	return err
+}
+
+func (r *LibraryRepository) IsAlbumSaved(ctx context.Context, albumID string) (bool, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM saved_albums WHERE album_id = ?`, albumID).Scan(&count)
+	return count > 0, err
+}
+
+func (r *LibraryRepository) ListSavedAlbums(ctx context.Context) ([]catalog.Album, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT a.id, a.title, a.artist_id, a.artist_name, a.release_year, a.artwork_url, a.accent_color
+		FROM saved_albums s
+		JOIN albums a ON a.id = s.album_id
+		ORDER BY s.saved_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]catalog.Album, 0)
+	for rows.Next() {
+		var a catalog.Album
+		if err := rows.Scan(&a.ID, &a.Title, &a.ArtistID, &a.ArtistName, &a.ReleaseYear, &a.ArtworkURL, &a.AccentColor); err != nil {
+			return nil, err
+		}
+		a.Tracks = []catalog.Track{}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (r *LibraryRepository) UpsertArtist(ctx context.Context, a catalog.Artist) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO artists (id, name, image_url, subscribers, description, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			name = excluded.name,
+			image_url = excluded.image_url,
+			subscribers = excluded.subscribers,
+			description = excluded.description,
+			updated_at = excluded.updated_at
+	`, a.ID, a.Name, a.ImageURL, a.Subscribers, a.Description, time.Now().Unix())
+	return err
+}
+
+func (r *LibraryRepository) SetArtistSaved(ctx context.Context, artistID string, saved bool) error {
+	if saved {
+		_, err := r.db.ExecContext(ctx, `
+			INSERT INTO saved_artists (artist_id, saved_at) VALUES (?, ?)
+			ON CONFLICT(artist_id) DO NOTHING
+		`, artistID, time.Now().Unix())
+		return err
+	}
+	_, err := r.db.ExecContext(ctx, `DELETE FROM saved_artists WHERE artist_id = ?`, artistID)
+	return err
+}
+
+func (r *LibraryRepository) IsArtistSaved(ctx context.Context, artistID string) (bool, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM saved_artists WHERE artist_id = ?`, artistID).Scan(&count)
+	return count > 0, err
+}
+
+func (r *LibraryRepository) ListSavedArtists(ctx context.Context) ([]catalog.Artist, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT a.id, a.name, a.image_url, a.subscribers, a.description
+		FROM saved_artists s
+		JOIN artists a ON a.id = s.artist_id
+		ORDER BY s.saved_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]catalog.Artist, 0)
+	for rows.Next() {
+		var a catalog.Artist
+		if err := rows.Scan(&a.ID, &a.Name, &a.ImageURL, &a.Subscribers, &a.Description); err != nil {
+			return nil, err
+		}
+		a.TopTracks = []catalog.Track{}
+		a.Albums = []catalog.Album{}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

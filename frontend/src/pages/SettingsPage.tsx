@@ -31,6 +31,12 @@ export function SettingsPage() {
     queryFn: () => overtuneClient.getStreamingAuthStatus(),
   });
 
+  const { data: telemetry } = useQuery({
+    queryKey: ["streaming", "telemetry"],
+    queryFn: () => overtuneClient.getStreamingTelemetry(),
+    refetchInterval: 1000,
+  });
+
   const updateFlow = async (patch: Partial<FlowSettings>) => {
     if (!flow) return;
     const next = { ...flow, ...patch };
@@ -189,17 +195,72 @@ export function SettingsPage() {
       </div>
 
       {/* Audio & Streaming Status */}
-      <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-        <div className="pr-4">
-          <h2 className="text-sm font-medium">Audio & Streaming Subsystems</h2>
-          <p className="mt-0.5 text-xs text-zinc-500">
-            FFmpeg PCM decoder + macOS Core Audio + Kotlin/JVM InnerTube adapter.
-          </p>
+      <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+        <div className="flex items-center justify-between">
+          <div className="pr-4">
+            <h2 className="text-sm font-medium">Audio & Streaming Telemetry</h2>
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Live FFmpeg PCM decoder, HTTP/2 prefetch ring, and Core Audio metrics.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
+            {info?.audioEngineReady ? "Audio Ready" : "Standby"} ·{" "}
+            {info?.streamingReady ? "Streaming Ready" : "Offline"}
+          </span>
         </div>
-        <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
-          {info?.audioEngineReady ? "Audio Ready" : "Standby"} ·{" "}
-          {info?.streamingReady ? "Streaming Ready" : "Offline"}
-        </span>
+
+        {telemetry && (
+          <div className="grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-3 text-xs sm:grid-cols-4">
+            <div>
+              <p className="text-zinc-500">DNS / TCP / TLS</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {telemetry.dnsMs.toFixed(1)} / {telemetry.connectMs.toFixed(1)} / {telemetry.tlsMs.toFixed(1)} ms
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">TTFB / Resolve</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {telemetry.ttfbMs.toFixed(1)} ms / {telemetry.streamResolutionMs} ms
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">First PCM / Audible</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {telemetry.timeToFirstPcmMs} ms / {telemetry.timeToFirstAudibleMs} ms
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">Throughput / Speed</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {(telemetry.networkThroughputBps / 1024).toFixed(0)} KB/s · {telemetry.decoderThroughputX.toFixed(1)}x
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">Encoded Buffer</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {(telemetry.encodedBufferBytes / 1024).toFixed(0)} / {(telemetry.encodedBufferCap / 1024).toFixed(0)} KB
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">PCM Ring</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {telemetry.pcmBufferSamples} / {telemetry.pcmBufferCap}
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">Format / Cache</p>
+              <p className="mt-0.5 font-medium text-zinc-200">
+                {telemetry.selectedMimeType || "—"} · {telemetry.cacheHit ? "Cache Hit" : "Network"}
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-500">Underruns</p>
+              <p className="mt-0.5 font-medium tabular-nums text-zinc-200">
+                {telemetry.underrunCount}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

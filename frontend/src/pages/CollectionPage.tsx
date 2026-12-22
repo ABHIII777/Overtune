@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Pencil, Play, Trash2 } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, Pencil, Play, Trash2 } from "lucide-react";
 import { overtuneClient, type Album, type Playlist, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
@@ -31,9 +31,21 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
     queryFn: () => overtuneClient.listUserPlaylists(),
     enabled: kind === "playlist",
   });
+  const { data: albumSaved = false } = useQuery({
+    queryKey: ["library", "album-saved", id],
+    queryFn: () => overtuneClient.isAlbumSaved(id),
+    enabled: kind === "album",
+  });
   const isUserPlaylist =
     kind === "playlist" &&
     (id.startsWith("pl-") || (userPlaylistsRaw ?? []).some((p) => p.id === id));
+
+  const handleToggleSaveAlbum = async () => {
+    if (kind !== "album" || !data) return;
+    await overtuneClient.toggleSaveAlbum(data as Album);
+    await queryClient.invalidateQueries({ queryKey: ["library", "album-saved", id] });
+    await queryClient.invalidateQueries({ queryKey: ["library", "albums"] });
+  };
 
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
@@ -158,6 +170,21 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
               <Play className="h-4 w-4 fill-zinc-950" />
               Play All
             </button>
+
+            {kind === "album" && (
+              <button
+                type="button"
+                onClick={() => void handleToggleSaveAlbum()}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition ${
+                  albumSaved
+                    ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                    : "border-white/15 bg-white/[0.04] text-zinc-200 hover:bg-white/10"
+                }`}
+              >
+                <Bookmark className={`h-3.5 w-3.5 ${albumSaved ? "fill-sky-300" : ""}`} />
+                {albumSaved ? "Saved" : "Save Album"}
+              </button>
+            )}
 
             {isUserPlaylist && !editing && (
               <>

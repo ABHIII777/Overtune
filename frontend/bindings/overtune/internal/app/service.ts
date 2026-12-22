@@ -165,6 +165,14 @@ export function GetStreamingTelemetry(): $CancellablePromise<audio$0.StreamingTe
     });
 }
 
+export function IsAlbumSaved(albumID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(677034614, albumID);
+}
+
+export function IsArtistSaved(artistID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(3532007626, artistID);
+}
+
 export function ListAllLibraryTracks(): $CancellablePromise<catalog$0.Track[]> {
     return $Call.ByID(877130398).then(($result: any) => {
         return $$createType13($result);
@@ -195,9 +203,21 @@ export function ListRecentHistory(): $CancellablePromise<catalog$0.Track[]> {
     });
 }
 
+export function ListSavedAlbums(): $CancellablePromise<catalog$0.Album[]> {
+    return $Call.ByID(1074259543).then(($result: any) => {
+        return $$createType15($result);
+    });
+}
+
+export function ListSavedArtists(): $CancellablePromise<catalog$0.Artist[]> {
+    return $Call.ByID(2464833449).then(($result: any) => {
+        return $$createType16($result);
+    });
+}
+
 export function ListUserPlaylists(): $CancellablePromise<catalog$0.Playlist[]> {
     return $Call.ByID(3845127470).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType17($result);
     });
 }
 
@@ -267,19 +287,19 @@ export function ReorderQueue(fromIndex: number, toIndex: number): $CancellablePr
 
 export function ScanLocalFolder(folderPath: string): $CancellablePromise<library$0.ScanSummary> {
     return $Call.ByID(147351372, folderPath).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType18($result);
     });
 }
 
 export function Search(query: string): $CancellablePromise<catalog$0.SearchResults> {
     return $Call.ByID(45132968, query).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType19($result);
     });
 }
 
 export function SearchMore(query: string, continuation: string): $CancellablePromise<catalog$0.SearchResults> {
     return $Call.ByID(4073199673, query, continuation).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType19($result);
     });
 }
 
@@ -297,7 +317,7 @@ export function SeekTo(positionMs: number): $CancellablePromise<playback$0.State
 
 export function SelectAndScanLocalFolder(): $CancellablePromise<library$0.ScanSummary> {
     return $Call.ByID(1248656735).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType18($result);
     });
 }
 
@@ -339,6 +359,10 @@ export function StartTrackRadio(track: catalog$0.Track): $CancellablePromise<pla
     });
 }
 
+export function ToggleFollowArtist(artist: catalog$0.Artist): $CancellablePromise<boolean> {
+    return $Call.ByID(258710150, artist);
+}
+
 export function ToggleLike(trackID: string): $CancellablePromise<catalog$0.Track> {
     return $Call.ByID(2465320035, trackID).then(($result: any) => {
         return $$createType12($result);
@@ -361,6 +385,10 @@ export function TogglePlayPause(): $CancellablePromise<playback$0.State> {
     return $Call.ByID(2381425348).then(($result: any) => {
         return $$createType0($result);
     });
+}
+
+export function ToggleSaveAlbum(album: catalog$0.Album): $CancellablePromise<boolean> {
+    return $Call.ByID(1158951732, album);
 }
 
 export function ToggleShuffle(): $CancellablePromise<playback$0.State> {
@@ -391,6 +419,8 @@ const $$createType11 = audio$0.StreamingTelemetry.createFrom;
 const $$createType12 = catalog$0.Track.createFrom;
 const $$createType13 = $Create.Array($$createType12);
 const $$createType14 = $Create.Array($Create.Any);
-const $$createType15 = $Create.Array($$createType2);
-const $$createType16 = library$0.ScanSummary.createFrom;
-const $$createType17 = catalog$0.SearchResults.createFrom;
+const $$createType15 = $Create.Array($$createType3);
+const $$createType16 = $Create.Array($$createType5);
+const $$createType17 = $Create.Array($$createType2);
+const $$createType18 = library$0.ScanSummary.createFrom;
+const $$createType19 = catalog$0.SearchResults.createFrom;

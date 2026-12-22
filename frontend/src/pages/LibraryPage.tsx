@@ -54,6 +54,18 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     enabled: mode === "playlists",
   });
 
+  const { data: savedAlbumsRaw, isLoading: loadingAlbums } = useQuery({
+    queryKey: ["library", "albums"],
+    queryFn: () => overtuneClient.listSavedAlbums(),
+    enabled: mode === "albums",
+  });
+
+  const { data: savedArtistsRaw, isLoading: loadingArtists } = useQuery({
+    queryKey: ["library", "artists"],
+    queryFn: () => overtuneClient.listSavedArtists(),
+    enabled: mode === "artists",
+  });
+
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["library"] });
@@ -215,6 +227,81 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
                 artworkUrl={playlist.artworkUrl}
                 onOpen={() => navigate("playlist", playlist.id)}
               />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === "albums") {
+    const albums = savedAlbumsRaw ?? [];
+    return (
+      <div className="space-y-6 p-6 pb-10">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Saved Albums</h1>
+          <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
+        </div>
+        {loadingAlbums ? (
+          <p className="text-sm text-zinc-500">Loading albums...</p>
+        ) : albums.length === 0 ? (
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
+            No saved albums yet. Open an album and click Save Album.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {albums.map((album) => (
+              <AlbumCard
+                key={album.id}
+                title={album.title}
+                subtitle={`${album.artistName}${album.releaseYear ? ` · ${album.releaseYear}` : ""}`}
+                artworkUrl={album.artworkUrl}
+                onOpen={() => navigate("album", album.id)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === "artists") {
+    const artists = savedArtistsRaw ?? [];
+    return (
+      <div className="space-y-6 p-6 pb-10">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Followed Artists</h1>
+          <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
+        </div>
+        {loadingArtists ? (
+          <p className="text-sm text-zinc-500">Loading artists...</p>
+        ) : artists.length === 0 ? (
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
+            No followed artists yet. Open an artist page and click Follow.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {artists.map((artist) => (
+              <button
+                key={artist.id}
+                type="button"
+                onClick={() => navigate("artist", artist.id)}
+                className="group flex flex-col items-center rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 text-center transition hover:bg-white/[0.05]"
+              >
+                <img
+                  src={artist.imageUrl}
+                  alt={artist.name}
+                  className="h-24 w-24 rounded-full object-cover ring-1 ring-white/10 transition-transform group-hover:scale-105"
+                />
+                <p className="mt-3 w-full truncate text-sm font-medium text-zinc-100">
+                  {artist.name}
+                </p>
+                {artist.subscribers && (
+                  <p className="mt-0.5 truncate text-xs text-zinc-500">
+                    {artist.subscribers}
+                  </p>
+                )}
+              </button>
             ))}
           </div>
         )}
