@@ -1,0 +1,69 @@
+package storage_test
+
+import (
+	"context"
+	"testing"
+
+	"overtune/internal/catalog"
+	"overtune/internal/storage"
+	"overtune/internal/storage/repositories"
+)
+
+func TestSQLiteMigrationsAndRepositories(t *testing.T) {
+	db, err := storage.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatalf("OpenSQLite failed: %v", err)
+	}
+	defer db.Close()
+
+	repo := repositories.NewLibraryRepository(db)
+	ctx := context.Background()
+
+	track := catalog.Track{
+		ID:         "trk-sql-1",
+		Title:      "Test Track",
+		ArtistName: "Test Artist",
+		AlbumTitle: "Test Album",
+		DurationMs: 180000,
+		SourceType: "local",
+	}
+	if err := repo.UpsertTrack(ctx, track); err != nil {
+		t.Fatalf("UpsertTrack failed: %v", err)
+	}
+	if err := repo.SetLiked(ctx, track.ID, true); err != nil {
+		t.Fatalf("SetLiked failed: %v", err)
+	}
+
+	tracks, err := repo.ListTracks(ctx, "local")
+	if err != nil || len(tracks) != 1 || !tracks[0].IsLiked {
+		t.Fatalf("unexpected tracks: %+v, err=%v", tracks, err)
+	}
+
+	pl, err := repo.CreatePlaylist(ctx, "pl-1", "Favorites", "Top cuts")
+	if err != nil {
+		t.Fatalf("CreatePlaylist failed: %v", err)
+	}
+	if err := repo.AddTrackToPlaylist(ctx, pl.ID, track.ID); err != nil {
+		t.Fatalf("AddTrackToPlaylist failed: %v", err)
+	}
+	playlists, err := repo.ListPlaylists(ctx)
+	if err != nil || len(playlists) != 1 || playlists[0].TrackCount != 1 {
+		t.Fatalf("unexpected playlists: %+v, err=%v", playlists, err)
+	}
+
+	if err := repo.RecordHistory(ctx, track.ID); err != nil {
+		t.Fatalf("RecordHistory failed: %v", err)
+	}
+	hist, err := repo.ListRecentHistory(ctx, 10)
+	if err != nil || len(hist) != 1 {
+		t.Fatalf("unexpected history: %+v, err=%v", hist, err)
+	}
+
+	if err := repo.SetSetting(ctx, "theme", "dark"); err != nil {
+		t.Fatalf("SetSetting failed: %v", err)
+	}
+	val, ok, err := repo.GetSetting(ctx, "theme")
+	if err != nil || !ok || val != "dark" {
+		t.Fatalf("unexpected setting: val=%q ok=%v err=%v", val, ok, err)
+	}
+}
