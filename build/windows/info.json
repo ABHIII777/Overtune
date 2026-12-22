@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "0.1.0",
+			"CompanyName": "My Company",
+			"FileDescription": "Premium Desktop Music Player with Flow",
+			"LegalCopyright": "© now, My Company",
+			"ProductName": "Overtune",
+			"Comments": "This is a comment"
+		}
+	}
+}

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Overtune
+Comment=Premium Desktop Music Player with Flow
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/overtune %u
+Terminal=false
+Type=Application
+Icon=overtune
+Categories=Utility;
+StartupWMClass=overtune
+
+ 

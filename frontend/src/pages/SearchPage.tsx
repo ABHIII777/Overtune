@@ -1,0 +1,134 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search as SearchIcon, X } from "lucide-react";
+import { overtuneClient } from "../services/overtuneClient";
+import { useUIStore } from "../stores/uiStore";
+import { usePlayback } from "../hooks/usePlayback";
+import { TrackRow } from "../components/ui/TrackRow";
+import { AlbumCard } from "../components/ui/AlbumCard";
+import { Status } from "../../bindings/overtune/internal/playback/models";
+
+export function SearchPage() {
+  const searchQuery = useUIStore((s) => s.searchQuery);
+  const setSearchQuery = useUIStore((s) => s.setSearchQuery);
+  const navigate = useUIStore((s) => s.navigate);
+  const { state, playTrack, addToQueue } = usePlayback();
+  const queryClient = useQueryClient();
+
+  const { data: results, isLoading } = useQuery({
+    queryKey: ["catalog", "search", searchQuery],
+    queryFn: () => overtuneClient.search(searchQuery),
+  });
+
+  const handleToggleLike = async (trackId: string) => {
+    await overtuneClient.toggleLike(trackId);
+    await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+  };
+
+  const tracks = results?.tracks ?? [];
+  const albums = results?.albums ?? [];
+  const artists = results?.artists ?? [];
+
+  return (
+    <div className="space-y-8 p-6 pb-10">
+      <div className="relative max-w-xl">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search tracks, albums, artists..."
+          aria-label="Search catalog"
+          className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 pr-10 pl-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-sky-500/50 focus:bg-white/[0.06]"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            aria-label="Clear search"
+            className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {isLoading ? (
+        <p className="text-sm text-zinc-500">Searching catalog...</p>
+      ) : tracks.length === 0 && albums.length === 0 && artists.length === 0 ? (
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center">
+          <p className="text-sm font-medium text-zinc-300">
+            No results for "{searchQuery}"
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Try searching for Kiasmos, Nils Frahm, Bicep, or Khruangbin.
+          </p>
+        </div>
+      ) : (
+        <>
+          {tracks.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-base font-semibold text-zinc-100">Tracks</h2>
+              <div className="space-y-1">
+                {tracks.map((track) => (
+                  <TrackRow
+                    key={track.id}
+                    track={track}
+                    isCurrent={state.currentTrack?.id === track.id}
+                    isPlaying={state.status === Status.StatusPlaying}
+                    onPlay={(t) =>
+                      void playTrack(
+                        t.id,
+                        tracks.map((item) => item.id),
+                      )
+                    }
+                    onToggleLike={handleToggleLike}
+                    onAddToQueue={(id) => void addToQueue(id)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {albums.length > 0 && (
+            <section>
+              <h2 className="mb-4 text-base font-semibold text-zinc-100">Albums</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {albums.map((album) => (
+                  <AlbumCard
+                    key={album.id}
+                    title={album.title}
+                    subtitle={`${album.artistName} · ${album.releaseYear}`}
+                    artworkUrl={album.artworkUrl}
+                    onOpen={() => navigate("album", album.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {artists.length > 0 && (
+            <section>
+              <h2 className="mb-4 text-base font-semibold text-zinc-100">Artists</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {artists.map((artist) => (
+                  <div
+                    key={artist.id}
+                    className="rounded-xl border border-white/[0.06] bg-[#141720]/80 p-4"
+                  >
+                    <img
+                      src={artist.imageUrl}
+                      alt={artist.name}
+                      className="mb-3 h-16 w-16 rounded-full object-cover"
+                    />
+                    <p className="text-sm font-medium text-zinc-100">{artist.name}</p>
+                    <p className="text-xs text-zinc-500">{artist.subscribers}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

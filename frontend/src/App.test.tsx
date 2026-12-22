@@ -1,0 +1,132 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import App from "./App";
+import { useUIStore } from "./stores/uiStore";
+
+const { mockTrack, mockPlaybackState } = vi.hoisted(() => ({
+  mockTrack: {
+    id: "trk-1",
+    title: "Blurred",
+    artistId: "art-1",
+    artistName: "Kiasmos",
+    albumId: "alb-1",
+    albumTitle: "Blurred EP",
+    durationMs: 304000,
+    artworkUrl: "data:image/svg+xml;utf8,<svg></svg>",
+    sourceType: "mock",
+    isLiked: true,
+    accentColor: "#38bdf8",
+    bpm: 120,
+    musicalKey: "8A",
+  },
+  mockPlaybackState: {
+    status: "stopped",
+    currentTrack: null,
+    positionMs: 0,
+    durationMs: 0,
+    volume: 0.82,
+    isMuted: false,
+    shuffle: false,
+    repeat: "off",
+    transition: "flow",
+    queue: [],
+    queueIndex: -1,
+    audioEngineReady: false,
+  },
+}));
+
+vi.mock("./services/overtuneClient", () => ({
+  overtuneClient: {
+    getAppInfo: vi.fn().mockResolvedValue({
+      name: "Overtune",
+      version: "0.1.0",
+      phase: "Phase 1 — Foundation",
+      catalogSource: "mock",
+      audioEngineReady: false,
+    }),
+    getHome: vi.fn().mockResolvedValue({
+      quickPicks: [mockTrack],
+      featuredAlbums: [
+        {
+          id: "alb-1",
+          title: "Blurred EP",
+          artistId: "art-1",
+          artistName: "Kiasmos",
+          releaseYear: 2017,
+          artworkUrl: "data:image/svg+xml;utf8,<svg></svg>",
+          trackCount: 1,
+          accentColor: "#38bdf8",
+          tracks: [mockTrack],
+        },
+      ],
+      moodPlaylists: [],
+      recentlyPlayed: [],
+    }),
+    search: vi.fn().mockResolvedValue({
+      tracks: [mockTrack],
+      albums: [],
+      artists: [],
+      playlists: [],
+    }),
+    getAlbum: vi.fn(),
+    getArtist: vi.fn(),
+    getPlaylist: vi.fn(),
+    getPlaybackState: vi.fn().mockResolvedValue(mockPlaybackState),
+    playTrack: vi.fn().mockResolvedValue({
+      ...mockPlaybackState,
+      status: "playing",
+      currentTrack: mockTrack,
+      durationMs: mockTrack.durationMs,
+      queue: [mockTrack],
+      queueIndex: 0,
+    }),
+    togglePlayPause: vi.fn().mockResolvedValue(mockPlaybackState),
+    nextTrack: vi.fn().mockResolvedValue(mockPlaybackState),
+    previousTrack: vi.fn().mockResolvedValue(mockPlaybackState),
+    seek: vi.fn().mockResolvedValue(mockPlaybackState),
+    setVolume: vi.fn().mockResolvedValue(mockPlaybackState),
+    toggleMute: vi.fn().mockResolvedValue(mockPlaybackState),
+    toggleShuffle: vi.fn().mockResolvedValue(mockPlaybackState),
+    cycleRepeat: vi.fn().mockResolvedValue(mockPlaybackState),
+    setTransitionMode: vi.fn().mockResolvedValue(mockPlaybackState),
+    addToQueue: vi.fn().mockResolvedValue(mockPlaybackState),
+    removeFromQueue: vi.fn().mockResolvedValue(mockPlaybackState),
+    clearQueue: vi.fn().mockResolvedValue(mockPlaybackState),
+    toggleLike: vi.fn().mockResolvedValue(mockTrack),
+    subscribePlaybackState: vi.fn(() => () => {}),
+  },
+}));
+
+describe("Overtune App Shell", () => {
+  beforeEach(() => {
+    useUIStore.setState({ activePage: "home", selectedId: null, searchQuery: "" });
+  });
+
+  it("renders Home feed and plays a track when clicked", async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Blurred")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Play Blurred" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    });
+  });
+
+  it("navigates to Search and Settings via the sidebar", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Search catalog")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await waitFor(() => {
+      expect(screen.getByText("Flow — Intelligent Transitions")).toBeInTheDocument();
+    });
+  });
+});

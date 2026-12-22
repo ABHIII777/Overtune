@@ -1,0 +1,67 @@
+package catalog
+
+// Track represents a logical music entity independent of any streaming provider.
+type Track struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	ArtistID    string `json:"artistId"`
+	ArtistName  string `json:"artistName"`
+	AlbumID     string `json:"albumId"`
+	AlbumTitle  string `json:"albumTitle"`
+	DurationMs  int64  `json:"durationMs"`
+	ArtworkURL  string `json:"artworkUrl"`
+	SourceType  string `json:"sourceType"`
+	IsLiked     bool   `json:"isLiked"`
+	AccentColor string `json:"accentColor"`
+	BPM         int    `json:"bpm,omitempty"`
+	MusicalKey  string `json:"musicalKey,omitempty"`
+}
+
+// Artist represents a musical artist in the unified catalog.
+type Artist struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	ImageURL    string `json:"imageUrl"`
+	Subscribers string `json:"subscribers"`
+	Description string `json:"description"`
+}
+
+// Album represents a music album and its ordered tracks.
+type Album struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	ArtistID    string  `json:"artistId"`
+	ArtistName  string  `json:"artistName"`
+	ReleaseYear int     `json:"releaseYear"`
+	ArtworkURL  string  `json:"artworkUrl"`
+	TrackCount  int     `json:"trackCount"`
+	AccentColor string  `json:"accentColor"`
+	Tracks      []Track `json:"tracks"`
+}
+
+// Playlist represents a curated or user-created collection of tracks.
+type Playlist struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	ArtworkURL  string  `json:"artworkUrl"`
+	TrackCount  int     `json:"trackCount"`
+	AccentColor string  `json:"accentColor"`
+	Tracks      []Track `json:"tracks"`
+}
+
+// HomeFeed represents the structured discovery feed for the Home screen.
+type HomeFeed struct {
+	QuickPicks     []Track    `json:"quickPicks"`
+	FeaturedAlbums []Album    `json:"featuredAlbums"`
+	MoodPlaylists  []Playlist `json:"moodPlaylists"`
+	RecentlyPlayed []Track    `json:"recentlyPlayed"`
+}
+
+// SearchResults groups catalog matches across entity types.
+type SearchResults struct {
+	Tracks    []Track    `json:"tracks"`
+	Albums    []Album    `json:"albums"`
+	Artists   []Artist   `json:"artists"`
+	Playlists []Playlist `json:"playlists"`
+}

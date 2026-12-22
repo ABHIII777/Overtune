@@ -1,0 +1,268 @@
+import {
+  Heart,
+  ListMusic,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { usePlayback } from "../../hooks/usePlayback";
+import { overtuneClient } from "../../services/overtuneClient";
+import { useUIStore } from "../../stores/uiStore";
+import { formatDuration } from "../../utils/format";
+import {
+  RepeatMode,
+  Status,
+  TransitionMode,
+} from "../../../bindings/overtune/internal/playback/models";
+import { useQueryClient } from "@tanstack/react-query";
+
+const TRANSITION_ORDER: TransitionMode[] = [
+  TransitionMode.TransitionFlow,
+  TransitionMode.TransitionCrossfade,
+  TransitionMode.TransitionGapless,
+  TransitionMode.TransitionOff,
+];
+
+const TRANSITION_LABELS: Record<string, string> = {
+  flow: "Flow",
+  crossfade: "Crossfade",
+  gapless: "Gapless",
+  off: "Off",
+};
+
+export function PlayerBar() {
+  const {
+    state,
+    togglePlayPause,
+    nextTrack,
+    previousTrack,
+    seek,
+    setVolume,
+    toggleMute,
+    toggleShuffle,
+    cycleRepeat,
+    setTransitionMode,
+  } = usePlayback();
+
+  const navigate = useUIStore((s) => s.navigate);
+  const activePage = useUIStore((s) => s.activePage);
+  const queryClient = useQueryClient();
+
+  const track = state.currentTrack;
+  const isPlaying = state.status === Status.StatusPlaying;
+  const duration = state.durationMs || 0;
+  const position = Math.min(state.positionMs || 0, duration);
+
+  const cycleTransition = () => {
+    const idx = TRANSITION_ORDER.indexOf(state.transition);
+    const next = TRANSITION_ORDER[(idx + 1) % TRANSITION_ORDER.length];
+    void setTransitionMode(next);
+  };
+
+  const handleToggleLike = async () => {
+    if (!track) return;
+    await overtuneClient.toggleLike(track.id);
+    await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+  };
+
+  return (
+    <footer className="flex h-20 shrink-0 items-center justify-between border-t border-white/[0.07] bg-[#0d0f15]/95 px-4 backdrop-blur-xl">
+      {/* Left: Track Info */}
+      <div className="flex w-[30%] min-w-0 items-center gap-3">
+        {track ? (
+          <>
+            <button
+              type="button"
+              onClick={() => navigate("now-playing")}
+              className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/10"
+            >
+              <img
+                src={track.artworkUrl}
+                alt={track.albumTitle}
+                className="h-full w-full object-cover transition-transform group-hover:scale-105"
+              />
+            </button>
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => navigate("now-playing")}
+                className="block truncate text-left text-sm font-medium text-zinc-100 hover:underline"
+              >
+                {track.title}
+              </button>
+              <p className="truncate text-xs text-zinc-400">{track.artistName}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              aria-label={track.isLiked ? "Unlike current track" : "Like current track"}
+              className={`rounded-md p-1.5 transition hover:bg-white/10 ${
+                track.isLiked ? "text-rose-400" : "text-zinc-500 hover:text-zinc-200"
+              }`}
+            >
+              <Heart className={`h-4 w-4 ${track.isLiked ? "fill-rose-400" : ""}`} />
+            </button>
+          </>
+        ) : (
+          <div className="flex items-center gap-3 text-zinc-500">
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-white/10 bg-white/[0.02]">
+              <Sparkles className="h-4 w-4 text-zinc-600" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-zinc-400">No track selected</p>
+              <p className="text-[11px] text-zinc-600">Select a track from Home or Search</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Center: Transport & Scrubber */}
+      <div className="flex w-[40%] max-w-xl flex-col items-center gap-1.5">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void toggleShuffle()}
+            aria-label="Toggle shuffle"
+            className={`rounded-md p-1.5 transition ${
+              state.shuffle ? "text-sky-400" : "text-zinc-500 hover:text-zinc-200"
+            }`}
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void previousTrack()}
+            aria-label="Previous track"
+            disabled={!track}
+            className="rounded-md p-1.5 text-zinc-300 transition hover:text-white disabled:opacity-40"
+          >
+            <SkipBack className="h-4 w-4 fill-current" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void togglePlayPause()}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            disabled={!track}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-950 transition hover:scale-105 active:scale-95 disabled:opacity-40"
+          >
+            {isPlaying ? (
+              <Pause className="h-4 w-4 fill-zinc-950" />
+            ) : (
+              <Play className="h-4 w-4 fill-zinc-950 ml-0.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void nextTrack()}
+            aria-label="Next track"
+            disabled={!track}
+            className="rounded-md p-1.5 text-zinc-300 transition hover:text-white disabled:opacity-40"
+          >
+            <SkipForward className="h-4 w-4 fill-current" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void cycleRepeat()}
+            aria-label="Cycle repeat mode"
+            className={`rounded-md p-1.5 transition ${
+              state.repeat !== RepeatMode.RepeatOff
+                ? "text-sky-400"
+                : "text-zinc-500 hover:text-zinc-200"
+            }`}
+          >
+            {state.repeat === RepeatMode.RepeatOne ? (
+              <Repeat1 className="h-3.5 w-3.5" />
+            ) : (
+              <Repeat className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
+
+        <div className="flex w-full items-center gap-2.5">
+          <span className="w-9 text-right text-[11px] tabular-nums text-zinc-500">
+            {formatDuration(position)}
+          </span>
+          <input
+            type="range"
+            aria-label="Seek position"
+            min={0}
+            max={duration || 100}
+            value={position}
+            disabled={!track}
+            onChange={(e) => void seek(Number(e.target.value))}
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-full bg-white/15 accent-sky-400 disabled:cursor-default disabled:opacity-40"
+          />
+          <span className="w-9 text-[11px] tabular-nums text-zinc-500">
+            {formatDuration(duration)}
+          </span>
+        </div>
+      </div>
+
+      {/* Right: Flow Mode, Queue, Volume */}
+      <div className="flex w-[30%] items-center justify-end gap-3">
+        <button
+          type="button"
+          onClick={cycleTransition}
+          title="Cycle transition mode (Flow / Crossfade / Gapless / Off)"
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+            state.transition === TransitionMode.TransitionFlow
+              ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+              : "border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.06]"
+          }`}
+        >
+          <Sparkles className="h-3 w-3" />
+          <span>{TRANSITION_LABELS[state.transition] ?? "Flow"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate(activePage === "queue" ? "home" : "queue")}
+          aria-label="Open queue"
+          className={`rounded-md p-1.5 transition ${
+            activePage === "queue"
+              ? "bg-white/10 text-sky-400"
+              : "text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
+          }`}
+        >
+          <ListMusic className="h-4 w-4" />
+        </button>
+
+        <div className="hidden items-center gap-1.5 sm:flex">
+          <button
+            type="button"
+            onClick={() => void toggleMute()}
+            aria-label={state.isMuted ? "Unmute" : "Mute"}
+            className="rounded-md p-1.5 text-zinc-400 transition hover:text-zinc-200"
+          >
+            {state.isMuted || state.volume === 0 ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+          </button>
+          <input
+            type="range"
+            aria-label="Volume"
+            min={0}
+            max={1}
+            step={0.01}
+            value={state.isMuted ? 0 : state.volume}
+            onChange={(e) => void setVolume(Number(e.target.value))}
+            className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/15 accent-zinc-200"
+          />
+        </div>
+      </div>
+    </footer>
+  );
+}
