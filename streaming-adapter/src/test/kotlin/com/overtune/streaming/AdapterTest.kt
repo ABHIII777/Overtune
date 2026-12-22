@@ -143,6 +143,31 @@ class AdapterTest {
     }
 
     @Test
+    fun `searchSuggestions and getRadio parse responses`() = runTest {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url.contains("get_search_suggestions") -> TransportResponse(
+                    200,
+                    """{"contents":[{"searchSuggestionsSectionRenderer":{"contents":[{"searchSuggestionRenderer":{"suggestion":{"runs":[{"text":"kiasmos blurred"}]}}}]}}]}"""
+                )
+                url.contains("next") -> TransportResponse(
+                    200,
+                    """{"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{"watchNextTabbedResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"musicQueueRenderer":{"content":{"playlistPanelRenderer":{"contents":[{"playlistPanelVideoRenderer":{"videoId":"rad-1","title":{"runs":[{"text":"Looped"}]},"shortBylineText":{"runs":[{"text":"Kiasmos"}]},"lengthText":{"runs":[{"text":"6:01"}]}}}]}}}}}}]}}}}}"""
+                )
+                else -> TransportResponse(200, "{}")
+            }
+        }
+        val client = InnerTubeClient(transport)
+        val sugg = client.searchSuggestions("kiasmos")
+        assertEquals(listOf("kiasmos blurred"), sugg)
+
+        val radio = client.getRadio("vid-1")
+        assertEquals(1, radio.size)
+        assertEquals("rad-1", radio[0].id)
+        assertEquals(361_000L, radio[0].durationMs)
+    }
+
+    @Test
     fun `resolveTrack selects highest bitrate direct audio stream`() = runTest {
         val fakePlayerJson = """
             {

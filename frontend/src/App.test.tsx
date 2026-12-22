@@ -82,6 +82,14 @@ vi.mock("./services/overtuneClient", () => ({
       playlists: [],
       continuation: "",
     }),
+    searchSuggestions: vi.fn().mockResolvedValue([]),
+    startTrackRadio: vi.fn().mockResolvedValue(mockPlaybackState),
+    getAudioLevels: vi.fn().mockResolvedValue({
+      leftRms: 0,
+      rightRms: 0,
+      peak: 0,
+      bands: Array.from({ length: 12 }, () => 0),
+    }),
     getAlbum: vi.fn(),
     getArtist: vi.fn(),
     getPlaylist: vi.fn(),
@@ -153,6 +161,7 @@ vi.mock("./services/overtuneClient", () => ({
     clearStreamingAuth: vi.fn(),
     getStreamingAuthStatus: vi.fn().mockResolvedValue({ authenticated: false, hasVisitorData: true }),
     subscribePlaybackState: vi.fn(() => () => {}),
+    subscribeAudioLevels: vi.fn(() => () => {}),
   },
 }));
 

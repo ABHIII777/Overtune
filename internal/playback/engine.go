@@ -22,6 +22,7 @@ type Engine struct {
 	mu       sync.Mutex
 	decoder  audio.Decoder
 	mixer    *audio.Mixer
+	meter    *audio.LevelMeter
 	executor *transition.Executor
 	output   audio.OutputDevice
 	format   audio.PCMFormat
@@ -60,6 +61,7 @@ func NewEngine(decoder audio.Decoder, output audio.OutputDevice) *Engine {
 	eng := &Engine{
 		decoder: decoder,
 		mixer:   mixer,
+		meter:   audio.NewLevelMeter(),
 		executor: transition.NewExecutor(
 			mixer,
 		),
@@ -325,6 +327,14 @@ func (e *Engine) Position() time.Duration {
 	return e.format.DurationForSamples(int(e.posSamples.Load()))
 }
 
+// Levels returns the current real-time stereo RMS/peak levels and 12-band spectrum.
+func (e *Engine) Levels() audio.AudioLevels {
+	if e.meter == nil {
+		return audio.AudioLevels{Bands: make([]float64, 12)}
+	}
+	return e.meter.Snapshot(e.format.SampleRate)
+}
+
 // Close stops playback, closes the EOF loop, and releases the output device.
 func (e *Engine) Close() error {
 	e.closeOnce.Do(func() {
@@ -338,6 +348,9 @@ func (e *Engine) Close() error {
 func (e *Engine) renderAudio(out []float32) int {
 	n := e.mixer.RenderInto(out)
 	if n > 0 {
+		if e.meter != nil {
+			e.meter.Observe(out)
+		}
 		e.posSamples.Add(int64(n))
 		if e.standbyActive.Load() {
 			e.standbyPosSamples.Add(int64(n))

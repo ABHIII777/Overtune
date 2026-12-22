@@ -13,6 +13,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as audio$0 from "../audio/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as catalog$0 from "../catalog/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -80,6 +83,10 @@ export function GetAppInfo(): $CancellablePromise<$models.AppInfo> {
 
 export function GetArtist(id: string): $CancellablePromise<catalog$0.Artist> {
     return $Call.ByID(1860565123, id);
+}
+
+export function GetAudioLevels(): $CancellablePromise<audio$0.AudioLevels> {
+    return $Call.ByID(3111614977);
 }
 
 export function GetExplore(): $CancellablePromise<catalog$0.ExploreFeed> {
@@ -182,6 +189,10 @@ export function SearchMore(query: string, continuation: string): $CancellablePro
     return $Call.ByID(4073199673, query, continuation);
 }
 
+export function SearchSuggestions(query: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1600969485, query);
+}
+
 export function SeekTo(positionMs: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(1603345909, positionMs);
 }
@@ -214,6 +225,10 @@ export function SetVolume(volume: number): $CancellablePromise<playback$0.State>
  */
 export function Shutdown(): $CancellablePromise<void> {
     return $Call.ByID(1908578270);
+}
+
+export function StartTrackRadio(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(351513098, track);
 }
 
 export function ToggleLike(trackID: string): $CancellablePromise<catalog$0.Track> {

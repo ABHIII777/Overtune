@@ -426,6 +426,41 @@ func (s *Service) SearchMore(ctx context.Context, query, continuation string) (c
 	return s.yt.SearchContinuation(ctx, strings.TrimSpace(query), strings.TrimSpace(continuation))
 }
 
+func (s *Service) SearchSuggestions(ctx context.Context, query string) ([]string, error) {
+	if s.yt == nil {
+		return []string{}, nil
+	}
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return []string{}, nil
+	}
+	return s.yt.SearchSuggestions(ctx, q)
+}
+
+func (s *Service) StartTrackRadio(ctx context.Context, track catalog.Track) (playback.State, error) {
+	if s.yt == nil {
+		return s.playback.State(), errors.New("streaming adapter unavailable")
+	}
+	related, err := s.yt.GetRadio(ctx, track.ID)
+	if err != nil {
+		return s.playback.State(), err
+	}
+	queue := append([]catalog.Track{track}, related...)
+	if s.repo != nil {
+		for _, t := range queue {
+			_ = s.repo.UpsertTrack(ctx, t)
+		}
+	}
+	return s.playback.PlayTrack(track, queue), nil
+}
+
+func (s *Service) GetAudioLevels() audio.AudioLevels {
+	if s.engine == nil || s.playback.State().Status != playback.StatusPlaying {
+		return audio.AudioLevels{Bands: make([]float64, 12)}
+	}
+	return s.engine.Levels()
+}
+
 func (s *Service) GetAlbum(ctx context.Context, id string) (catalog.Album, error) {
 	if s.catalog == nil {
 		return catalog.Album{}, errors.New("streaming adapter unavailable")

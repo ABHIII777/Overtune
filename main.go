@@ -6,10 +6,12 @@ import (
 	"log"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"overtune/internal/app"
+	"overtune/internal/audio"
 	darwinmedia "overtune/internal/platform/darwin/media"
 	"overtune/internal/playback"
 )
@@ -19,6 +21,7 @@ var assets embed.FS
 
 func init() {
 	application.RegisterEvent[playback.State]("playback:state")
+	application.RegisterEvent[audio.AudioLevels]("audio:levels")
 }
 
 func main() {
@@ -110,6 +113,25 @@ func main() {
 
 	lifecycle.OnStartup(context.Background())
 	defer lifecycle.OnShutdown()
+
+	stopMeters := make(chan struct{})
+	defer close(stopMeters)
+	go func() {
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopMeters:
+				return
+			case <-ticker.C:
+				if appService.GetPlaybackState().Status == playback.StatusPlaying {
+					if a := wailsApp.Load(); a != nil {
+						a.Event.Emit("audio:levels", appService.GetAudioLevels())
+					}
+				}
+			}
+		}
+	}()
 
 	if err := createdApp.Run(); err != nil {
 		logger.Fatal(err)

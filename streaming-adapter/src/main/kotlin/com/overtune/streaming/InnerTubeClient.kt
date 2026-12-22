@@ -85,6 +85,74 @@ class InnerTubeClient(
         return parseSearchResults(root)
     }
 
+    suspend fun searchSuggestions(query: String): List<String> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val payload = buildJsonObject {
+            put("context", webRemixContext())
+            put("input", q)
+        }
+        val root = postJson("music/get_search_suggestions", payload)
+        val out = mutableListOf<String>()
+        collectSuggestionQueries(root, out)
+        return out.distinct().take(8)
+    }
+
+    suspend fun getRadio(videoId: String): List<TrackDto> {
+        val payload = buildJsonObject {
+            put("context", webRemixContext())
+            put("videoId", videoId)
+            put("playlistId", "RDAMVM$videoId")
+        }
+        val root = postJson("next", payload)
+        val tracks = mutableListOf<TrackDto>()
+        collectRadioTracks(root, tracks)
+        return tracks.distinctBy { it.id }.filter { it.id != videoId }.take(20)
+    }
+
+    private fun collectSuggestionQueries(element: JsonElement?, out: MutableList<String>) {
+        when (element) {
+            is JsonObject -> {
+                element["searchSuggestionRenderer"]?.jsonObject?.let { s ->
+                    extractText(s["suggestion"])?.let { out.add(it) }
+                }
+                element.values.forEach { collectSuggestionQueries(it, out) }
+            }
+            is JsonArray -> element.forEach { collectSuggestionQueries(it, out) }
+            else -> Unit
+        }
+    }
+
+    private fun collectRadioTracks(element: JsonElement?, out: MutableList<TrackDto>) {
+        when (element) {
+            is JsonObject -> {
+                element["playlistPanelVideoRenderer"]?.jsonObject?.let { item ->
+                    val vid = item["videoId"]?.jsonPrimitive?.contentOrNull
+                    val title = extractText(item["title"])
+                    if (!vid.isNullOrBlank() && !title.isNullOrBlank()) {
+                        val artist = extractText(item["longBylineText"])?.substringBefore(" •")
+                            ?: extractText(item["shortBylineText"])
+                            ?: "Unknown Artist"
+                        val durText = extractText(item["lengthText"]).orEmpty()
+                        out.add(
+                            TrackDto(
+                                id = vid,
+                                title = title,
+                                artistName = artist,
+                                durationMs = parseDurationMs(durText) ?: 0L,
+                                artworkUrl = extractThumbnail(item),
+                                sourceType = "youtube",
+                            )
+                        )
+                    }
+                }
+                element.values.forEach { collectRadioTracks(it, out) }
+            }
+            is JsonArray -> element.forEach { collectRadioTracks(it, out) }
+            else -> Unit
+        }
+    }
+
     suspend fun getHome(): HomeFeedDto {
         val payload = buildJsonObject {
             put("context", webRemixContext())
