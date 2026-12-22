@@ -39,3 +39,7 @@ func (s *Service) GetPlaylist(ctx context.Context, id string) (Playlist, error) 
 func (s *Service) GetTrack(ctx context.Context, id string) (Track, error) {
 	return s.provider.GetTrack(ctx, id)
 }
+
+func (s *Service) ResolveTrack(ctx context.Context, id string) (MediaSource, error) {
+	return s.provider.ResolveTrack(ctx, id)
+}

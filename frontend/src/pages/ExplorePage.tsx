@@ -8,7 +8,7 @@ import { AlbumCard } from "../components/ui/AlbumCard";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 
 export function ExplorePage() {
-  const { state, playTrack, addToQueue } = usePlayback();
+  const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const navigate = useUIStore((s) => s.navigate);
   const queryClient = useQueryClient();
 
@@ -17,16 +17,14 @@ export function ExplorePage() {
     queryFn: () => overtuneClient.getExplore(),
   });
 
-  const handleToggleLike = async (trackId: string) => {
-    await overtuneClient.toggleLike(trackId);
+  const handleToggleLike = async (track: Track) => {
+    await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
   const playFromList = (track: Track, list: Track[]) => {
-    void playTrack(
-      track.id,
-      list.map((t) => t.id),
-    );
+    void playTrackData(track, list);
   };
 
   if (isLoading || !explore) {
@@ -117,8 +115,8 @@ export function ExplorePage() {
               isCurrent={state.currentTrack?.id === track.id}
               isPlaying={state.status === Status.StatusPlaying}
               onPlay={(t) => playFromList(t, topTracks)}
-              onToggleLike={handleToggleLike}
-              onAddToQueue={(id) => void addToQueue(id)}
+              onToggleLike={() => void handleToggleLike(track)}
+              onAddToQueue={() => void addTrackDataToQueue(track)}
             />
           ))}
         </div>

@@ -25,6 +25,9 @@ import * as lyrics$0 from "../lyrics/models.js";
 import * as playback$0 from "../playback/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as youtube$0 from "../providers/youtube/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as transition$0 from "../transition/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -35,8 +38,20 @@ export function AddToQueue(trackID: string): $CancellablePromise<playback$0.Stat
     return $Call.ByID(3631788477, trackID);
 }
 
+export function AddTrackDataToQueue(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(4051031330, track);
+}
+
+export function AddTrackToPlaylist(playlistID: string, track: catalog$0.Track): $CancellablePromise<void> {
+    return $Call.ByID(707753925, playlistID, track);
+}
+
 export function ClearQueue(): $CancellablePromise<playback$0.State> {
     return $Call.ByID(1806600964);
+}
+
+export function ClearStreamingAuth(): $CancellablePromise<youtube$0.AuthStatus> {
+    return $Call.ByID(3133804233);
 }
 
 export function CreatePlaylist(title: string, description: string): $CancellablePromise<catalog$0.Playlist> {
@@ -83,12 +98,28 @@ export function GetPlaylist(id: string): $CancellablePromise<catalog$0.Playlist>
     return $Call.ByID(117746990, id);
 }
 
+export function GetStreamingAuthStatus(): $CancellablePromise<youtube$0.AuthStatus> {
+    return $Call.ByID(4191588440);
+}
+
+export function ListAllLibraryTracks(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(877130398);
+}
+
+export function ListLikedTracks(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(1238608001);
+}
+
 export function ListLocalFolders(): $CancellablePromise<string[] | null> {
     return $Call.ByID(3335342400);
 }
 
 export function ListLocalTracks(): $CancellablePromise<catalog$0.Track[] | null> {
     return $Call.ByID(2452015647);
+}
+
+export function ListRecentHistory(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(3591730985);
 }
 
 export function ListUserPlaylists(): $CancellablePromise<catalog$0.Playlist[] | null> {
@@ -99,8 +130,20 @@ export function NextTrack(): $CancellablePromise<playback$0.State> {
     return $Call.ByID(2231873604);
 }
 
+export function PlayNextTrack(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(3897789810, track);
+}
+
+export function PlayQueueIndex(index: number): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(192742143, index);
+}
+
 export function PlayTrack(trackID: string, queueIDs: string[] | null): $CancellablePromise<playback$0.State> {
     return $Call.ByID(1498846701, trackID, queueIDs);
+}
+
+export function PlayTrackData(track: catalog$0.Track, queue: catalog$0.Track[] | null): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(3334261613, track, queue);
 }
 
 export function PreviousTrack(): $CancellablePromise<playback$0.State> {
@@ -109,6 +152,10 @@ export function PreviousTrack(): $CancellablePromise<playback$0.State> {
 
 export function RemoveFromQueue(index: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3582886467, index);
+}
+
+export function ReorderQueue(fromIndex: number, toIndex: number): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(3222141006, fromIndex, toIndex);
 }
 
 export function ScanLocalFolder(folderPath: string): $CancellablePromise<library$0.ScanSummary> {
@@ -123,6 +170,10 @@ export function Seek(positionMs: number): $CancellablePromise<playback$0.State> 
     return $Call.ByID(1209421500, positionMs);
 }
 
+export function SetStreamingAuth(cookie: string): $CancellablePromise<youtube$0.AuthStatus> {
+    return $Call.ByID(1910383058, cookie);
+}
+
 export function SetTransitionMode(mode: string): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3101577120, mode);
 }
@@ -132,7 +183,7 @@ export function SetVolume(volume: number): $CancellablePromise<playback$0.State>
 }
 
 /**
- * Shutdown cleanly closes the audio engine and database.
+ * Shutdown cleanly closes the audio engine, streaming adapter, and database.
  */
 export function Shutdown(): $CancellablePromise<void> {
     return $Call.ByID(1908578270);
@@ -140,6 +191,10 @@ export function Shutdown(): $CancellablePromise<void> {
 
 export function ToggleLike(trackID: string): $CancellablePromise<catalog$0.Track> {
     return $Call.ByID(2465320035, trackID);
+}
+
+export function ToggleLikeTrack(track: catalog$0.Track): $CancellablePromise<catalog$0.Track> {
+    return $Call.ByID(1472476770, track);
 }
 
 export function ToggleMute(): $CancellablePromise<playback$0.State> {

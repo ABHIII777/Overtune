@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Play } from "lucide-react";
-import { overtuneClient } from "../services/overtuneClient";
+import { overtuneClient, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -13,7 +13,7 @@ interface ArtistPageProps {
 
 export function ArtistPage({ id }: ArtistPageProps) {
   const navigate = useUIStore((s) => s.navigate);
-  const { state, playTrack, addToQueue } = usePlayback();
+  const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
 
   const { data: artist, isLoading } = useQuery({
@@ -21,22 +21,18 @@ export function ArtistPage({ id }: ArtistPageProps) {
     queryFn: () => overtuneClient.getArtist(id),
   });
 
-  const { data: catalog } = useQuery({
-    queryKey: ["catalog", "search", ""],
-    queryFn: () => overtuneClient.search(""),
-  });
-
-  const handleToggleLike = async (trackId: string) => {
-    await overtuneClient.toggleLike(trackId);
+  const handleToggleLike = async (track: Track) => {
+    await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
   if (isLoading || !artist) {
     return <div className="p-6 text-sm text-zinc-500">Loading artist...</div>;
   }
 
-  const artistTracks = (catalog?.tracks ?? []).filter((t) => t.artistId === artist.id);
-  const artistAlbums = (catalog?.albums ?? []).filter((a) => a.artistId === artist.id);
+  const artistTracks = artist.topTracks ?? [];
+  const artistAlbums = artist.albums ?? [];
 
   return (
     <div className="space-y-8 p-6 pb-10">
@@ -65,12 +61,7 @@ export function ArtistPage({ id }: ArtistPageProps) {
             <div className="pt-1">
               <button
                 type="button"
-                onClick={() =>
-                  void playTrack(
-                    artistTracks[0].id,
-                    artistTracks.map((t) => t.id),
-                  )
-                }
+                onClick={() => void playTrackData(artistTracks[0], artistTracks)}
                 className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-sm font-medium text-zinc-950 transition hover:scale-[1.02]"
               >
                 <Play className="h-4 w-4 fill-zinc-950" />
@@ -92,14 +83,9 @@ export function ArtistPage({ id }: ArtistPageProps) {
                 index={idx}
                 isCurrent={state.currentTrack?.id === track.id}
                 isPlaying={state.status === Status.StatusPlaying}
-                onPlay={(t) =>
-                  void playTrack(
-                    t.id,
-                    artistTracks.map((item) => item.id),
-                  )
-                }
-                onToggleLike={handleToggleLike}
-                onAddToQueue={(tid) => void addToQueue(tid)}
+                onPlay={(t) => void playTrackData(t, artistTracks)}
+                onToggleLike={() => void handleToggleLike(track)}
+                onAddToQueue={() => void addTrackDataToQueue(track)}
               />
             ))}
           </div>

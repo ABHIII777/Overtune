@@ -10,4 +10,5 @@ export interface AppInfo {
     "phase": string;
     "catalogSource": string;
     "audioEngineReady": boolean;
+    "streamingReady": boolean;
 }
