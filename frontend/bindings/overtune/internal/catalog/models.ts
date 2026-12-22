@@ -25,6 +25,8 @@ export interface Artist {
     "imageUrl": string;
     "subscribers": string;
     "description": string;
+    "topTracks"?: Track[] | null;
+    "albums"?: Album[] | null;
 }
 
 /**
@@ -76,6 +78,7 @@ export interface SearchResults {
     "albums": Album[] | null;
     "artists": Artist[] | null;
     "playlists": Playlist[] | null;
+    "continuation"?: string;
 }
 
 /**

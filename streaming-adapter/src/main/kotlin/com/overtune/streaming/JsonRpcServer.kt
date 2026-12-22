@@ -77,13 +77,26 @@ class JsonRpcServer(
                             "album",
                             "artist",
                             "playlist",
+                            "lyrics",
                             "resolveTrack",
+                            "auth",
                         ),
                     )
                 )
+                "setAuth" -> {
+                    val cookie = requireParam(req, "cookie")
+                    client.setAuthCookie(cookie)
+                    json.encodeToJsonElement(client.authStatus())
+                }
+                "clearAuth" -> {
+                    client.clearAuth()
+                    json.encodeToJsonElement(client.authStatus())
+                }
+                "authStatus" -> json.encodeToJsonElement(client.authStatus())
                 "search" -> {
                     val q = req.params["query"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    json.encodeToJsonElement(client.search(q))
+                    val cont = req.params["continuation"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    json.encodeToJsonElement(client.search(q, cont))
                 }
                 "getHome" -> json.encodeToJsonElement(client.getHome())
                 "getExplore" -> json.encodeToJsonElement(client.getExplore())
@@ -99,9 +112,14 @@ class JsonRpcServer(
                     val id = requireParam(req, "id")
                     json.encodeToJsonElement(client.getPlaylist(id))
                 }
+                "getLyrics" -> {
+                    val id = requireParam(req, "id")
+                    json.encodeToJsonElement(client.getLyrics(id))
+                }
                 "resolveTrack" -> {
                     val id = requireParam(req, "id")
-                    json.encodeToJsonElement(client.resolveTrack(id))
+                    val quality = req.params["quality"]?.jsonPrimitive?.contentOrNull ?: "high"
+                    json.encodeToJsonElement(client.resolveTrack(id, quality))
                 }
                 else -> throw AdapterException(-32601, "Method not found: ${req.method}", "method_not_found", false)
             }

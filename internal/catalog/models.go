@@ -19,11 +19,13 @@ type Track struct {
 
 // Artist represents a musical artist in the unified catalog.
 type Artist struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	ImageURL    string `json:"imageUrl"`
-	Subscribers string `json:"subscribers"`
-	Description string `json:"description"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	ImageURL    string  `json:"imageUrl"`
+	Subscribers string  `json:"subscribers"`
+	Description string  `json:"description"`
+	TopTracks   []Track `json:"topTracks,omitempty"`
+	Albums      []Album `json:"albums,omitempty"`
 }
 
 // Album represents a music album and its ordered tracks.
@@ -74,10 +76,11 @@ type ExploreFeed struct {
 
 // SearchResults groups catalog matches across entity types.
 type SearchResults struct {
-	Tracks    []Track    `json:"tracks"`
-	Albums    []Album    `json:"albums"`
-	Artists   []Artist   `json:"artists"`
-	Playlists []Playlist `json:"playlists"`
+	Tracks       []Track    `json:"tracks"`
+	Albums       []Album    `json:"albums"`
+	Artists      []Artist   `json:"artists"`
+	Playlists    []Playlist `json:"playlists"`
+	Continuation string     `json:"continuation,omitempty"`
 }
 
 // MediaSource describes a resolved, playable audio stream or local file.
