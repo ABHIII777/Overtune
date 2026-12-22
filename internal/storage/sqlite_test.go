@@ -7,6 +7,7 @@ import (
 	"overtune/internal/catalog"
 	"overtune/internal/storage"
 	"overtune/internal/storage/repositories"
+	"overtune/internal/transition"
 )
 
 func TestSQLiteMigrationsAndRepositories(t *testing.T) {
@@ -65,5 +66,37 @@ func TestSQLiteMigrationsAndRepositories(t *testing.T) {
 	val, ok, err := repo.GetSetting(ctx, "theme")
 	if err != nil || !ok || val != "dark" {
 		t.Fatalf("unexpected setting: val=%q ok=%v err=%v", val, ok, err)
+	}
+
+	// Queue persistence & restoration.
+	if err := repo.SaveQueue(ctx, []catalog.Track{track}, 0); err != nil {
+		t.Fatalf("SaveQueue failed: %v", err)
+	}
+	loadedQ, loadedIdx, err := repo.LoadQueue(ctx)
+	if err != nil || len(loadedQ) != 1 || loadedIdx != 0 {
+		t.Fatalf("unexpected loaded queue: len=%d idx=%d err=%v", len(loadedQ), loadedIdx, err)
+	}
+
+	// Playlist with tracks.
+	fullPl, err := repo.GetPlaylistWithTracks(ctx, pl.ID)
+	if err != nil || len(fullPl.Tracks) != 1 {
+		t.Fatalf("GetPlaylistWithTracks failed: %+v, err=%v", fullPl, err)
+	}
+
+	// Track analysis caching.
+	analysis := transition.TrackAnalysis{
+		TrackID:    track.ID,
+		BPM:        122.0,
+		MusicalKey: "8A",
+		Confidence: 0.9,
+		Status:     transition.StatusReady,
+		BeatGrid:   []float64{0.5, 1.0},
+	}
+	if err := repo.SaveTrackAnalysis(ctx, analysis); err != nil {
+		t.Fatalf("SaveTrackAnalysis failed: %v", err)
+	}
+	gotAnalysis, found, err := repo.GetTrackAnalysis(ctx, track.ID)
+	if err != nil || !found || gotAnalysis.BPM != 122.0 {
+		t.Fatalf("GetTrackAnalysis failed: %+v found=%v err=%v", gotAnalysis, found, err)
 	}
 }

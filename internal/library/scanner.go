@@ -30,27 +30,46 @@ var supportedExtensions = map[string]bool{
 type ScanSummary struct {
 	ScannedFiles int `json:"scannedFiles"`
 	AddedTracks  int `json:"addedTracks"`
+	MissingFiles int `json:"missingFiles"`
 }
 
 // Scanner recursively indexes local audio files into SQLite using ffprobe for metadata.
 type Scanner struct {
 	repo        *repositories.LibraryRepository
+	artwork     *ArtworkCache
 	ffprobePath string
+	ffmpegPath  string
 }
 
 func NewScanner(repo *repositories.LibraryRepository, ffprobePath string) *Scanner {
 	if ffprobePath == "" {
 		ffprobePath = "ffprobe"
 	}
-	return &Scanner{repo: repo, ffprobePath: ffprobePath}
+	return &Scanner{repo: repo, ffprobePath: ffprobePath, ffmpegPath: "ffmpeg"}
+}
+
+func (s *Scanner) SetArtworkCache(cache *ArtworkCache, ffmpegPath string) {
+	s.artwork = cache
+	if ffmpegPath != "" {
+		s.ffmpegPath = ffmpegPath
+	}
 }
 
 func (s *Scanner) ScanFolder(ctx context.Context, root string) (ScanSummary, error) {
+	return s.ScanFolderWithProgress(ctx, root, nil)
+}
+
+func (s *Scanner) ScanFolderWithProgress(
+	ctx context.Context,
+	root string,
+	onProgress func(scanned int, currentPath string),
+) (ScanSummary, error) {
 	if err := s.repo.AddLocalFolder(ctx, root); err != nil {
 		return ScanSummary{}, err
 	}
 
 	var summary ScanSummary
+	seen := make(map[string]bool)
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -63,6 +82,10 @@ func (s *Scanner) ScanFolder(ctx context.Context, root string) (ScanSummary, err
 			return nil
 		}
 		summary.ScannedFiles++
+		seen[path] = true
+		if onProgress != nil {
+			onProgress(summary.ScannedFiles, path)
+		}
 
 		info, infoErr := d.Info()
 		if infoErr != nil {
@@ -70,6 +93,11 @@ func (s *Scanner) ScanFolder(ctx context.Context, root string) (ScanSummary, err
 		}
 
 		track := s.extractMetadata(ctx, path, d.Name())
+		if s.artwork != nil {
+			if artPath := s.extractEmbeddedArtwork(ctx, path, track.ID); artPath != "" {
+				track.ArtworkURL = artPath
+			}
+		}
 		if err := s.repo.UpsertTrack(ctx, track); err != nil {
 			return err
 		}
@@ -79,7 +107,32 @@ func (s *Scanner) ScanFolder(ctx context.Context, root string) (ScanSummary, err
 		summary.AddedTracks++
 		return nil
 	})
+	if err == nil {
+		if missing, mErr := s.repo.MarkMissingLocalFiles(ctx, root, seen); mErr == nil {
+			summary.MissingFiles = missing
+		}
+	}
 	return summary, err
+}
+
+func (s *Scanner) extractEmbeddedArtwork(ctx context.Context, audioPath, trackID string) string {
+	if cached, ok := s.artwork.Get(trackID); ok && len(cached) > 0 {
+		return "file://" + s.artwork.PathForKey(trackID)
+	}
+	cmd := exec.CommandContext(ctx, s.ffmpegPath,
+		"-y", "-hide_banner", "-loglevel", "error",
+		"-i", audioPath,
+		"-an", "-vcodec", "mjpeg", "-frames:v", "1", "-f", "image2pipe", "pipe:1",
+	)
+	out, err := cmd.Output()
+	if err != nil || len(out) == 0 {
+		return ""
+	}
+	saved, err := s.artwork.Put(trackID, out)
+	if err != nil {
+		return ""
+	}
+	return "file://" + saved
 }
 
 func (s *Scanner) extractMetadata(ctx context.Context, path, fallbackName string) catalog.Track {

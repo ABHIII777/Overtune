@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -65,5 +66,15 @@ func TestScannerAndArtworkCache(t *testing.T) {
 	data, ok := cache.Get("alb-1")
 	if !ok || string(data) != "img-bytes" {
 		t.Fatalf("unexpected artwork cache read: ok=%v data=%q", ok, string(data))
+	}
+
+	// Missing-file detection when file is removed.
+	_ = os.Remove(wavPath)
+	rescan, err := scanner.ScanFolder(context.Background(), musicDir)
+	if err != nil {
+		t.Fatalf("rescan failed: %v", err)
+	}
+	if rescan.MissingFiles != 1 {
+		t.Fatalf("expected 1 missing file on rescan, got %d", rescan.MissingFiles)
 	}
 }

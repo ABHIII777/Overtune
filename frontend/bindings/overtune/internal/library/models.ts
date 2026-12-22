@@ -7,4 +7,5 @@
 export interface ScanSummary {
     "scannedFiles": number;
     "addedTracks": number;
+    "missingFiles": number;
 }
