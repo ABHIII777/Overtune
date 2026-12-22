@@ -148,12 +148,38 @@ func newServiceWithDeps(
 		playbackController.SetFlowSettingsProvider(func() transition.FlowSettings {
 			return svc.GetFlowSettings(context.Background())
 		})
+		playbackController.SetAnalysisProvider(svc.getOrAnalyzeTrack)
 		if q, idx, err := repo.LoadQueue(context.Background()); err == nil && len(q) > 0 {
 			playbackController.RestoreQueue(q, idx)
 		}
 	}
 
 	return svc
+}
+
+func (s *Service) getOrAnalyzeTrack(ctx context.Context, track catalog.Track) transition.TrackAnalysis {
+	if s.repo != nil {
+		if cached, ok, err := s.repo.GetTrackAnalysis(ctx, track.ID); err == nil && ok {
+			return cached
+		}
+	}
+	if track.SourceType == "local" && s.repo != nil {
+		if localPath, err := s.repo.ResolveLocalPath(ctx, track.ID); err == nil {
+			if analyzed, aErr := transition.AnalyzeAudioFile(ctx, track.ID, localPath, "ffmpeg"); aErr == nil {
+				if track.MusicalKey != "" {
+					analyzed.MusicalKey = track.MusicalKey
+				}
+				_ = s.repo.SaveTrackAnalysis(ctx, analyzed)
+				return analyzed
+			}
+		}
+	}
+	return transition.TrackAnalysis{
+		TrackID:    track.ID,
+		BPM:        float64(track.BPM),
+		MusicalKey: track.MusicalKey,
+		Status:     transition.StatusPending,
+	}
 }
 
 func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceRefresh bool) (playback.ResolvedStream, error) {
@@ -288,6 +314,16 @@ func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResul
 		q = q[:512]
 	}
 	return s.catalog.Search(ctx, q)
+}
+
+func (s *Service) SearchMore(ctx context.Context, query, continuation string) (catalog.SearchResults, error) {
+	if s.yt == nil {
+		return catalog.SearchResults{}, errors.New("streaming adapter unavailable")
+	}
+	if strings.TrimSpace(continuation) == "" {
+		return catalog.SearchResults{}, errors.New("empty continuation token")
+	}
+	return s.yt.SearchContinuation(ctx, strings.TrimSpace(query), strings.TrimSpace(continuation))
 }
 
 func (s *Service) GetAlbum(ctx context.Context, id string) (catalog.Album, error) {
