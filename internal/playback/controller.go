@@ -779,7 +779,11 @@ func (c *Controller) tickProgress() {
 		nextIdx := c.nextIndexLocked(false)
 		curGen := c.queueGen.Load()
 
-		if nextIdx >= 0 && c.state.DurationMs > 12000 && posMs >= c.state.DurationMs-10000 {
+		preloadLeadMs := int64(15000)
+		if c.state.DurationMs > 12000 && c.state.DurationMs/3 < preloadLeadMs {
+			preloadLeadMs = c.state.DurationMs / 3
+		}
+		if nextIdx >= 0 && c.state.DurationMs > 12000 && posMs >= c.state.DurationMs-preloadLeadMs {
 			cand := c.state.Queue[nextIdx]
 			if cand.ID != c.preloadedID || c.preloadedGen != curGen {
 				c.preloadedID = cand.ID
