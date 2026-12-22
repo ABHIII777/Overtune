@@ -79,3 +79,16 @@ type SearchResults struct {
 	Artists   []Artist   `json:"artists"`
 	Playlists []Playlist `json:"playlists"`
 }
+
+// MediaSource describes a resolved, playable audio stream or local file.
+type MediaSource struct {
+	TrackID          string            `json:"trackId"`
+	URL              string            `json:"url"`
+	MimeType         string            `json:"mimeType"`
+	BitrateBps       int               `json:"bitrateBps"`
+	SampleRateHz     int               `json:"sampleRateHz"`
+	ContentLength    int64             `json:"contentLength"`
+	ExpiresAtEpochMs int64             `json:"expiresAtEpochMs"`
+	IsSegmented      bool              `json:"isSegmented"`
+	Headers          map[string]string `json:"headers,omitempty"`
+}
