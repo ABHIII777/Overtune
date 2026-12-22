@@ -233,12 +233,16 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 
 	var media catalog.MediaSource
 	var err error
-	if ytDlpMedia, yErr := resolveViaYtDlp(ctx, track.ID); yErr == nil && ytDlpMedia.URL != "" {
-		media = ytDlpMedia
-	} else if s.catalog != nil {
+	if s.catalog != nil {
 		media, err = s.catalog.ResolveTrack(ctx, track.ID)
-	} else {
-		err = yErr
+	}
+	if err != nil || media.URL == "" {
+		if ytDlpMedia, yErr := resolveViaYtDlp(ctx, track.ID); yErr == nil && ytDlpMedia.URL != "" {
+			media = ytDlpMedia
+			err = nil
+		} else if err == nil {
+			err = yErr
+		}
 	}
 	if err != nil {
 		return playback.ResolvedStream{}, err
@@ -293,6 +297,7 @@ func resolveViaYtDlp(ctx context.Context, videoID string) (catalog.MediaSource, 
 		HTTPHeaders map[string]string `json:"http_headers"`
 		ABR         float64           `json:"abr"`
 		ASR         int               `json:"asr"`
+		Duration    float64           `json:"duration"`
 		Ext         string            `json:"ext"`
 	}
 	if err := json.Unmarshal(out, &parsed); err != nil {
@@ -307,6 +312,7 @@ func resolveViaYtDlp(ctx context.Context, videoID string) (catalog.MediaSource, 
 		MimeType:         "audio/" + parsed.Ext,
 		BitrateBps:       int(parsed.ABR * 1000),
 		SampleRateHz:     parsed.ASR,
+		DurationMs:       int64(parsed.Duration * 1000),
 		ExpiresAtEpochMs: time.Now().Add(5 * time.Hour).UnixMilli(),
 		Headers:          parsed.HTTPHeaders,
 	}, nil
