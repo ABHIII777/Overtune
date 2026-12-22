@@ -41,7 +41,10 @@ var sharedHTTPTransport = &http.Transport{
 
 var sharedHTTPClient = &http.Client{
 	Transport: sharedHTTPTransport,
-	Timeout:   20 * time.Second,
+	// Do not set http.Client.Timeout here: it caps the entire response body lifetime
+	// and kills long-lived/backpressured audio streams after ~20-45s. Connection, TLS,
+	// and header timeouts are enforced by sharedHTTPTransport, and per-read stalls are
+	// handled by readWithIdleTimeout.
 }
 
 var encodedRingPool = sync.Pool{
@@ -283,6 +286,19 @@ func (r *HTTPSourceReader) prefetchLoop() {
 			return
 		}
 
+		// Wait for at least minChunkSize free in the ring before opening the next HTTP
+		// request so the response body is drained promptly without idling on the wire.
+		r.mu.Lock()
+		for len(r.ring)-r.used < minChunkSize && !r.closed && r.ctx.Err() == nil {
+			r.cond.Wait()
+		}
+		closed = r.closed
+		r.mu.Unlock()
+		if closed || r.ctx.Err() != nil {
+			r.finishPrefetch(r.ctx.Err())
+			return
+		}
+
 		end := off + chunkSz - 1
 		if total >= 0 && end >= total {
 			end = total - 1
@@ -373,7 +389,7 @@ func (r *HTTPSourceReader) prefetchLoop() {
 				// Progressive HTTP without Range support: stream directly into bounded ring.
 				streamBytes := int64(0)
 				for {
-					n, readErr := resp.Body.Read(scratch)
+					n, readErr := readWithIdleTimeout(resp.Body, scratch, 15*time.Second)
 					if n > 0 {
 						streamBytes += int64(n)
 						if !r.writeRing(scratch[:n]) {
@@ -397,10 +413,19 @@ func (r *HTTPSourceReader) prefetchLoop() {
 					}
 					if readErr != nil {
 						resp.Body.Close()
+						if streamBytes > 0 {
+							// Resume from the last received byte on transient drop.
+							r.mu.Lock()
+							r.offset += streamBytes
+							r.mu.Unlock()
+							lastErr = readErr
+							break
+						}
 						r.finishPrefetch(readErr)
 						return
 					}
 				}
+				continue
 			}
 
 			if resp.StatusCode != http.StatusPartialContent {
@@ -431,7 +456,7 @@ func (r *HTTPSourceReader) prefetchLoop() {
 
 			var chunkBytes int64
 			for {
-				n, readErr := resp.Body.Read(scratch)
+				n, readErr := readWithIdleTimeout(resp.Body, scratch, 15*time.Second)
 				if n > 0 {
 					chunkBytes += int64(n)
 					if !r.writeRing(scratch[:n]) {
@@ -503,6 +528,15 @@ func (r *HTTPSourceReader) adaptChunkSize(throughputBps float64, hadError bool) 
 			r.chunkSize = minChunkSize
 		}
 	}
+}
+
+func readWithIdleTimeout(body io.ReadCloser, p []byte, idle time.Duration) (int, error) {
+	timer := time.AfterFunc(idle, func() {
+		_ = body.Close()
+	})
+	n, err := body.Read(p)
+	timer.Stop()
+	return n, err
 }
 
 func (r *HTTPSourceReader) Close() error {
