@@ -100,3 +100,30 @@ func TestControllerQueueAndModes(t *testing.T) {
 		t.Fatalf("expected cleared stopped state, got %+v", state)
 	}
 }
+
+func TestControllerPlayNextReorderRestore(t *testing.T) {
+	ctrl := NewController(nil)
+	tracks := sampleTracks()
+
+	ctrl.PlayTrack(tracks[0], []catalog.Track{tracks[0], tracks[1]})
+	state := ctrl.PlayNext(tracks[2])
+	if len(state.Queue) != 3 || state.Queue[1].ID != "t3" {
+		t.Fatalf("expected t3 inserted at index 1, got %+v", state.Queue)
+	}
+
+	// Move t3 (index 1) to index 2; QueueIndex (0) remains 0.
+	state = ctrl.ReorderQueue(1, 2)
+	if state.Queue[2].ID != "t3" || state.QueueIndex != 0 {
+		t.Fatalf("unexpected reorder result: %+v idx=%d", state.Queue, state.QueueIndex)
+	}
+
+	state = ctrl.PlayAt(2)
+	if state.CurrentTrack.ID != "t3" || state.QueueIndex != 2 {
+		t.Fatalf("expected t3 at index 2, got %+v", state)
+	}
+
+	restored := ctrl.RestoreQueue(tracks, 1)
+	if restored.CurrentTrack.ID != "t2" || restored.Status != StatusPaused {
+		t.Fatalf("unexpected restored state: %+v", restored)
+	}
+}

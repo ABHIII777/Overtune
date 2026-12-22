@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"overtune/internal/audio"
+	"overtune/internal/transition"
 )
 
 func TestEnginePlayPauseResumeSeekWithNullOutput(t *testing.T) {
@@ -65,5 +66,21 @@ func TestEnginePlayPauseResumeSeekWithNullOutput(t *testing.T) {
 	}
 	if eng.Position() <= 0 {
 		t.Fatalf("expected positive playback position, got %v", eng.Position())
+	}
+
+	// Preload standby deck and execute dual-deck transition.
+	eng.PreloadStandby(wavPath, nil, 0)
+	time.Sleep(150 * time.Millisecond)
+	if !eng.StandbyReady() {
+		t.Fatal("expected standby deck to be preloaded")
+	}
+	plan := transition.TransitionPlan{
+		Strategy:     transition.StrategyCrossfade,
+		DurationMs:   60,
+		OutgoingGain: 1.0,
+		IncomingGain: 1.0,
+	}
+	if err := eng.TransitionToStandby(context.Background(), plan); err != nil {
+		t.Fatalf("TransitionToStandby failed: %v", err)
 	}
 }
