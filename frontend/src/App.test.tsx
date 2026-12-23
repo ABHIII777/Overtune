@@ -143,11 +143,11 @@ vi.mock("./services/overtuneClient", () => ({
     updateFlowSettings: vi.fn(),
     getLyrics: vi.fn().mockResolvedValue({
       trackId: "trk-1",
-      plainLyrics: "",
-      lines: [],
-      isSynced: false,
-      source: "",
-      available: false,
+      plainLyrics: "Opening line of Blurred",
+      lines: [{ startMs: 0, endMs: 4000, text: "Opening line of Blurred" }],
+      isSynced: true,
+      source: "lrclib",
+      available: true,
     }),
     scanLocalFolder: vi.fn().mockResolvedValue({ scannedFiles: 0, addedTracks: 0 }),
     selectAndScanLocalFolder: vi.fn().mockResolvedValue({ scannedFiles: 0, addedTracks: 0 }),
@@ -204,5 +204,31 @@ describe("Overtune App Shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Light" }));
     expect(document.documentElement.classList.contains("light")).toBe(true);
+  });
+
+  it("switches smoothly between Player, Queue, and Lyrics in Now Playing", async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Blurred").length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Play Blurred" }));
+
+    // Open Now Playing from mini-player
+    const blurredButtons = screen.getAllByRole("button", { name: "Blurred" });
+    fireEvent.click(blurredButtons[blurredButtons.length - 1]);
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /Player/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Queue/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Playing Next")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Lyrics/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Synchronized")).toBeInTheDocument();
+    });
   });
 });

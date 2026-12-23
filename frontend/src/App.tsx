@@ -9,9 +9,7 @@ import { SearchPage } from "./pages/SearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { CollectionPage } from "./pages/CollectionPage";
 import { ArtistPage } from "./pages/ArtistPage";
-import { NowPlayingPage } from "./pages/NowPlayingPage";
-import { QueuePage } from "./pages/QueuePage";
-import { LyricsPage } from "./pages/LyricsPage";
+import { NowPlayingLayout } from "./components/now-playing/NowPlayingLayout";
 import { SettingsPage } from "./pages/SettingsPage";
 import { useUIStore } from "./stores/uiStore";
 
@@ -79,17 +77,22 @@ function MainView() {
       case "artist":
         return <ArtistPage id={selectedId ?? "art-1"} />;
       case "now-playing":
-        return <NowPlayingPage />;
+        return <NowPlayingLayout activeTab="player" />;
       case "queue":
-        return <QueuePage />;
+        return <NowPlayingLayout activeTab="queue" />;
       case "lyrics":
-        return <LyricsPage />;
+        return <NowPlayingLayout activeTab="lyrics" />;
       case "settings":
         return <SettingsPage />;
       default:
         return <HomePage />;
     }
   };
+
+  const viewKey =
+    activePage === "now-playing" || activePage === "queue" || activePage === "lyrics"
+      ? "now-playing-shell"
+      : `${activePage}-${selectedId ?? ""}`;
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--surface-base)] text-[var(--text-primary)]">
@@ -100,7 +103,7 @@ function MainView() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             <AnimatePresence mode="wait">
               <motion.div
-                key={`${activePage}-${selectedId ?? ""}`}
+                key={viewKey}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
