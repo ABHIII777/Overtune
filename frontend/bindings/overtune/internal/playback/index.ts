@@ -3,7 +3,10 @@
 
 export {
     RepeatMode,
-    State,
     Status,
     TransitionMode
+} from "./models.js";
+
+export type {
+    State
 } from "./models.js";

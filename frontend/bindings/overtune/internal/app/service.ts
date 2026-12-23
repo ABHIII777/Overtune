@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -25,6 +25,9 @@ import * as library$0 from "../library/models.js";
 import * as lyrics$0 from "../lyrics/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as mediacore$0 from "../mediacore/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as playback$0 from "../playback/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -38,43 +41,35 @@ import * as transition$0 from "../transition/models.js";
 import * as $models from "./models.js";
 
 export function AddToQueue(trackID: string): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3631788477, trackID).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3631788477, trackID);
 }
 
 export function AddTrackDataToQueue(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(4051031330, track).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(4051031330, track);
 }
 
 export function AddTrackToPlaylist(playlistID: string, track: catalog$0.Track): $CancellablePromise<void> {
     return $Call.ByID(707753925, playlistID, track);
 }
 
+export function ClearAudioCache(): $CancellablePromise<void> {
+    return $Call.ByID(1095745565);
+}
+
 export function ClearQueue(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1806600964).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(1806600964);
 }
 
 export function ClearStreamingAuth(): $CancellablePromise<youtube$0.AuthStatus> {
-    return $Call.ByID(3133804233).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(3133804233);
 }
 
 export function CreatePlaylist(title: string, description: string): $CancellablePromise<catalog$0.Playlist> {
-    return $Call.ByID(1165918974, title, description).then(($result: any) => {
-        return $$createType2($result);
-    });
+    return $Call.ByID(1165918974, title, description);
 }
 
 export function CycleRepeat(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(2145872069).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2145872069);
 }
 
 export function DeletePlaylist(playlistID: string): $CancellablePromise<void> {
@@ -82,87 +77,67 @@ export function DeletePlaylist(playlistID: string): $CancellablePromise<void> {
 }
 
 export function EnsurePaused(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3149965608).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3149965608);
 }
 
 export function EnsurePlaying(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1869125156).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(1869125156);
 }
 
 export function GetAlbum(id: string): $CancellablePromise<catalog$0.Album> {
-    return $Call.ByID(751940383, id).then(($result: any) => {
-        return $$createType3($result);
-    });
+    return $Call.ByID(751940383, id);
 }
 
 export function GetAppInfo(): $CancellablePromise<$models.AppInfo> {
-    return $Call.ByID(485917023).then(($result: any) => {
-        return $$createType4($result);
-    });
+    return $Call.ByID(485917023);
 }
 
 export function GetArtist(id: string): $CancellablePromise<catalog$0.Artist> {
-    return $Call.ByID(1860565123, id).then(($result: any) => {
-        return $$createType5($result);
-    });
+    return $Call.ByID(1860565123, id);
+}
+
+export function GetAudioCacheStats(): $CancellablePromise<mediacore$0.CacheStats> {
+    return $Call.ByID(2878615659);
 }
 
 export function GetAudioLevels(): $CancellablePromise<audio$0.AudioLevels> {
-    return $Call.ByID(3111614977).then(($result: any) => {
-        return $$createType6($result);
-    });
+    return $Call.ByID(3111614977);
 }
 
 export function GetExplore(): $CancellablePromise<catalog$0.ExploreFeed> {
-    return $Call.ByID(3739112511).then(($result: any) => {
-        return $$createType7($result);
-    });
+    return $Call.ByID(3739112511);
 }
 
 export function GetFlowSettings(): $CancellablePromise<transition$0.FlowSettings> {
-    return $Call.ByID(1995248773).then(($result: any) => {
-        return $$createType8($result);
-    });
+    return $Call.ByID(1995248773);
 }
 
 export function GetHome(): $CancellablePromise<catalog$0.HomeFeed> {
-    return $Call.ByID(133269703).then(($result: any) => {
-        return $$createType9($result);
-    });
+    return $Call.ByID(133269703);
 }
 
 export function GetLyrics(trackID: string): $CancellablePromise<lyrics$0.LyricsResult> {
-    return $Call.ByID(3977535200, trackID).then(($result: any) => {
-        return $$createType10($result);
-    });
+    return $Call.ByID(3977535200, trackID);
 }
 
 export function GetPlaybackState(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1380777442).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(1380777442);
 }
 
 export function GetPlaylist(id: string): $CancellablePromise<catalog$0.Playlist> {
-    return $Call.ByID(117746990, id).then(($result: any) => {
-        return $$createType2($result);
-    });
+    return $Call.ByID(117746990, id);
 }
 
 export function GetStreamingAuthStatus(): $CancellablePromise<youtube$0.AuthStatus> {
-    return $Call.ByID(4191588440).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(4191588440);
 }
 
 export function GetStreamingTelemetry(): $CancellablePromise<audio$0.StreamingTelemetry> {
-    return $Call.ByID(201914791).then(($result: any) => {
-        return $$createType11($result);
-    });
+    return $Call.ByID(201914791);
+}
+
+export function HandleSystemWake(): $CancellablePromise<void> {
+    return $Call.ByID(1041015027);
 }
 
 export function IsAlbumSaved(albumID: string): $CancellablePromise<boolean> {
@@ -173,94 +148,64 @@ export function IsArtistSaved(artistID: string): $CancellablePromise<boolean> {
     return $Call.ByID(3532007626, artistID);
 }
 
-export function ListAllLibraryTracks(): $CancellablePromise<catalog$0.Track[]> {
-    return $Call.ByID(877130398).then(($result: any) => {
-        return $$createType13($result);
-    });
+export function ListAllLibraryTracks(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(877130398);
 }
 
-export function ListLikedTracks(): $CancellablePromise<catalog$0.Track[]> {
-    return $Call.ByID(1238608001).then(($result: any) => {
-        return $$createType13($result);
-    });
+export function ListLikedTracks(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(1238608001);
 }
 
-export function ListLocalFolders(): $CancellablePromise<string[]> {
-    return $Call.ByID(3335342400).then(($result: any) => {
-        return $$createType14($result);
-    });
+export function ListLocalFolders(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3335342400);
 }
 
-export function ListLocalTracks(): $CancellablePromise<catalog$0.Track[]> {
-    return $Call.ByID(2452015647).then(($result: any) => {
-        return $$createType13($result);
-    });
+export function ListLocalTracks(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(2452015647);
 }
 
-export function ListRecentHistory(): $CancellablePromise<catalog$0.Track[]> {
-    return $Call.ByID(3591730985).then(($result: any) => {
-        return $$createType13($result);
-    });
+export function ListRecentHistory(): $CancellablePromise<catalog$0.Track[] | null> {
+    return $Call.ByID(3591730985);
 }
 
-export function ListSavedAlbums(): $CancellablePromise<catalog$0.Album[]> {
-    return $Call.ByID(1074259543).then(($result: any) => {
-        return $$createType15($result);
-    });
+export function ListSavedAlbums(): $CancellablePromise<catalog$0.Album[] | null> {
+    return $Call.ByID(1074259543);
 }
 
-export function ListSavedArtists(): $CancellablePromise<catalog$0.Artist[]> {
-    return $Call.ByID(2464833449).then(($result: any) => {
-        return $$createType16($result);
-    });
+export function ListSavedArtists(): $CancellablePromise<catalog$0.Artist[] | null> {
+    return $Call.ByID(2464833449);
 }
 
-export function ListUserPlaylists(): $CancellablePromise<catalog$0.Playlist[]> {
-    return $Call.ByID(3845127470).then(($result: any) => {
-        return $$createType17($result);
-    });
+export function ListUserPlaylists(): $CancellablePromise<catalog$0.Playlist[] | null> {
+    return $Call.ByID(3845127470);
 }
 
 export function NextTrack(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(2231873604).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2231873604);
 }
 
 export function PlayNextTrack(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3897789810, track).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3897789810, track);
 }
 
 export function PlayQueueIndex(index: number): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(192742143, index).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(192742143, index);
 }
 
-export function PlayTrack(trackID: string, queueIDs: string[]): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1498846701, trackID, queueIDs).then(($result: any) => {
-        return $$createType0($result);
-    });
+export function PlayTrack(trackID: string, queueIDs: string[] | null): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(1498846701, trackID, queueIDs);
 }
 
-export function PlayTrackData(track: catalog$0.Track, queue: catalog$0.Track[]): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3334261613, track, queue).then(($result: any) => {
-        return $$createType0($result);
-    });
+export function PlayTrackData(track: catalog$0.Track, queue: catalog$0.Track[] | null): $CancellablePromise<playback$0.State> {
+    return $Call.ByID(3334261613, track, queue);
 }
 
 export function PreviousTrack(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3684869600).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3684869600);
 }
 
 export function RemoveFromQueue(index: number): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3582886467, index).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3582886467, index);
 }
 
 export function RemoveTrackFromPlaylist(playlistID: string, position: number): $CancellablePromise<void> {
@@ -280,45 +225,31 @@ export function ReorderPlaylistTracks(playlistID: string, fromIndex: number, toI
 }
 
 export function ReorderQueue(fromIndex: number, toIndex: number): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3222141006, fromIndex, toIndex).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3222141006, fromIndex, toIndex);
 }
 
 export function ScanLocalFolder(folderPath: string): $CancellablePromise<library$0.ScanSummary> {
-    return $Call.ByID(147351372, folderPath).then(($result: any) => {
-        return $$createType18($result);
-    });
+    return $Call.ByID(147351372, folderPath);
 }
 
 export function Search(query: string): $CancellablePromise<catalog$0.SearchResults> {
-    return $Call.ByID(45132968, query).then(($result: any) => {
-        return $$createType19($result);
-    });
+    return $Call.ByID(45132968, query);
 }
 
 export function SearchMore(query: string, continuation: string): $CancellablePromise<catalog$0.SearchResults> {
-    return $Call.ByID(4073199673, query, continuation).then(($result: any) => {
-        return $$createType19($result);
-    });
+    return $Call.ByID(4073199673, query, continuation);
 }
 
-export function SearchSuggestions(query: string): $CancellablePromise<string[]> {
-    return $Call.ByID(1600969485, query).then(($result: any) => {
-        return $$createType14($result);
-    });
+export function SearchSuggestions(query: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1600969485, query);
 }
 
 export function SeekTo(positionMs: number): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1603345909, positionMs).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(1603345909, positionMs);
 }
 
 export function SelectAndScanLocalFolder(): $CancellablePromise<library$0.ScanSummary> {
-    return $Call.ByID(1248656735).then(($result: any) => {
-        return $$createType18($result);
-    });
+    return $Call.ByID(1248656735);
 }
 
 /**
@@ -329,34 +260,26 @@ export function SetFolderPicker(fn: any): $CancellablePromise<void> {
 }
 
 export function SetStreamingAuth(cookie: string): $CancellablePromise<youtube$0.AuthStatus> {
-    return $Call.ByID(1910383058, cookie).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(1910383058, cookie);
 }
 
 export function SetTransitionMode(mode: string): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(3101577120, mode).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3101577120, mode);
 }
 
 export function SetVolume(volume: number): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(2508788286, volume).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2508788286, volume);
 }
 
 /**
- * Shutdown cleanly closes the audio engine, streaming adapter, and database.
+ * Shutdown cleanly closes the audio engine, Rust Media Core, streaming adapter, and database.
  */
 export function Shutdown(): $CancellablePromise<void> {
     return $Call.ByID(1908578270);
 }
 
 export function StartTrackRadio(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(351513098, track).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(351513098, track);
 }
 
 export function ToggleFollowArtist(artist: catalog$0.Artist): $CancellablePromise<boolean> {
@@ -364,27 +287,19 @@ export function ToggleFollowArtist(artist: catalog$0.Artist): $CancellablePromis
 }
 
 export function ToggleLike(trackID: string): $CancellablePromise<catalog$0.Track> {
-    return $Call.ByID(2465320035, trackID).then(($result: any) => {
-        return $$createType12($result);
-    });
+    return $Call.ByID(2465320035, trackID);
 }
 
 export function ToggleLikeTrack(track: catalog$0.Track): $CancellablePromise<catalog$0.Track> {
-    return $Call.ByID(1472476770, track).then(($result: any) => {
-        return $$createType12($result);
-    });
+    return $Call.ByID(1472476770, track);
 }
 
 export function ToggleMute(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(2405668361).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2405668361);
 }
 
 export function TogglePlayPause(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(2381425348).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2381425348);
 }
 
 export function ToggleSaveAlbum(album: catalog$0.Album): $CancellablePromise<boolean> {
@@ -392,35 +307,9 @@ export function ToggleSaveAlbum(album: catalog$0.Album): $CancellablePromise<boo
 }
 
 export function ToggleShuffle(): $CancellablePromise<playback$0.State> {
-    return $Call.ByID(1801975833).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(1801975833);
 }
 
 export function UpdateFlowSettings(settings: transition$0.FlowSettings): $CancellablePromise<transition$0.FlowSettings> {
-    return $Call.ByID(2889968232, settings).then(($result: any) => {
-        return $$createType8($result);
-    });
+    return $Call.ByID(2889968232, settings);
 }
-
-// Private type creation functions
-const $$createType0 = playback$0.State.createFrom;
-const $$createType1 = youtube$0.AuthStatus.createFrom;
-const $$createType2 = catalog$0.Playlist.createFrom;
-const $$createType3 = catalog$0.Album.createFrom;
-const $$createType4 = $models.AppInfo.createFrom;
-const $$createType5 = catalog$0.Artist.createFrom;
-const $$createType6 = audio$0.AudioLevels.createFrom;
-const $$createType7 = catalog$0.ExploreFeed.createFrom;
-const $$createType8 = transition$0.FlowSettings.createFrom;
-const $$createType9 = catalog$0.HomeFeed.createFrom;
-const $$createType10 = lyrics$0.LyricsResult.createFrom;
-const $$createType11 = audio$0.StreamingTelemetry.createFrom;
-const $$createType12 = catalog$0.Track.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = $Create.Array($Create.Any);
-const $$createType15 = $Create.Array($$createType3);
-const $$createType16 = $Create.Array($$createType5);
-const $$createType17 = $Create.Array($$createType2);
-const $$createType18 = library$0.ScanSummary.createFrom;
-const $$createType19 = catalog$0.SearchResults.createFrom;
