@@ -24,6 +24,7 @@ import (
 	darwinsecurity "overtune/internal/platform/darwin/security"
 	"overtune/internal/playback"
 	"overtune/internal/providers/youtube"
+	"overtune/internal/recommendations"
 	"overtune/internal/storage"
 	"overtune/internal/storage/repositories"
 	"overtune/internal/transition"
@@ -54,9 +55,11 @@ type Service struct {
 	repo     *repositories.LibraryRepository
 	scanner  *library.Scanner
 	artwork  *library.ArtworkCache
-	lyrics    *lyrics.Service
-	engine    *playback.Engine
-	mediaCore *mediacore.MediaCore
+	lyrics     *lyrics.Service
+	engine     *playback.Engine
+	mediaCore  *mediacore.MediaCore
+	recEngine  *recommendations.Engine
+	smartQueue *recommendations.SmartQueue
 
 	streamMu        sync.Mutex
 	streamCache     map[string]catalog.MediaSource
@@ -167,6 +170,65 @@ func newServiceWithDeps(
 		streamCache:     make(map[string]catalog.MediaSource),
 		fullStreamCache: make(map[string]catalog.MediaSource),
 	}
+
+	var recRepo *recommendations.Repository
+	if db != nil {
+		recRepo = recommendations.NewRepository(db)
+	}
+	var discProv recommendations.DiscoveryProvider
+	if dp, ok := provider.(recommendations.DiscoveryProvider); ok {
+		discProv = dp
+	}
+	recCfg := recommendations.DefaultConfig()
+	recEngine := recommendations.NewEngine(recCfg, recRepo, discProv)
+	sessionID := fmt.Sprintf("sess-%d", time.Now().UnixNano())
+	smartQueue := recommendations.NewSmartQueue(recEngine, recCfg, sessionID, recommendations.SmartQueueCallbacks{
+		OnStateChange: func(st recommendations.AutoplayState) {
+			playbackController.SetAutoplayStatus(string(st))
+		},
+		OnFillQueue: func(recs []recommendations.ScoredRecommendation, expectedGen uint64) bool {
+			tracks := make([]catalog.Track, 0, len(recs))
+			metas := make([]playback.QueueItemMeta, 0, len(recs))
+			for _, r := range recs {
+				tracks = append(tracks, r.Track)
+				metas = append(metas, playback.QueueItemMeta{
+					Source: string(recommendations.QueueSourceSmartQueue),
+					Reason: r.Reason,
+				})
+			}
+			_, ok := playbackController.AppendSmartQueue(tracks, metas, expectedGen)
+			return ok
+		},
+	})
+	svc.recEngine = recEngine
+	svc.smartQueue = smartQueue
+
+	playbackController.SetAutoplayHooks(
+		func(current catalog.Track, queue []catalog.Track, queueIndex int, positionMs int64, gen uint64) {
+			smartQueue.TriggerAsync(current, queue, queueIndex, positionMs, gen)
+		},
+		func(ctx context.Context, current catalog.Track, queue []catalog.Track, queueIndex int, positionMs int64, gen uint64) ([]catalog.Track, []playback.QueueItemMeta) {
+			recs := smartQueue.FillSync(ctx, current, queue, queueIndex, positionMs, gen)
+			if len(recs) == 0 {
+				return nil, nil
+			}
+			tracks := make([]catalog.Track, 0, len(recs))
+			metas := make([]playback.QueueItemMeta, 0, len(recs))
+			for _, r := range recs {
+				tracks = append(tracks, r.Track)
+				metas = append(metas, playback.QueueItemMeta{
+					Source: string(recommendations.QueueSourceSmartQueue),
+					Reason: r.Reason,
+				})
+			}
+			return tracks, metas
+		},
+	)
+	playbackController.SetFeedbackRecorder(func(ctx context.Context, track catalog.Track, event string, positionMs, durationMs int64) {
+		if recEngine.Feedback() != nil {
+			_ = recEngine.Feedback().RecordFeedback(ctx, track, recommendations.FeedbackType(event), positionMs, durationMs, sessionID)
+		}
+	})
 
 	if decoder != nil && output != nil {
 		eng := playback.NewEngine(decoder, output)
@@ -775,24 +837,62 @@ func (s *Service) SetTransitionMode(mode string) playback.State {
 	return st
 }
 
+// SetAutoplayEnabled toggles Smart Queue autoplay and persists the preference.
+func (s *Service) SetAutoplayEnabled(enabled bool) playback.State {
+	if s.smartQueue != nil {
+		s.smartQueue.SetEnabled(enabled)
+	}
+	st := s.playback.SetAutoplayEnabled(enabled)
+	s.savePlaybackPrefs(context.Background(), st)
+	return st
+}
+
+// DismissRecommendation records negative feedback for a recommended track,
+// invalidates the recommendation cache, and removes it from the queue.
+func (s *Service) DismissRecommendation(ctx context.Context, track catalog.Track, queueIndex int) playback.State {
+	if s.recEngine != nil {
+		if fb := s.recEngine.Feedback(); fb != nil {
+			_ = fb.RecordFeedback(ctx, track, recommendations.FeedbackHide, 0, track.DurationMs, "")
+		}
+		s.recEngine.InvalidateCache()
+	}
+	return s.playback.RemoveFromQueue(queueIndex)
+}
+
+// DislikeTrack records an explicit negative preference for a track.
+func (s *Service) DislikeTrack(ctx context.Context, track catalog.Track) error {
+	if s.recEngine != nil {
+		if fb := s.recEngine.Feedback(); fb != nil {
+			if err := fb.RecordFeedback(ctx, track, recommendations.FeedbackDislike, 0, track.DurationMs, ""); err != nil {
+				return err
+			}
+		}
+		s.recEngine.InvalidateCache()
+	}
+	return nil
+}
+
 type playbackPrefs struct {
-	Volume     float64 `json:"volume"`
-	IsMuted    bool    `json:"isMuted"`
-	Shuffle    bool    `json:"shuffle"`
-	Repeat     string  `json:"repeat"`
-	Transition string  `json:"transition"`
+	Volume          float64 `json:"volume"`
+	IsMuted         bool    `json:"isMuted"`
+	Shuffle         bool    `json:"shuffle"`
+	Repeat          string  `json:"repeat"`
+	Transition      string  `json:"transition"`
+	AutoplayEnabled *bool   `json:"autoplayEnabled,omitempty"`
 }
 
 func (s *Service) savePlaybackPrefs(ctx context.Context, st playback.State) {
 	if s.repo == nil {
 		return
 	}
+	ap := st.AutoplayEnabled
 	p := playbackPrefs{
-		Volume:     st.Volume,
-		IsMuted:    st.IsMuted,
-		Shuffle:    st.Shuffle,
-		Repeat:     string(st.Repeat),
-		Transition: string(st.Transition),
+		Volume:          st.Volume,
+		IsMuted:         st.IsMuted,
+		Shuffle:         st.Shuffle,
+		Repeat:          string(st.Repeat),
+		Transition:      string(st.Transition),
+		AutoplayEnabled: &ap,
 	}
 	if b, err := json.Marshal(p); err == nil {
 		_ = s.repo.SetSetting(ctx, "playback_prefs", string(b))
@@ -827,6 +927,12 @@ func (s *Service) restorePlaybackPrefs(ctx context.Context) {
 	}
 	if p.Transition != "" {
 		s.playback.SetTransitionMode(playback.TransitionMode(p.Transition))
+	}
+	if p.AutoplayEnabled != nil {
+		if s.smartQueue != nil {
+			s.smartQueue.SetEnabled(*p.AutoplayEnabled)
+		}
+		s.playback.SetAutoplayEnabled(*p.AutoplayEnabled)
 	}
 }
 
@@ -885,6 +991,10 @@ func (s *Service) ToggleLikeTrack(ctx context.Context, track catalog.Track) (cat
 	}
 	track.IsLiked = nextLiked
 	s.playback.SyncLikedTrack(track)
+	if nextLiked && s.recEngine != nil && s.recEngine.Feedback() != nil {
+		_ = s.recEngine.Feedback().RecordFeedback(ctx, track, recommendations.FeedbackLike, 0, track.DurationMs, "")
+		s.recEngine.InvalidateCache()
+	}
 	return track, nil
 }
 
@@ -1039,6 +1149,9 @@ func (s *Service) AddTrackToPlaylist(ctx context.Context, playlistID string, tra
 	}
 	if err := s.repo.UpsertTrack(ctx, track); err != nil {
 		return err
+	}
+	if s.recEngine != nil && s.recEngine.Feedback() != nil {
+		_ = s.recEngine.Feedback().RecordFeedback(ctx, track, recommendations.FeedbackAddPlaylist, 0, track.DurationMs, "")
 	}
 	return s.repo.AddTrackToPlaylist(ctx, playlistID, track.ID)
 }
@@ -1215,6 +1328,9 @@ func (s *Service) HandleSystemWake() {
 
 // Shutdown cleanly closes the audio engine, Rust Media Core, streaming adapter, and database.
 func (s *Service) Shutdown() {
+	if s.smartQueue != nil {
+		s.smartQueue.CancelInFlight()
+	}
 	s.playback.Close()
 	if s.engine != nil {
 		_ = s.engine.Close()

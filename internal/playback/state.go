@@ -30,6 +30,12 @@ const (
 	TransitionFlow      TransitionMode = "flow"
 )
 
+// QueueItemMeta records provenance and recommendation context for a queue entry.
+type QueueItemMeta struct {
+	Source string `json:"source"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // State is the authoritative snapshot of playback and queue state owned by Go.
 type State struct {
 	Status           Status          `json:"status"`
@@ -42,7 +48,10 @@ type State struct {
 	Repeat           RepeatMode      `json:"repeat"`
 	Transition       TransitionMode  `json:"transition"`
 	Queue            []catalog.Track `json:"queue"`
+	QueueMeta        []QueueItemMeta `json:"queueMeta,omitempty"`
 	QueueIndex       int             `json:"queueIndex"`
+	AutoplayEnabled  bool            `json:"autoplayEnabled"`
+	AutoplayStatus   string          `json:"autoplayStatus,omitempty"`
 	AudioEngineReady bool            `json:"audioEngineReady"`
 	Buffering        bool            `json:"buffering"`
 	LastError        string          `json:"lastError,omitempty"`
@@ -57,7 +66,10 @@ func DefaultState() State {
 		Repeat:           RepeatOff,
 		Transition:       TransitionFlow,
 		Queue:            []catalog.Track{},
+		QueueMeta:        []QueueItemMeta{},
 		QueueIndex:       -1,
+		AutoplayEnabled:  true,
+		AutoplayStatus:   "idle",
 		AudioEngineReady: false,
 	}
 }

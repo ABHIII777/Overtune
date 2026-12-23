@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Sparkles, ThumbsDown, X } from "lucide-react";
 import type { Track } from "../../../services/overtuneClient";
 import { formatDuration, highResArtwork } from "../../../utils/format";
 
@@ -9,9 +9,12 @@ interface QueueTrackProps {
   realIndex: number;
   isFirst: boolean;
   isLast: boolean;
+  isRecommended?: boolean;
+  recommendReason?: string;
   onPlay: (realIndex: number) => void;
   onMove: (fromRealIndex: number, toRealIndex: number) => void;
   onRemove: (realIndex: number) => void;
+  onDismissRecommendation?: (realIndex: number) => void;
 }
 
 export function QueueTrack({
@@ -20,9 +23,12 @@ export function QueueTrack({
   realIndex,
   isFirst,
   isLast,
+  isRecommended,
+  recommendReason,
   onPlay,
   onMove,
   onRemove,
+  onDismissRecommendation,
 }: QueueTrackProps) {
   const [dragOver, setDragOver] = useState(false);
 
@@ -72,9 +78,20 @@ export function QueueTrack({
         onClick={() => onPlay(realIndex)}
         className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995]"
       >
-        <p className="truncate text-sm font-medium text-[#F2E9DF] group-hover:text-white">
-          {track.title}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="truncate text-sm font-medium text-[#F2E9DF] group-hover:text-white">
+            {track.title}
+          </p>
+          {isRecommended && (
+            <span
+              title={recommendReason || "Recommended by Overtune Smart Queue"}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E9B995]/25 bg-[#E9B995]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#E9B995]"
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              Recommended
+            </span>
+          )}
+        </div>
         <p className="font-artist truncate text-xs text-[#92908D]">{track.artistName}</p>
       </button>
 
@@ -101,6 +118,17 @@ export function QueueTrack({
         >
           <ArrowDown className="h-3.5 w-3.5" />
         </button>
+        {onDismissRecommendation && (
+          <button
+            type="button"
+            onClick={() => onDismissRecommendation(realIndex)}
+            title="Dismiss recommendation"
+            aria-label={`Dismiss recommendation ${track.title}`}
+            className="rounded p-1 text-zinc-500 opacity-0 transition hover:bg-white/10 hover:text-amber-300 group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <ThumbsDown className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onRemove(realIndex)}
