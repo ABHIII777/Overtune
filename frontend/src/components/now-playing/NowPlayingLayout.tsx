@@ -103,7 +103,7 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
           <img
             src={art}
             alt=""
-            className="h-full w-full scale-125 object-cover opacity-[0.14] blur-3xl saturate-150 transition-opacity duration-700"
+            className="h-full w-full object-contain opacity-[0.12] blur-3xl transition-opacity duration-700"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[var(--surface-base)]/60 via-[var(--surface-base)]/75 to-[var(--surface-base)]" />
         </div>

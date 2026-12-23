@@ -178,12 +178,12 @@ export function Sidebar() {
                     : "text-[#9E948E] hover:bg-white/[0.03] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <span className="h-[44px] w-[44px] shrink-0 overflow-hidden rounded-[6px] bg-[var(--surface-elevated)] ring-1 ring-white/[0.05]">
+                <span className="h-[44px] w-[44px] shrink-0 overflow-hidden rounded-[6px] bg-black ring-1 ring-white/[0.05]">
                   {art ? (
                     <img
                       src={art}
                       alt=""
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
                     <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
@@ -229,11 +229,11 @@ export function Sidebar() {
           aria-expanded={menuOpen}
           className="wails-no-drag group flex w-full items-center gap-[9px] rounded-[10px] text-left"
         >
-          <span className="h-[46px] w-[46px] shrink-0 overflow-hidden rounded-full bg-[var(--surface-elevated)] ring-1 ring-white/[0.1]">
+          <span className="h-[46px] w-[46px] shrink-0 overflow-hidden rounded-full bg-black ring-1 ring-white/[0.1]">
             <img
               src={avatarSrc}
               alt="madebyadah"
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
             />
           </span>
           <span className="min-w-0 flex-1 truncate pr-[6px] text-[14px] font-semibold text-[#D8CDC6] transition group-hover:text-[var(--text-primary)]">
