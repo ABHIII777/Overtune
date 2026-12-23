@@ -4,6 +4,7 @@ frontend/dist
 frontend/node_modules
 streaming-adapter/build
 streaming-adapter/.gradle
+rust-media-core/target
 build/linux/appimage/build
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 # Mobile generated (per-machine; overlays hold absolute paths)
