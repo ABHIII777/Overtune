@@ -56,11 +56,27 @@
     --accent-soft: #f6e7d8;
     --accent-foreground: #1a120d;
     --accent-active-bg: #2a1c15;
-    --font-display: "Cormorant Garamond", "Didot", "Bodoni MT", "Playfair Display",
+    --font-ui: "DM Sans", "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+      "Segoe UI", sans-serif;
+    --font-editorial: "Playfair Display", "Cormorant Garamond", Georgia,
+      "Times New Roman", serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    /* Protected Home Hero typography tokens ("São Paulo" + script artist) */
+    --font-display: "Cormorant Garamond", "Didot", "Bodoni MT",
       Georgia, "Times New Roman", serif;
     --font-script: "Mrs Saint Delafield", "Snell Roundhand", "Bradley Hand", cursive;
-    --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text",
-      "Segoe UI", sans-serif;
+    --font-sans: var(--font-ui);
+
+    /* Typography scale */
+    --text-xs: 0.6875rem;   /* 11px */
+    --text-sm: 0.8125rem;   /* 13px */
+    --text-base: 0.9375rem; /* 15px */
+    --text-lg: 1rem;        /* 16px */
+    --text-xl: 1.25rem;     /* 20px */
+    --text-2xl: 1.5rem;     /* 24px */
+    --text-3xl: 2rem;       /* 32px */
+    --text-4xl: 2.375rem;   /* 38px */
+    --text-hero: 3.25rem;   /* 52px */
     color-scheme: dark;
   }
 
@@ -80,11 +96,25 @@
     --accent-soft: #f3e2d2;
     --accent-foreground: #ffffff;
     --accent-active-bg: #ecdccd;
-    --font-display: "Cormorant Garamond", "Didot", "Bodoni MT", "Playfair Display",
+    --font-ui: "DM Sans", "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+      "Segoe UI", sans-serif;
+    --font-editorial: "Playfair Display", "Cormorant Garamond", Georgia,
+      "Times New Roman", serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --font-display: "Cormorant Garamond", "Didot", "Bodoni MT",
       Georgia, "Times New Roman", serif;
     --font-script: "Mrs Saint Delafield", "Snell Roundhand", "Bradley Hand", cursive;
-    --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text",
-      "Segoe UI", sans-serif;
+    --font-sans: var(--font-ui);
+
+    --text-xs: 0.6875rem;
+    --text-sm: 0.8125rem;
+    --text-base: 0.9375rem;
+    --text-lg: 1rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.5rem;
+    --text-3xl: 2rem;
+    --text-4xl: 2.375rem;
+    --text-hero: 3.25rem;
     color-scheme: light;
   }
 
@@ -228,6 +258,39 @@ html.light .m-vinyl-arc {
 
 .m-see-all:hover {
   color: var(--accent-primary);
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.type-page-title {
+  font-family: var(--font-editorial);
+  font-size: clamp(2rem, 3vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.type-section-heading {
+  font-family: var(--font-ui);
+  font-size: clamp(1.25rem, 1.8vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.type-eyebrow {
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
 /* ------------------------------------------------------------------ */

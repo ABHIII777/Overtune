@@ -76,7 +76,7 @@ export function ProgressBar({
         />
       </div>
 
-      <div className="flex items-center justify-between text-[11px] font-medium tabular-nums text-zinc-400">
+      <div className="font-mono-tech flex items-center justify-between text-[11px] font-normal text-zinc-400">
         <span>{formatDuration(elapsedMs)}</span>
         <span className="text-zinc-500">
           {isBuffering

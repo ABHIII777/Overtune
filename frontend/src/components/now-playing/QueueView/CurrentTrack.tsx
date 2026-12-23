@@ -49,7 +49,7 @@ export function CurrentTrack({
         <span className="rounded-full bg-[#E9B995]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#E9B995]">
           {isBuffering ? "Buffering" : isPlaying ? "Playing" : "Paused"}
         </span>
-        <span className="text-xs tabular-nums text-[#92908D]">
+        <span className="font-mono-tech text-xs text-[#92908D]">
           {formatDuration(track.durationMs)}
         </span>
       </div>

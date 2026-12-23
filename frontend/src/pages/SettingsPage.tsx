@@ -66,7 +66,7 @@ export function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6 p-6 pb-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="type-page-title">Settings</h1>
         <p className="mt-1 text-xs text-zinc-500">
           {info ? `${info.name} v${info.version} · ${info.phase}` : "Overtune"}
         </p>

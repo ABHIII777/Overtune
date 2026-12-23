@@ -293,7 +293,7 @@ export function PlayerBar() {
                 className="m-seek-input"
               />
             </div>
-            <div className="pointer-events-none absolute inset-x-0 top-[56px] flex items-center justify-between text-[11px] leading-none tabular-nums text-[#8E8580]">
+            <div className="font-mono-tech pointer-events-none absolute inset-x-0 top-[56px] flex items-center justify-between text-[11px] leading-none text-[#8E8580]">
               <span className="-ml-[2px]">{formatDuration(elapsedMs)}</span>
               <span className="-mr-[3px]">{formatDuration(duration)}</span>
             </div>

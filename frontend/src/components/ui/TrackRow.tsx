@@ -164,7 +164,7 @@ export function TrackRow({
             {track.title}
           </button>
           {track.bpm ? (
-            <span className="hidden rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400 sm:inline-block">
+            <span className="font-mono-tech hidden rounded bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-zinc-400 sm:inline-block">
               {track.bpm} BPM
             </span>
           ) : null}
@@ -308,7 +308,7 @@ export function TrackRow({
           </button>
         )}
 
-        <span className="w-11 text-right text-xs tabular-nums text-zinc-500">
+        <span className="font-mono-tech w-11 text-right text-xs text-zinc-500">
           {formatDuration(track.durationMs)}
         </span>
       </div>

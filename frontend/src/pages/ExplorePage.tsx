@@ -51,7 +51,7 @@ export function ExplorePage() {
           <Compass className="h-3.5 w-3.5" />
           Explore
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+        <h1 className="type-page-title mt-1">
           Moods, Genres & Charts
         </h1>
       </header>

@@ -122,7 +122,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     return (
       <div className="space-y-6 p-6 pb-10">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Local Music</h1>
+          <h1 className="type-page-title">Local Music</h1>
           <p className="mt-1 text-xs text-zinc-500">
             Index MP3, FLAC, WAV, AAC, M4A, OGG, Opus, and ALAC folders into SQLite.
           </p>
@@ -190,7 +190,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     return (
       <div className="space-y-6 p-6 pb-10">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Playlists</h1>
+          <h1 className="type-page-title">Playlists</h1>
           <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
         </div>
 
@@ -240,7 +240,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     return (
       <div className="space-y-6 p-6 pb-10">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Saved Albums</h1>
+          <h1 className="type-page-title">Saved Albums</h1>
           <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
         </div>
         {loadingAlbums ? (
@@ -271,7 +271,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     return (
       <div className="space-y-6 p-6 pb-10">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Followed Artists</h1>
+          <h1 className="type-page-title">Followed Artists</h1>
           <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
         </div>
         {loadingArtists ? (
@@ -316,7 +316,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   return (
     <div className="space-y-6 p-6 pb-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{TITLES[mode]}</h1>
+        <h1 className="type-page-title">{TITLES[mode]}</h1>
         <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
       </div>
 

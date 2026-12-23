@@ -95,7 +95,7 @@ export function QueueTrack({
         <p className="font-artist truncate text-xs text-[#92908D]">{track.artistName}</p>
       </button>
 
-      <span className="text-xs tabular-nums text-zinc-500">
+      <span className="font-mono-tech text-xs text-zinc-500">
         {formatDuration(track.durationMs)}
       </span>
 

@@ -568,7 +568,7 @@ export function HomePage() {
                       </button>
                     </div>
 
-                    <span className="mr-[15px] w-[34px] shrink-0 text-right text-[12.5px] tracking-[0.01em] tabular-nums text-[#817A76]">
+                    <span className="font-mono-tech mr-[15px] w-[38px] shrink-0 text-right text-[11.5px] tracking-[0.01em] text-[#817A76]">
                       {track.durationMs > 0
                         ? formatDuration(track.durationMs)
                         : "--:--"}
