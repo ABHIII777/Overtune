@@ -19,6 +19,7 @@ import (
 	"overtune/internal/catalog"
 	"overtune/internal/library"
 	"overtune/internal/lyrics"
+	"overtune/internal/mediacore"
 	darwinaudio "overtune/internal/platform/darwin/audio"
 	darwinsecurity "overtune/internal/platform/darwin/security"
 	"overtune/internal/playback"
@@ -53,8 +54,9 @@ type Service struct {
 	repo     *repositories.LibraryRepository
 	scanner  *library.Scanner
 	artwork  *library.ArtworkCache
-	lyrics   *lyrics.Service
-	engine   *playback.Engine
+	lyrics    *lyrics.Service
+	engine    *playback.Engine
+	mediaCore *mediacore.MediaCore
 
 	streamMu        sync.Mutex
 	streamCache     map[string]catalog.MediaSource
@@ -138,17 +140,30 @@ func newServiceWithDeps(
 		lyricsSvc = lyrics.NewService(db)
 	}
 
+	var mc *mediacore.MediaCore
+	if dbPath != "" && dbPath != ":memory:" {
+		baseDir := filepath.Dir(dbPath)
+		if c, mErr := mediacore.New(mediacore.Config{
+			CacheDir:   filepath.Join(baseDir, "rust_audio_cache"),
+			DBPath:     filepath.Join(baseDir, "rust_cache_meta.db"),
+			FFmpegPath: locateBinary("ffmpeg"),
+		}); mErr == nil {
+			mc = c
+		}
+	}
+
 	svc := &Service{
-		catalog:     catalogSvc,
-		yt:          ytProv,
-		ytClient:    ytClient,
-		playback:    playbackController,
-		db:          db,
-		dbErr:       dbErrMsg,
-		repo:        repo,
-		scanner:     scanner,
-		artwork:     artCache,
-		lyrics:      lyricsSvc,
+		catalog:         catalogSvc,
+		yt:              ytProv,
+		ytClient:        ytClient,
+		playback:        playbackController,
+		db:              db,
+		dbErr:           dbErrMsg,
+		repo:            repo,
+		scanner:         scanner,
+		artwork:         artCache,
+		lyrics:          lyricsSvc,
+		mediaCore:       mc,
 		streamCache:     make(map[string]catalog.MediaSource),
 		fullStreamCache: make(map[string]catalog.MediaSource),
 	}
@@ -171,6 +186,13 @@ func newServiceWithDeps(
 		playbackController.SetHistoryRecorder(func(ctx context.Context, track catalog.Track) {
 			_ = repo.UpsertTrack(ctx, track)
 			_ = repo.RecordHistory(ctx, track.ID)
+			if svc.mediaCore != nil {
+				dur := track.DurationMs
+				if dur <= 0 {
+					dur = 180_000
+				}
+				_, _ = svc.mediaCore.RecordPlayProgress(track.ID, dur, dur)
+			}
 		})
 		if q, idx, err := repo.LoadQueue(context.Background()); err == nil && len(q) > 0 {
 			playbackController.RestoreQueue(q, idx)
@@ -212,6 +234,15 @@ func (s *Service) resolveStream(ctx context.Context, track catalog.Track, forceR
 			return playback.ResolvedStream{}, err
 		}
 		return playback.ResolvedStream{URL: p}, nil
+	}
+
+	if s.mediaCore != nil {
+		if cachedPath, ok := s.mediaCore.GetCachedPath(track.ID); ok && cachedPath != "" {
+			return playback.ResolvedStream{
+				URL:        cachedPath,
+				DurationMs: track.DurationMs,
+			}, nil
+		}
 	}
 
 	if s.catalog == nil && locateBinary("yt-dlp") == "yt-dlp" {
@@ -1154,17 +1185,41 @@ func (s *Service) GetStreamingAuthStatus(ctx context.Context) youtube.AuthStatus
 	return st
 }
 
+func (s *Service) GetAudioCacheStats() mediacore.CacheStats {
+	if s.mediaCore == nil {
+		return mediacore.CacheStats{}
+	}
+	st, err := s.mediaCore.CacheStats()
+	if err != nil {
+		return mediacore.CacheStats{}
+	}
+	return st
+}
+
+func (s *Service) ClearAudioCache() error {
+	if s.mediaCore == nil {
+		return nil
+	}
+	return s.mediaCore.ClearCache()
+}
+
 func (s *Service) HandleSystemWake() {
 	if s.engine != nil {
 		s.engine.HandleSystemWake()
 	}
+	if s.mediaCore != nil {
+		s.mediaCore.HandleWake()
+	}
 }
 
-// Shutdown cleanly closes the audio engine, streaming adapter, and database.
+// Shutdown cleanly closes the audio engine, Rust Media Core, streaming adapter, and database.
 func (s *Service) Shutdown() {
 	s.playback.Close()
 	if s.engine != nil {
 		_ = s.engine.Close()
+	}
+	if s.mediaCore != nil {
+		_ = s.mediaCore.Close()
 	}
 	if s.ytClient != nil {
 		_ = s.ytClient.Close()
