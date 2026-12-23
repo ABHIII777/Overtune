@@ -12,6 +12,7 @@ import {
 import { overtuneClient, type Track } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
+import { openArtistPage } from "../utils/artistNav";
 import { formatDuration, highResArtwork } from "../utils/format";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 import {
@@ -35,21 +36,6 @@ const WAVEFORM_BARS: Array<[number, number, number]> = [
   [237, 4, 17], [243, 4, 10], [250, 4, 10], [258, 3, 7],
 ];
 
-/** Curated card copy line breaks so the five cards wrap like the reference. */
-const CARD_TITLE_BREAKS: Record<string, string> = {
-  "Acoustic Mornings": "Acoustic\nMornings",
-  "Midnight Memories": "Midnight\nMemories",
-  "Good Vibes": "Good\nVibes",
-};
-
-const CARD_DESC_BREAKS: Record<string, string> = {
-  "Chill songs for city nights": "Chill songs for\ncity nights",
-  "Songs that hit different": "Songs that\nhit different",
-  "Soft, calm & beautiful": "Soft, calm &\nbeautiful",
-  "Nostalgic tunes for the soul": "Nostalgic tunes\nfor the soul",
-  "Feel good playlist": "Feel good\nplaylist",
-};
-
 const FALLBACK_HERO_META = {
   likes: "2.4M",
   genre: "Indie Pop",
@@ -72,6 +58,11 @@ export function HomePage() {
   const { data: home, isLoading } = useQuery({
     queryKey: ["catalog", "home"],
     queryFn: () => overtuneClient.getHome(),
+  });
+
+  const { data: explore } = useQuery({
+    queryKey: ["catalog", "explore"],
+    queryFn: () => overtuneClient.getExplore(),
   });
 
   useEffect(() => {
@@ -154,8 +145,12 @@ export function HomePage() {
     CURATED_RECENT_TRACKS,
     5,
   );
+  const popularSource =
+    explore?.topTracks && explore.topTracks.length > 0
+      ? explore.topTracks
+      : quickPicks;
   const popularTracks = withCuratedFallback(
-    quickPicks,
+    popularSource,
     CURATED_POPULAR_TRACKS,
     4,
   );
@@ -179,13 +174,13 @@ export function HomePage() {
             type="button"
             onClick={() => navigate("now-playing")}
             aria-label="Open now playing view"
-            className="m-hero-cover group relative z-10 shrink-0 bg-[var(--surface-card)] text-left ring-1 ring-white/[0.06]"
+            className="m-hero-cover group relative z-10 shrink-0 bg-black text-left ring-1 ring-white/[0.06]"
           >
             {heroArt ? (
               <img
                 src={heroArt}
                 alt={heroTrack.albumTitle || heroTrack.title}
-                className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.035]"
+                className="h-full w-full object-contain transition-transform duration-700 group-hover:scale-[1.02]"
               />
             ) : (
               <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
@@ -200,19 +195,15 @@ export function HomePage() {
               {heroTrack.title}
             </h1>
 
-            {heroTrack.artistId ? (
-              <button
-                type="button"
-                onClick={() => navigate("artist", heroTrack.artistId)}
-                className="m-hero-artist mt-[11px] max-w-none text-left whitespace-nowrap transition hover:text-[var(--accent-primary)]"
-              >
-                {heroTrack.artistName}
-              </button>
-            ) : (
-              <span className="m-hero-artist mt-[11px] max-w-none whitespace-nowrap">
-                {heroTrack.artistName}
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() =>
+                void openArtistPage(heroTrack.artistId, heroTrack.artistName)
+              }
+              className="m-hero-artist mt-[11px] max-w-none text-left whitespace-nowrap transition hover:text-[var(--accent-primary)] hover:underline"
+            >
+              {heroTrack.artistName}
+            </button>
 
             <div className="-mt-[6px] flex items-center gap-[10px] text-[13px] text-[#948B86]">
               <Heart
@@ -388,38 +379,29 @@ export function HomePage() {
                       navigate("playlist", playlist.id);
                     }
                   }}
-                  className="m-card group relative cursor-pointer overflow-hidden rounded-[12px] bg-[var(--surface-card)] ring-1 ring-white/[0.06] transition duration-300 hover:ring-[#F0B994]/30"
+                  className="m-card group relative flex cursor-pointer flex-col overflow-hidden rounded-[12px] bg-[#121212] ring-1 ring-white/[0.06] transition duration-300 hover:ring-[#F0B994]/30"
                 >
-                  {art ? (
-                    <img
-                      src={art}
-                      alt={playlist.title}
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-[var(--text-muted)]">
-                      <Disc3 strokeWidth={1.2} className="h-8 w-8" />
-                    </div>
-                  )}
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-[linear-gradient(180deg,rgba(10,8,7,0)_0%,rgba(10,8,7,0.18)_38%,rgba(10,8,7,0.78)_78%,rgba(10,8,7,0.94)_100%)]"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-[8px] pr-[22px] pb-[14px] pl-[14px]">
+                  <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+                    {art ? (
+                      <img
+                        src={art}
+                        alt={playlist.title}
+                        className="h-full w-full object-contain transition-transform duration-700 group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                        <Disc3 strokeWidth={1.2} className="h-8 w-8" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-end justify-between gap-[8px] bg-[#121212] px-[14px] py-[10px]">
                     <div className="min-w-0 flex-1">
-                      <p className="whitespace-pre-line text-[15px] leading-[19px] font-semibold text-[#F5EDE7]">
-                        {CARD_TITLE_BREAKS[playlist.title] ?? playlist.title}
+                      <p className="truncate text-[14px] leading-[18px] font-semibold text-[#F5EDE7]">
+                        {playlist.title}
                       </p>
                       {playlist.description && (
-                        <p
-                          className={`whitespace-pre-line text-[11.5px] leading-[17px] text-[#9E948E] ${
-                            CARD_TITLE_BREAKS[playlist.title]
-                              ? "mt-[3px]"
-                              : "mt-[8px]"
-                          }`}
-                        >
-                          {CARD_DESC_BREAKS[playlist.description] ??
-                            playlist.description}
+                        <p className="mt-[2px] truncate text-[11px] leading-[15px] text-[#9E948E]">
+                          {playlist.description}
                         </p>
                       )}
                     </div>
@@ -465,13 +447,13 @@ export function HomePage() {
                       type="button"
                       aria-label={`Play ${track.title}`}
                       onClick={() => playFromList(track, recentlyPlayed)}
-                      className="relative block aspect-[114/110] w-full overflow-hidden rounded-[10px] bg-[var(--surface-card)] ring-1 ring-white/[0.05]"
+                      className="relative block aspect-[114/110] w-full overflow-hidden rounded-[10px] bg-black ring-1 ring-white/[0.05]"
                     >
                       {art ? (
                         <img
                           src={art}
                           alt={track.albumTitle || track.title}
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+                          className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                       ) : (
                         <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
@@ -498,9 +480,15 @@ export function HomePage() {
                     >
                       {track.title}
                     </button>
-                    <p className="mt-[2px] truncate pl-[1px] text-[12px] leading-[15px] text-[#827A75]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void openArtistPage(track.artistId, track.artistName)
+                      }
+                      className="mt-[2px] block w-full truncate pl-[1px] text-left text-[12px] leading-[15px] text-[#827A75] transition hover:text-[var(--accent-primary)] hover:underline"
+                    >
                       {track.artistName}
-                    </p>
+                    </button>
                   </div>
                 );
               })}
@@ -511,7 +499,10 @@ export function HomePage() {
 
           <section aria-label="Popular tracks" className="min-w-0">
             <div className="flex h-[24px] items-center justify-between">
-              <h2 className="m-section-title">Popular tracks</h2>
+              <div className="flex items-baseline gap-2">
+                <h2 className="m-section-title">Popular tracks</h2>
+                <span className="text-[11px] text-[#7B7470]">Most streamed this year</span>
+              </div>
               <button
                 type="button"
                 onClick={() => navigate("explore")}
@@ -537,13 +528,13 @@ export function HomePage() {
                       type="button"
                       aria-label={`Play ${track.title}`}
                       onClick={() => playFromList(track, popularTracks)}
-                      className="relative h-9 w-9 shrink-0 overflow-hidden rounded-[6px] bg-[var(--surface-card)] ring-1 ring-white/[0.05]"
+                      className="relative h-9 w-9 shrink-0 overflow-hidden rounded-[6px] bg-black ring-1 ring-white/[0.05]"
                     >
                       {art ? (
                         <img
                           src={art}
                           alt={track.albumTitle || track.title}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
                         <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
@@ -566,9 +557,15 @@ export function HomePage() {
                       >
                         {track.title}
                       </button>
-                      <p className="mt-[3px] truncate text-[12px] leading-[14px] text-[#7B7470]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openArtistPage(track.artistId, track.artistName)
+                        }
+                        className="mt-[3px] block w-full truncate text-left text-[12px] leading-[14px] text-[#7B7470] transition hover:text-[var(--accent-primary)] hover:underline"
+                      >
                         {track.artistName}
-                      </p>
+                      </button>
                     </div>
 
                     <span className="mr-[15px] w-[34px] shrink-0 text-right text-[12.5px] tracking-[0.01em] tabular-nums text-[#817A76]">
