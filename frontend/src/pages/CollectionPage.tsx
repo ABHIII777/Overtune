@@ -110,7 +110,7 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
         <img
           src={highResArtwork(data.artworkUrl)}
           alt={data.title}
-          className="h-44 w-44 shrink-0 rounded-xl object-cover shadow-2xl ring-1 ring-white/10"
+          className="h-44 w-44 shrink-0 rounded-xl bg-black object-contain shadow-2xl ring-1 ring-white/10"
         />
         <div className="space-y-3">
           <p className="text-xs font-semibold uppercase tracking-widest text-sky-400">

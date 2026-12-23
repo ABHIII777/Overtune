@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { overtuneClient, type Track } from "../../services/overtuneClient";
 import { formatDuration, highResArtwork } from "../../utils/format";
+import { openArtistPage } from "../../utils/artistNav";
 
 interface TrackRowProps {
   track: Track;
@@ -125,12 +126,12 @@ export function TrackRow({
         type="button"
         onClick={() => onPlay(track)}
         aria-label={`Play ${track.title}`}
-        className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-zinc-900"
+        className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-black"
       >
         <img
           src={highResArtwork(track.artworkUrl)}
           alt={track.albumTitle}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-contain"
         />
         <span
           className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
@@ -169,7 +170,17 @@ export function TrackRow({
           ) : null}
         </div>
         <p className="truncate text-xs text-zinc-400">
-          {track.artistName} · {track.albumTitle}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void openArtistPage(track.artistId, track.artistName);
+            }}
+            className="font-artist hover:text-[#E9B995] hover:underline"
+          >
+            {track.artistName}
+          </button>
+          {track.albumTitle ? ` · ${track.albumTitle}` : ""}
         </p>
       </div>
 

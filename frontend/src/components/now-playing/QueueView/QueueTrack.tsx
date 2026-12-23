@@ -64,7 +64,7 @@ export function QueueTrack({
       <img
         src={highResArtwork(track.artworkUrl)}
         alt={track.albumTitle}
-        className="h-9 w-9 shrink-0 rounded-md object-cover bg-zinc-900"
+        className="h-9 w-9 shrink-0 rounded-md object-contain bg-black"
       />
 
       <button

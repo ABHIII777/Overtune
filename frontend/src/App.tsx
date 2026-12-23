@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Search, Settings, Sparkles } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react";
 import { Sidebar } from "./components/navigation/Sidebar";
 import { PlayerBar } from "./components/player/PlayerBar";
 import { HomePage } from "./pages/HomePage";
@@ -34,6 +34,7 @@ function MainView() {
   const goBack = useUIStore((s) => s.goBack);
   const goForward = useUIStore((s) => s.goForward);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -101,108 +102,124 @@ function MainView() {
       ? "now-playing-shell"
       : `${activePage}-${selectedId ?? ""}`;
 
+  const isNowPlayingActive =
+    activePage === "now-playing" ||
+    activePage === "queue" ||
+    activePage === "lyrics";
+
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--surface-base)] text-[var(--text-primary)]">
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar />
-        <main className="relative flex flex-1 flex-col overflow-hidden bg-[var(--surface-base)]">
-          <header className="wails-drag flex h-14 w-full shrink-0 items-center justify-between gap-4 px-6">
-            <div className="wails-no-drag flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={goBack}
-                disabled={historyIndex <= 0}
-                aria-label="Go back"
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.08] bg-[#141414] text-[#92908D] transition hover:border-white/[0.16] hover:text-[#F2E9DF] disabled:opacity-35"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={goForward}
-                disabled={historyIndex >= historyLength - 1}
-                aria-label="Go forward"
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.08] bg-[#141414] text-[#92908D] transition hover:border-white/[0.16] hover:text-[#F2E9DF] disabled:opacity-35"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="wails-no-drag flex items-center gap-2.5">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  navigate("search");
-                }}
-                className="relative hidden sm:block"
-              >
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#686664]" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    if (activePage !== "search" && e.target.value.trim().length > 0) {
-                      navigate("search");
-                    }
-                  }}
-                  onFocus={() => {
-                    if (activePage !== "search") navigate("search");
-                  }}
-                  placeholder="Search songs, artists, playlists..."
-                  aria-label="Quick search"
-                  className="h-8 w-64 rounded-full border border-white/[0.08] bg-[#141414] pr-3 pl-8 text-xs text-[#F2E9DF] placeholder-[#686664] transition focus:w-72 focus:border-[#E9B995]/45 focus:outline-none"
-                />
-              </form>
-
-              <button
-                type="button"
-                onClick={() => navigate("now-playing")}
-                aria-label="Open Now Playing"
-                title="Now Playing"
-                className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                  activePage === "now-playing" ||
-                  activePage === "queue" ||
-                  activePage === "lyrics"
-                    ? "border-[#E9B995]/50 bg-[#E9B995]/15 text-[#E9B995]"
-                    : "border-white/[0.08] bg-[#141414] text-[#92908D] hover:text-[#F2E9DF]"
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate("settings")}
-                aria-label="Open settings"
-                title="Settings"
-                className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                  activePage === "settings"
-                    ? "border-[#E9B995]/50 bg-[#E9B995]/15 text-[#E9B995]"
-                    : "border-white/[0.08] bg-[#141414] text-[#92908D] hover:text-[#F2E9DF]"
-                }`}
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </header>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={viewKey}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
-                className="h-full"
-              >
-                {renderPage()}
-              </motion.div>
-            </AnimatePresence>
+    <div className="flex h-screen w-screen overflow-hidden bg-[var(--surface-base)] text-[var(--text-primary)]">
+      <Sidebar />
+      <main className="m-app-bg relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="wails-drag relative z-30 flex h-[92px] w-full shrink-0 items-center justify-between pr-[52px] pl-[37px] pt-[8px]">
+          <div className="wails-no-drag flex -translate-y-[2px] items-center gap-[10px]">
+            <button
+              type="button"
+              onClick={goBack}
+              disabled={historyIndex <= 0}
+              aria-label="Go back"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.015] text-[#A69D97] transition hover:border-[var(--border-strong)] hover:bg-white/[0.05] hover:text-[var(--text-primary)] disabled:opacity-50"
+            >
+              <ChevronLeft strokeWidth={1.7} className="h-[23px] w-[23px]" />
+            </button>
+            <button
+              type="button"
+              onClick={goForward}
+              disabled={historyIndex >= historyLength - 1}
+              aria-label="Go forward"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.015] text-[#A69D97] transition hover:border-[var(--border-strong)] hover:bg-white/[0.05] hover:text-[var(--text-primary)] disabled:opacity-50"
+            >
+              <ChevronRight strokeWidth={1.7} className="h-[23px] w-[23px]" />
+            </button>
           </div>
-        </main>
-      </div>
-      <PlayerBar />
+
+          <div className="wails-no-drag flex items-center gap-[27px]">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                navigate("search");
+              }}
+              className="relative mr-[4px] hidden sm:block"
+            >
+              <Search
+                strokeWidth={1.6}
+                className="pointer-events-none absolute top-1/2 left-[18px] h-[22px] w-[22px] -translate-y-[calc(50%+1px)] text-[#817974]"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (activePage !== "search" && e.target.value.trim().length > 0) {
+                    navigate("search");
+                  }
+                }}
+                onFocus={() => {
+                  if (activePage !== "search") navigate("search");
+                }}
+                placeholder="Search songs, artists, playlists..."
+                aria-label="Quick search"
+                className="h-11 w-[318px] rounded-full border border-white/[0.065] bg-white/[0.028] pr-4 pb-[2px] pl-[49px] text-[13px] text-[var(--text-primary)] transition placeholder:text-[#766E69] focus:border-[var(--accent-primary)]/45 focus:bg-white/[0.04] focus:outline-none"
+              />
+            </form>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotificationsOpen((open) => !open)}
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+                title="Notifications"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#A69C96] transition hover:bg-white/[0.045] hover:text-[var(--text-primary)]"
+              >
+                <Bell strokeWidth={1.6} className="h-[24px] w-[24px]" />
+              </button>
+              {notificationsOpen && (
+                <div className="m-anim-in absolute top-[46px] right-0 z-50 w-[248px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.55)]">
+                  <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    Notifications
+                  </p>
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                    You&apos;re all caught up. New releases from artists you
+                    follow will show up here.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate("now-playing")}
+              aria-label="Open Now Playing"
+              title="Now Playing"
+              className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${
+                isNowPlayingActive
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]"
+                  : "border-[var(--accent-primary)]/60 text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10"
+              }`}
+            >
+              <Sparkles strokeWidth={1.6} className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+        </header>
+
+        <div className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={viewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: "easeOut" }}
+              className="min-h-full"
+            >
+              {renderPage()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <PlayerBar />
+      </main>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Play, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Disc3, Play, UserCheck, UserPlus } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
 import { highResArtwork } from "../utils/format";
 import { useUIStore } from "../stores/uiStore";
@@ -14,6 +14,7 @@ interface ArtistPageProps {
 
 export function ArtistPage({ id }: ArtistPageProps) {
   const navigate = useUIStore((s) => s.navigate);
+  const goBack = useUIStore((s) => s.goBack);
   const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
 
@@ -41,43 +42,70 @@ export function ArtistPage({ id }: ArtistPageProps) {
   };
 
   if (isLoading || !artist) {
-    return <div className="p-6 text-sm text-zinc-500">Loading artist...</div>;
+    return (
+      <div className="space-y-6 p-6">
+        <div className="h-4 w-16 animate-pulse rounded bg-[#171717]" />
+        <div className="flex items-end gap-6">
+          <div className="h-40 w-40 animate-pulse rounded-xl bg-[#171717]" />
+          <div className="space-y-3">
+            <div className="h-8 w-48 animate-pulse rounded bg-[#171717]" />
+            <div className="h-4 w-80 animate-pulse rounded bg-[#171717]" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const artistTracks = artist.topTracks ?? [];
   const artistAlbums = artist.albums ?? [];
+  const artistArt = highResArtwork(artist.imageUrl);
 
   return (
     <div className="space-y-8 p-6 pb-10">
       <button
         type="button"
-        onClick={() => navigate("home")}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 transition hover:text-white"
+        onClick={goBack}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#92908D] transition hover:text-[#F2E9DF]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Back
       </button>
 
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
-        <img
-          src={highResArtwork(artist.imageUrl)}
-          alt={artist.name}
-          className="h-36 w-36 shrink-0 rounded-full object-cover shadow-2xl ring-1 ring-white/15"
-        />
-        <div className="space-y-2.5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-sky-400">
-            Artist · {artist.subscribers}
+        <div className="h-40 w-40 shrink-0 overflow-hidden rounded-xl bg-black shadow-2xl">
+          {artistArt ? (
+            <img
+              src={artistArt}
+              alt={artist.name}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-[#686664]">
+              <Disc3 className="h-12 w-12" />
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E9B995]">
+            Artist{artist.subscribers ? ` · ${artist.subscribers}` : ""}
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight">{artist.name}</h1>
-          <p className="max-w-2xl text-sm text-zinc-400">{artist.description}</p>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <h1 className="font-display font-artist text-4xl font-normal tracking-tight text-[#F2E9DF]">
+            {artist.name}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-[#92908D]">
+            {artist.description?.trim()
+              ? artist.description
+              : `${artist.name} discography and top releases on Overtune.`}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {artistTracks.length > 0 && (
               <button
                 type="button"
                 onClick={() => void playTrackData(artistTracks[0], artistTracks)}
-                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-sm font-medium text-zinc-950 transition hover:scale-[1.02]"
+                className="inline-flex items-center gap-2 rounded-full bg-[#E9B995] px-5 py-2 text-xs font-semibold text-[#090909] transition hover:bg-[#f0c7a8]"
               >
-                <Play className="h-4 w-4 fill-zinc-950" />
+                <Play className="h-3.5 w-3.5 fill-[#090909]" />
                 Play Top Tracks
               </button>
             )}
@@ -86,8 +114,8 @@ export function ArtistPage({ id }: ArtistPageProps) {
               onClick={() => void handleToggleFollow()}
               className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition ${
                 artistFollowed
-                  ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
-                  : "border-white/15 bg-white/[0.04] text-zinc-200 hover:bg-white/10"
+                  ? "border-[#E9B995]/45 bg-[#E9B995]/10 text-[#E9B995]"
+                  : "border-white/[0.12] bg-[#171717] text-[#F2E9DF] hover:bg-[#202020]"
               }`}
             >
               {artistFollowed ? (
@@ -106,9 +134,36 @@ export function ArtistPage({ id }: ArtistPageProps) {
         </div>
       </div>
 
+      {artistAlbums.length > 0 && (
+        <section>
+          <h2 className="mb-4 text-[15px] font-semibold text-[#F2E9DF]">
+            Albums & Discography
+          </h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {artistAlbums.map((album) => (
+              <AlbumCard
+                key={album.id}
+                title={album.title}
+                subtitle={
+                  album.releaseYear
+                    ? `${album.releaseYear}${album.trackCount ? ` · ${album.trackCount} tracks` : ""}`
+                    : album.trackCount
+                      ? `${album.trackCount} tracks`
+                      : "Album"
+                }
+                artworkUrl={album.artworkUrl}
+                onOpen={() => navigate("album", album.id)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       {artistTracks.length > 0 && (
         <section>
-          <h2 className="mb-3 text-base font-semibold">Popular Tracks</h2>
+          <h2 className="mb-3 text-[15px] font-semibold text-[#F2E9DF]">
+            Popular Tracks
+          </h2>
           <div className="space-y-1">
             {artistTracks.map((track, idx) => (
               <TrackRow
@@ -120,23 +175,6 @@ export function ArtistPage({ id }: ArtistPageProps) {
                 onPlay={(t) => void playTrackData(t, artistTracks)}
                 onToggleLike={() => void handleToggleLike(track)}
                 onAddToQueue={() => void addTrackDataToQueue(track)}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {artistAlbums.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-base font-semibold">Albums & EPs</h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-            {artistAlbums.map((album) => (
-              <AlbumCard
-                key={album.id}
-                title={album.title}
-                subtitle={`${album.releaseYear} · ${album.trackCount} tracks`}
-                artworkUrl={album.artworkUrl}
-                onOpen={() => navigate("album", album.id)}
               />
             ))}
           </div>

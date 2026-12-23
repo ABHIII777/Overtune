@@ -1,5 +1,6 @@
 import type { Track } from "../../../services/overtuneClient";
 import { useUIStore } from "../../../stores/uiStore";
+import { openArtistPage } from "../../../utils/artistNav";
 
 interface TrackInformationProps {
   track: Track;
@@ -20,19 +21,13 @@ export function TrackInformation({ track }: TrackInformationProps) {
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-[#92908D] lg:justify-start">
-        {track.artistId ? (
-          <button
-            type="button"
-            onClick={() => navigate("artist", track.artistId)}
-            className="font-artist truncate text-base font-normal text-[#F2E9DF]/85 transition hover:text-[#E9B995] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995]"
-          >
-            {track.artistName}
-          </button>
-        ) : (
-          <span className="font-artist truncate text-base font-normal text-[#F2E9DF]/85">
-            {track.artistName}
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={() => void openArtistPage(track.artistId, track.artistName)}
+          className="font-artist truncate text-base font-normal text-[#F2E9DF]/85 transition hover:text-[#E9B995] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995]"
+        >
+          {track.artistName}
+        </button>
 
         {track.albumTitle && (
           <>
