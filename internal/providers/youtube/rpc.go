@@ -50,6 +50,10 @@ type HealthStatus struct {
 
 // AdapterClient manages JSON-RPC communication over stdio with the Kotlin adapter.
 type AdapterClient struct {
+	javaBin string
+	jarPath string
+
+	procMu  sync.Mutex
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
 	writeMu sync.Mutex
@@ -67,37 +71,84 @@ func NewProcessClient(javaBin, jarPath string) (*AdapterClient, error) {
 	if javaBin == "" {
 		javaBin = "java"
 	}
-	cmd := exec.Command(javaBin, "-jar", jarPath)
+	c := &AdapterClient{
+		javaBin: javaBin,
+		jarPath: jarPath,
+		pending: make(map[string]chan rpcResponse),
+		done:    make(chan struct{}),
+	}
+	close(c.done) // startProcessLocked will replace with live channel
+	if err := c.restartProcess(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *AdapterClient) restartProcess() error {
+	if c.jarPath == "" {
+		return errors.New("cannot restart non-process adapter client")
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+
+	if c.closed.Load() {
+		return errors.New("streaming adapter is closed")
+	}
+
+	// Double-check if another goroutine already restarted it.
+	select {
+	case <-c.done:
+	default:
+		return nil
+	}
+
+	if c.stdin != nil {
+		_ = c.stdin.Close()
+	}
+	if c.cmd != nil && c.cmd.Process != nil {
+		_ = c.cmd.Process.Kill()
+		_ = c.cmd.Wait()
+	}
+
+	cmd := exec.Command(c.javaBin, "-jar", c.jarPath)
+	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, fmt.Errorf("stdin pipe: %w", err)
+		return fmt.Errorf("stdin pipe: %w", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("stdout pipe: %w", err)
+		return fmt.Errorf("stdout pipe: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start streaming adapter: %w", err)
+		return fmt.Errorf("start streaming adapter: %w", err)
 	}
 
-	c := NewClientWithStreams(stdin, stdout)
+	doneCh := make(chan struct{})
+	c.writeMu.Lock()
 	c.cmd = cmd
-	return c, nil
+	c.stdin = stdin
+	c.done = doneCh
+	c.writeMu.Unlock()
+
+	go c.readLoop(stdout, doneCh)
+	return nil
 }
 
 // NewClientWithStreams creates an AdapterClient from existing stdio streams (useful for testing).
 func NewClientWithStreams(stdin io.WriteCloser, stdout io.Reader) *AdapterClient {
+	done := make(chan struct{})
 	c := &AdapterClient{
 		stdin:   stdin,
 		pending: make(map[string]chan rpcResponse),
-		done:    make(chan struct{}),
+		done:    done,
 	}
-	go c.readLoop(stdout)
+	go c.readLoop(stdout, done)
 	return c
 }
 
-func (c *AdapterClient) readLoop(stdout io.Reader) {
-	defer close(c.done)
+func (c *AdapterClient) readLoop(stdout io.Reader, done chan struct{}) {
+	defer close(done)
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
 	for scanner.Scan() {
@@ -153,6 +204,23 @@ func (c *AdapterClient) Call(ctx context.Context, method string, params map[stri
 		defer cancel()
 	}
 
+	c.writeMu.Lock()
+	doneCh := c.done
+	c.writeMu.Unlock()
+
+	select {
+	case <-doneCh:
+		if c.jarPath != "" {
+			if rErr := c.restartProcess(); rErr != nil {
+				return rErr
+			}
+			c.writeMu.Lock()
+			doneCh = c.done
+			c.writeMu.Unlock()
+		}
+	default:
+	}
+
 	id := fmt.Sprintf("req-%d", c.nextID.Add(1))
 	ch := make(chan rpcResponse, 1)
 
@@ -166,14 +234,27 @@ func (c *AdapterClient) Call(ctx context.Context, method string, params map[stri
 		Method:  method,
 		Params:  params,
 	}); err != nil {
-		c.pendingMu.Lock()
-		delete(c.pending, id)
-		c.pendingMu.Unlock()
-		return err
+		if c.jarPath != "" && c.restartProcess() == nil {
+			c.writeMu.Lock()
+			doneCh = c.done
+			c.writeMu.Unlock()
+			err = c.sendRequest(rpcRequest{
+				JSONRPC: "2.0",
+				ID:      id,
+				Method:  method,
+				Params:  params,
+			})
+		}
+		if err != nil {
+			c.pendingMu.Lock()
+			delete(c.pending, id)
+			c.pendingMu.Unlock()
+			return err
+		}
 	}
 
 	select {
-	case <-c.done:
+	case <-doneCh:
 		c.pendingMu.Lock()
 		delete(c.pending, id)
 		c.pendingMu.Unlock()

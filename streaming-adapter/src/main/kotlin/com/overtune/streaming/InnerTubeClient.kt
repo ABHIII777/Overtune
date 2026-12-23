@@ -825,11 +825,11 @@ class InnerTubeClient(
         if (normalized.contains("googleusercontent.com") || normalized.contains("ggpht.com")) {
             val wRegex = Regex("=w\\d+-h\\d+[^/?&]*$")
             if (wRegex.containsMatchIn(normalized)) {
-                return wRegex.replace(normalized, "=w720-h720-l90-rj")
+                return wRegex.replace(normalized, "=w1440-h1440-l90-rj")
             }
             val sRegex = Regex("=s\\d+[^/?&]*$")
             if (sRegex.containsMatchIn(normalized)) {
-                return sRegex.replace(normalized, "=s720-c-k-c0x00ffffff-no-rj")
+                return sRegex.replace(normalized, "=s1440-c-k-c0x00ffffff-no-rj")
             }
         }
         if (normalized.contains("i.ytimg.com/vi/")) {

@@ -257,11 +257,11 @@ class AdapterTest {
     fun `upgradeArtworkUrl upgrades low-res googleusercontent and ytimg thumbnails`() {
         val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
         assertEquals(
-            "https://lh3.googleusercontent.com/abc=w720-h720-l90-rj",
+            "https://lh3.googleusercontent.com/abc=w1440-h1440-l90-rj",
             client.upgradeArtworkUrl("//lh3.googleusercontent.com/abc=w120-h120-l90-rj"),
         )
         assertEquals(
-            "https://yt3.ggpht.com/xyz=s720-c-k-c0x00ffffff-no-rj",
+            "https://yt3.ggpht.com/xyz=s1440-c-k-c0x00ffffff-no-rj",
             client.upgradeArtworkUrl("https://yt3.ggpht.com/xyz=s120-c-k-c0x00ffffff-no-rj"),
         )
         assertEquals(
