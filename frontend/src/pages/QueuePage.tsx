@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Trash2, X } from "lucide-react";
 import { usePlayback } from "../hooks/usePlayback";
-import { formatDuration } from "../utils/format";
+import { formatDuration, highResArtwork } from "../utils/format";
 
 export function QueuePage() {
   const { state, playQueueIndex, reorderQueue, removeFromQueue, clearQueue } = usePlayback();
@@ -75,7 +75,7 @@ export function QueuePage() {
                   {idx + 1}
                 </span>
                 <img
-                  src={track.artworkUrl}
+                  src={highResArtwork(track.artworkUrl)}
                   alt={track.albumTitle}
                   className="h-9 w-9 rounded object-cover"
                 />

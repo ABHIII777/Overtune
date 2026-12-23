@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MessageSquareQuote } from "lucide-react";
 import { usePlayback } from "../hooks/usePlayback";
 import { overtuneClient } from "../services/overtuneClient";
+import { highResArtwork } from "../utils/format";
 import { useUIStore } from "../stores/uiStore";
 
 export function LyricsPage() {
@@ -43,7 +44,7 @@ export function LyricsPage() {
     <div className="mx-auto max-w-2xl space-y-8 p-8 pb-16">
       <div className="flex items-center gap-4">
         <img
-          src={track.artworkUrl}
+          src={highResArtwork(track.artworkUrl)}
           alt={track.albumTitle}
           className="h-14 w-14 rounded-lg object-cover ring-1 ring-white/10"
         />

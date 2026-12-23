@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { overtuneClient, type Track } from "../../services/overtuneClient";
-import { formatDuration } from "../../utils/format";
+import { formatDuration, highResArtwork } from "../../utils/format";
 
 interface TrackRowProps {
   track: Track;
@@ -128,7 +128,7 @@ export function TrackRow({
         className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-zinc-900"
       >
         <img
-          src={track.artworkUrl}
+          src={highResArtwork(track.artworkUrl)}
           alt={track.albumTitle}
           className="h-full w-full object-cover"
         />

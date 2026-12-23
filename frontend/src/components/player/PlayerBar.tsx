@@ -17,7 +17,7 @@ import {
 import { usePlayback } from "../../hooks/usePlayback";
 import { overtuneClient } from "../../services/overtuneClient";
 import { useUIStore } from "../../stores/uiStore";
-import { formatDuration } from "../../utils/format";
+import { formatDuration, highResArtwork } from "../../utils/format";
 import {
   RepeatMode,
   Status,
@@ -114,7 +114,7 @@ export function PlayerBar() {
               className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/10"
             >
               <img
-                src={track.artworkUrl}
+                src={highResArtwork(track.artworkUrl)}
                 alt={track.albumTitle}
                 className="h-full w-full object-cover transition-transform group-hover:scale-105"
               />

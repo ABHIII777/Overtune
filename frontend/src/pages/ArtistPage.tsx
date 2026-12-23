@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Play, UserCheck, UserPlus } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
+import { highResArtwork } from "../utils/format";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -59,7 +60,7 @@ export function ArtistPage({ id }: ArtistPageProps) {
 
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
         <img
-          src={artist.imageUrl}
+          src={highResArtwork(artist.imageUrl)}
           alt={artist.name}
           className="h-36 w-36 shrink-0 rounded-full object-cover shadow-2xl ring-1 ring-white/15"
         />
