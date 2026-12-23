@@ -252,4 +252,21 @@ class AdapterTest {
         val parsed = json.decodeFromString<RpcRequest>("""{"jsonrpc":"2.0","id":"h1","method":"health","params":{}}""")
         assertEquals("health", parsed.method)
     }
+
+    @Test
+    fun `upgradeArtworkUrl upgrades low-res googleusercontent and ytimg thumbnails`() {
+        val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc=w720-h720-l90-rj",
+            client.upgradeArtworkUrl("//lh3.googleusercontent.com/abc=w120-h120-l90-rj"),
+        )
+        assertEquals(
+            "https://yt3.ggpht.com/xyz=s720-c-k-c0x00ffffff-no-rj",
+            client.upgradeArtworkUrl("https://yt3.ggpht.com/xyz=s120-c-k-c0x00ffffff-no-rj"),
+        )
+        assertEquals(
+            "https://i.ytimg.com/vi/abc123/hqdefault.jpg",
+            client.upgradeArtworkUrl("https://i.ytimg.com/vi/abc123/mqdefault.jpg"),
+        )
+    }
 }

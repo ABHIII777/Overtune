@@ -816,7 +816,28 @@ class InnerTubeClient(
             ?: findArrayByKey(obj, "thumbnails")
             ?: return ""
         val raw = array.lastOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
-        return if (raw.startsWith("//")) "https:$raw" else raw
+        return upgradeArtworkUrl(raw)
+    }
+
+    internal fun upgradeArtworkUrl(raw: String): String {
+        if (raw.isBlank()) return ""
+        val normalized = if (raw.startsWith("//")) "https:$raw" else raw
+        if (normalized.contains("googleusercontent.com") || normalized.contains("ggpht.com")) {
+            val wRegex = Regex("=w\\d+-h\\d+[^/?&]*$")
+            if (wRegex.containsMatchIn(normalized)) {
+                return wRegex.replace(normalized, "=w720-h720-l90-rj")
+            }
+            val sRegex = Regex("=s\\d+[^/?&]*$")
+            if (sRegex.containsMatchIn(normalized)) {
+                return sRegex.replace(normalized, "=s720-c-k-c0x00ffffff-no-rj")
+            }
+        }
+        if (normalized.contains("i.ytimg.com/vi/")) {
+            return normalized
+                .replace("/default.jpg", "/hqdefault.jpg")
+                .replace("/mqdefault.jpg", "/hqdefault.jpg")
+        }
+        return normalized
     }
 
     private fun webRemixContext(): JsonObject = buildJsonObject {
