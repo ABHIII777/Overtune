@@ -70,12 +70,12 @@ export function QueueTrack({
       <button
         type="button"
         onClick={() => onPlay(realIndex)}
-        className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995]"
       >
-        <p className="truncate text-sm font-medium text-zinc-100 group-hover:text-white">
+        <p className="truncate text-sm font-medium text-[#F2E9DF] group-hover:text-white">
           {track.title}
         </p>
-        <p className="truncate text-xs text-zinc-400">{track.artistName}</p>
+        <p className="font-artist truncate text-xs text-[#92908D]">{track.artistName}</p>
       </button>
 
       <span className="text-xs tabular-nums text-zinc-500">

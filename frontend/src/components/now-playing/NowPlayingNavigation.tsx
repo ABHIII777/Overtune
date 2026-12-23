@@ -29,7 +29,7 @@ export function NowPlayingNavigation({
     <nav
       aria-label="Now Playing views"
       role="tablist"
-      className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-md"
+      className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#141414]/90 p-1 backdrop-blur-md"
     >
       {TABS.map((tab) => {
         const Icon = tab.icon;
@@ -41,10 +41,10 @@ export function NowPlayingNavigation({
             role="tab"
             aria-selected={isActive}
             onClick={() => onSelectTab(tab.id)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] ${
               isActive
-                ? "bg-white text-zinc-950 shadow-sm"
-                : "text-zinc-400 hover:text-zinc-100"
+                ? "bg-[#E9B995] text-[#090909] shadow-sm"
+                : "text-[#92908D] hover:text-[#F2E9DF]"
             }`}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -53,8 +53,8 @@ export function NowPlayingNavigation({
               <span
                 className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
                   isActive
-                    ? "bg-zinc-950/10 text-zinc-800"
-                    : "bg-white/10 text-zinc-300"
+                    ? "bg-[#090909]/15 text-[#090909]"
+                    : "bg-white/[0.08] text-[#F2E9DF]"
                 }`}
               >
                 {upcomingCount}
@@ -64,7 +64,7 @@ export function NowPlayingNavigation({
               <span
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 rounded-full ${
-                  isActive ? "bg-sky-500" : "bg-sky-400/80"
+                  isActive ? "bg-[#090909]" : "bg-[#E9B995]"
                 }`}
               />
             )}

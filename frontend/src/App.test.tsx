@@ -174,10 +174,10 @@ describe("Overtune App Shell", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Blurred")).toBeInTheDocument();
+      expect(screen.getAllByText("Blurred").length).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Play Blurred" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Play Blurred" })[0]);
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
@@ -212,7 +212,7 @@ describe("Overtune App Shell", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Blurred").length).toBeGreaterThan(0);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Play Blurred" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Play Blurred" })[0]);
 
     // Open Now Playing from mini-player
     const blurredButtons = screen.getAllByRole("button", { name: "Blurred" });

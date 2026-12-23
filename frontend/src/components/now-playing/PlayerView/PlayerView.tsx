@@ -53,12 +53,12 @@ export function PlayerView() {
 
         <div
           aria-label="Audio spectrum"
-          className="mt-5 flex h-6 items-end justify-center gap-1 opacity-80"
+          className="mt-5 flex h-6 items-end justify-center gap-1 opacity-85"
         >
           {bands.map((val, idx) => (
             <span
               key={idx}
-              className="w-1 rounded-full bg-white/65 transition-all duration-75"
+              className="w-1 rounded-full bg-[#E9B995]/85 transition-all duration-75"
               style={{ height: `${Math.round(val * 22)}px` }}
             />
           ))}

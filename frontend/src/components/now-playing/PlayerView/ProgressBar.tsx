@@ -70,9 +70,9 @@ export function ProgressBar({
             onSeek(next);
           }}
           style={{
-            background: `linear-gradient(to right, rgb(255 255 255 / 0.92) ${pct}%, rgba(255, 255, 255, 0.16) ${pct}%)`,
+            background: `linear-gradient(to right, #E9B995 ${pct}%, rgba(242, 233, 223, 0.14) ${pct}%)`,
           }}
-          className="overtune-range h-1.5 w-full cursor-pointer appearance-none rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:cursor-default disabled:opacity-40"
+          className="overtune-range h-1.5 w-full cursor-pointer appearance-none rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] disabled:cursor-default disabled:opacity-40"
         />
       </div>
 

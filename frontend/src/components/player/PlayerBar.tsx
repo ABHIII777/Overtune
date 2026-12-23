@@ -103,7 +103,7 @@ export function PlayerBar() {
   };
 
   return (
-    <footer className="flex h-20 shrink-0 items-center justify-between border-t border-white/[0.07] bg-[#0d0f15]/95 px-4 backdrop-blur-xl">
+    <footer className="flex h-20 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[#0D0D0D]/95 px-5 backdrop-blur-xl">
       {/* Left: Track Info */}
       <div className="flex w-[30%] min-w-0 items-center gap-3">
         {track ? (
@@ -111,7 +111,7 @@ export function PlayerBar() {
             <button
               type="button"
               onClick={() => navigate("now-playing")}
-              className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/10"
+              className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#171717] ring-1 ring-white/[0.08]"
             >
               <img
                 src={highResArtwork(track.artworkUrl)}
@@ -123,21 +123,23 @@ export function PlayerBar() {
               <button
                 type="button"
                 onClick={() => navigate("now-playing")}
-                className="block truncate text-left text-sm font-medium text-zinc-100 hover:underline"
+                className="block truncate text-left text-sm font-medium text-[#F2E9DF] hover:underline"
               >
                 {track.title}
               </button>
-              <p className="truncate text-xs text-zinc-400">{track.artistName}</p>
+              <p className="font-artist truncate text-xs text-[#92908D]">
+                {track.artistName}
+              </p>
             </div>
             <button
               type="button"
               onClick={handleToggleLike}
               aria-label={track.isLiked ? "Unlike current track" : "Like current track"}
-              className={`rounded-md p-1.5 transition hover:bg-white/10 ${
-                track.isLiked ? "text-rose-400" : "text-zinc-500 hover:text-zinc-200"
+              className={`rounded-md p-1.5 transition hover:bg-white/[0.06] ${
+                track.isLiked ? "text-[#E9B995]" : "text-[#686664] hover:text-[#F2E9DF]"
               }`}
             >
-              <Heart className={`h-4 w-4 ${track.isLiked ? "fill-rose-400" : ""}`} />
+              <Heart className={`h-4 w-4 ${track.isLiked ? "fill-[#E9B995]" : ""}`} />
             </button>
           </>
         ) : (
@@ -161,7 +163,7 @@ export function PlayerBar() {
             onClick={() => void toggleShuffle()}
             aria-label="Toggle shuffle"
             className={`rounded-md p-1.5 transition ${
-              state.shuffle ? "text-sky-400" : "text-zinc-500 hover:text-zinc-200"
+              state.shuffle ? "text-[#E9B995]" : "text-[#686664] hover:text-[#F2E9DF]"
             }`}
           >
             <Shuffle className="h-3.5 w-3.5" />
@@ -172,7 +174,7 @@ export function PlayerBar() {
             onClick={() => void previousTrack()}
             aria-label="Previous track"
             disabled={!track}
-            className="rounded-md p-1.5 text-zinc-300 transition hover:text-white disabled:opacity-40"
+            className="rounded-md p-1.5 text-[#F2E9DF]/80 transition hover:text-[#F2E9DF] disabled:opacity-40"
           >
             <SkipBack className="h-4 w-4 fill-current" />
           </button>
@@ -182,12 +184,12 @@ export function PlayerBar() {
             onClick={() => void togglePlayPause()}
             aria-label={isPlaying ? "Pause" : "Play"}
             disabled={!track}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-950 transition hover:scale-105 active:scale-95 disabled:opacity-40"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E9B995] text-[#090909] shadow transition hover:scale-105 hover:bg-[#f0c7a8] active:scale-95 disabled:opacity-40"
           >
             {isPlaying ? (
-              <Pause className="h-4 w-4 fill-zinc-950" />
+              <Pause className="h-4 w-4 fill-[#090909]" />
             ) : (
-              <Play className="h-4 w-4 fill-zinc-950 ml-0.5" />
+              <Play className="h-4 w-4 fill-[#090909] ml-0.5" />
             )}
           </button>
 
@@ -196,7 +198,7 @@ export function PlayerBar() {
             onClick={() => void nextTrack()}
             aria-label="Next track"
             disabled={!track}
-            className="rounded-md p-1.5 text-zinc-300 transition hover:text-white disabled:opacity-40"
+            className="rounded-md p-1.5 text-[#F2E9DF]/80 transition hover:text-[#F2E9DF] disabled:opacity-40"
           >
             <SkipForward className="h-4 w-4 fill-current" />
           </button>
@@ -207,8 +209,8 @@ export function PlayerBar() {
             aria-label="Cycle repeat mode"
             className={`rounded-md p-1.5 transition ${
               state.repeat !== RepeatMode.RepeatOff
-                ? "text-sky-400"
-                : "text-zinc-500 hover:text-zinc-200"
+                ? "text-[#E9B995]"
+                : "text-[#686664] hover:text-[#F2E9DF]"
             }`}
           >
             {state.repeat === RepeatMode.RepeatOne ? (
@@ -245,7 +247,7 @@ export function PlayerBar() {
               void seek(nextPos);
             }}
             style={{
-              background: `linear-gradient(to right, rgb(56 189 248) ${progressPct}%, rgba(255, 255, 255, 0.15) ${progressPct}%)`,
+              background: `linear-gradient(to right, #E9B995 ${progressPct}%, rgba(242, 233, 223, 0.14) ${progressPct}%)`,
             }}
             className="overtune-range h-1 flex-1 cursor-pointer appearance-none rounded-full disabled:cursor-default disabled:opacity-40"
           />
@@ -263,8 +265,8 @@ export function PlayerBar() {
           title="Cycle transition mode (Flow / Crossfade / Gapless / Off)"
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
             state.transition === TransitionMode.TransitionFlow
-              ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
-              : "border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.06]"
+              ? "border-[#E9B995]/30 bg-[#E9B995]/10 text-[#E9B995]"
+              : "border-white/10 bg-[#171717] text-[#92908D] hover:text-[#F2E9DF]"
           }`}
         >
           <Sparkles className="h-3 w-3" />
@@ -277,8 +279,8 @@ export function PlayerBar() {
           aria-label="Open lyrics"
           className={`rounded-md p-1.5 transition ${
             activePage === "lyrics"
-              ? "bg-white/10 text-sky-400"
-              : "text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
+              ? "bg-white/10 text-[#E9B995]"
+              : "text-[#92908D] hover:bg-white/[0.06] hover:text-[#F2E9DF]"
           }`}
         >
           <MessageSquareQuote className="h-4 w-4" />
@@ -290,8 +292,8 @@ export function PlayerBar() {
           aria-label="Open queue"
           className={`rounded-md p-1.5 transition ${
             activePage === "queue"
-              ? "bg-white/10 text-sky-400"
-              : "text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
+              ? "bg-white/10 text-[#E9B995]"
+              : "text-[#92908D] hover:bg-white/[0.06] hover:text-[#F2E9DF]"
           }`}
         >
           <ListMusic className="h-4 w-4" />

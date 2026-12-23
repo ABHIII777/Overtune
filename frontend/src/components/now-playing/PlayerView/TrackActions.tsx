@@ -68,13 +68,13 @@ export function TrackActions({ track, transition, flowStatus }: TrackActionsProp
           onClick={() => void handleToggleLike()}
           aria-label={track.isLiked ? "Unlike track" : "Like track"}
           aria-pressed={track.isLiked}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] ${
             track.isLiked
-              ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-              : "border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10"
+              ? "border-[#E9B995]/45 bg-[#E9B995]/15 text-[#E9B995]"
+              : "border-white/[0.1] bg-[#171717] text-[#F2E9DF]/80 hover:bg-[#202020]"
           }`}
         >
-          <Heart className={`h-3.5 w-3.5 ${track.isLiked ? "fill-rose-400 text-rose-400" : ""}`} />
+          <Heart className={`h-3.5 w-3.5 ${track.isLiked ? "fill-[#E9B995] text-[#E9B995]" : ""}`} />
           <span>{track.isLiked ? "Liked" : "Like"}</span>
         </button>
 
