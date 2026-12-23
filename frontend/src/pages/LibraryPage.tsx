@@ -292,7 +292,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
                 <img
                   src={highResArtwork(artist.imageUrl)}
                   alt={artist.name}
-                  className="h-24 w-24 rounded-full object-cover ring-1 ring-white/10 transition-transform group-hover:scale-105"
+                  className="h-24 w-24 rounded-full bg-black object-contain ring-1 ring-white/10 transition-transform group-hover:scale-105"
                 />
                 <p className="mt-3 w-full truncate text-sm font-medium text-zinc-100">
                   {artist.name}

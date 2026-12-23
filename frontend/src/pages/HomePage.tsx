@@ -1,23 +1,73 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Disc3, Heart, ListPlus, Pause, Play } from "lucide-react";
+import {
+  Disc3,
+  Heart,
+  ListMusic,
+  ListPlus,
+  MessageSquareQuote,
+  MoreHorizontal,
+  Play,
+} from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
 import { formatDuration, highResArtwork } from "../utils/format";
 import { Status } from "../../bindings/overtune/internal/playback/models";
+import {
+  CURATED_HERO_TRACK,
+  CURATED_PLAYLISTS,
+  CURATED_POPULAR_TRACKS,
+  CURATED_RECENT_TRACKS,
+  HERO_COPY,
+  IMAGES,
+  withCuratedFallback,
+} from "../data/midnightCatalog";
 
-const IDLE_BARS = [
-  0.22, 0.38, 0.55, 0.3, 0.72, 0.45, 0.88, 0.62, 0.4, 0.78, 0.52, 0.34,
-  0.65, 0.82, 0.48, 0.32, 0.58, 0.42, 0.28, 0.2,
+/** Waveform silhouette under the vinyl arc: [left, width, height] in px. */
+const WAVEFORM_BARS: Array<[number, number, number]> = [
+  [0, 4, 8], [8, 4, 8], [15, 4, 19], [23, 4, 14], [30, 4, 29], [37, 4, 19],
+  [45, 4, 10], [53, 4, 16], [61, 4, 18], [68, 4, 9], [75, 4, 8], [83, 4, 14],
+  [90, 4, 23], [98, 3, 15], [105, 4, 9], [112, 5, 11], [120, 4, 17],
+  [128, 3, 10], [135, 4, 8], [143, 3, 9], [150, 4, 6], [157, 5, 9],
+  [165, 4, 12], [172, 5, 20], [179, 4, 13], [187, 4, 9], [194, 4, 18],
+  [201, 4, 9], [208, 4, 14], [215, 4, 22], [222, 4, 14], [230, 4, 9],
+  [237, 4, 17], [243, 4, 10], [250, 4, 10], [258, 3, 7],
 ];
 
+/** Curated card copy line breaks so the five cards wrap like the reference. */
+const CARD_TITLE_BREAKS: Record<string, string> = {
+  "Acoustic Mornings": "Acoustic\nMornings",
+  "Midnight Memories": "Midnight\nMemories",
+  "Good Vibes": "Good\nVibes",
+};
+
+const CARD_DESC_BREAKS: Record<string, string> = {
+  "Chill songs for city nights": "Chill songs for\ncity nights",
+  "Songs that hit different": "Songs that\nhit different",
+  "Soft, calm & beautiful": "Soft, calm &\nbeautiful",
+  "Nostalgic tunes for the soul": "Nostalgic tunes\nfor the soul",
+  "Feel good playlist": "Feel good\nplaylist",
+};
+
+const FALLBACK_HERO_META = {
+  likes: "2.4M",
+  genre: "Indie Pop",
+  tagline: "Turn it up and let the night unfold.",
+};
+
 export function HomePage() {
-  const { state, playTrackData, togglePlayPause, addTrackDataToQueue } =
-    usePlayback();
+  const {
+    state,
+    playTrackData,
+    togglePlayPause,
+    addTrackDataToQueue,
+    playNextTrack,
+  } = usePlayback();
   const navigate = useUIStore((s) => s.navigate);
   const queryClient = useQueryClient();
-  const [bands, setBands] = useState<number[]>(IDLE_BARS);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
 
   const { data: home, isLoading } = useQuery({
     queryKey: ["catalog", "home"],
@@ -25,21 +75,28 @@ export function HomePage() {
   });
 
   useEffect(() => {
-    return overtuneClient.subscribeAudioLevels((levels) => {
-      if (levels.bands && levels.bands.length === 12) {
-        const expanded = [
-          ...levels.bands,
-          ...levels.bands.slice(2, 10).reverse(),
-        ].map((v) => Math.max(0.12, Math.min(1, v)));
-        setBands(expanded);
+    if (!moreOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
       }
-    });
-  }, []);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreOpen]);
 
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
     await queryClient.invalidateQueries({ queryKey: ["library"] });
+    await queryClient.invalidateQueries({ queryKey: ["playback"] });
   };
 
   const playFromList = (track: Track, list: Track[]) => {
@@ -48,22 +105,26 @@ export function HomePage() {
 
   if (isLoading || !home) {
     return (
-      <div className="space-y-8 px-6 pt-2 pb-10">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center">
-          <div className="h-56 w-56 shrink-0 animate-pulse rounded-xl bg-[#171717]" />
-          <div className="flex-1 space-y-3">
-            <div className="h-3 w-24 animate-pulse rounded bg-[#171717]" />
-            <div className="h-10 w-64 animate-pulse rounded bg-[#171717]" />
-            <div className="h-5 w-40 animate-pulse rounded bg-[#171717]" />
+      <div className="m-home">
+        <div className="m-home-inner">
+          <div className="m-hero flex gap-12">
+            <div className="m-hero-cover animate-pulse bg-[var(--surface-card)]" />
+            <div className="flex-1 space-y-4 pt-8">
+              <div className="h-3 w-28 animate-pulse rounded-full bg-[var(--surface-card)]" />
+              <div className="h-16 w-64 animate-pulse rounded-lg bg-[var(--surface-card)]" />
+              <div className="h-9 w-44 animate-pulse rounded-lg bg-[var(--surface-card)]" />
+              <div className="h-4 w-72 animate-pulse rounded-full bg-[var(--surface-card)]" />
+              <div className="h-12 w-32 animate-pulse rounded-full bg-[var(--surface-card)]" />
+            </div>
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div
-              key={i}
-              className="aspect-[4/3] animate-pulse rounded-xl bg-[#171717]"
-            />
-          ))}
+          <div className="m-card-grid mt-9">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div
+                key={i}
+                className="m-card animate-pulse rounded-[12px] bg-[var(--surface-card)]"
+              />
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -72,21 +133,34 @@ export function HomePage() {
   const quickPicks = home.quickPicks ?? [];
   const featuredAlbums = home.featuredAlbums ?? [];
   const moodPlaylists = home.moodPlaylists ?? [];
+  const recentlyPlayedData = home.recentlyPlayed ?? [];
 
-  const heroTrack =
+  const heroTrack: Track =
     state.currentTrack ??
     quickPicks[0] ??
     featuredAlbums[0]?.tracks?.[0] ??
-    null;
+    CURATED_HERO_TRACK;
 
   const isHeroPlaying =
-    Boolean(heroTrack && state.currentTrack?.id === heroTrack.id) &&
+    Boolean(state.currentTrack && state.currentTrack.id === heroTrack.id) &&
     state.status === Status.StatusPlaying;
 
-  const heroArt = heroTrack ? highResArtwork(heroTrack.artworkUrl) : "";
+  const heroArt = highResArtwork(heroTrack.artworkUrl) || IMAGES.heroPerfect;
+  const heroMeta = HERO_COPY[heroTrack.id] ?? FALLBACK_HERO_META;
+
+  const madeForYou = withCuratedFallback(moodPlaylists, CURATED_PLAYLISTS, 5);
+  const recentlyPlayed = withCuratedFallback(
+    recentlyPlayedData,
+    CURATED_RECENT_TRACKS,
+    5,
+  );
+  const popularTracks = withCuratedFallback(
+    quickPicks,
+    CURATED_POPULAR_TRACKS,
+    4,
+  );
 
   const handleHeroPlay = () => {
-    if (!heroTrack) return;
     if (state.currentTrack?.id === heroTrack.id) {
       void togglePlayPause();
     } else {
@@ -95,84 +169,73 @@ export function HomePage() {
   };
 
   return (
-    <div className="space-y-9 px-6 pt-2 pb-10">
-      {/* Featured / Now Playing Hero matching Midnight reference */}
-      {heroTrack && (
-        <section
-          aria-label="Featured track"
-          className="relative flex flex-col gap-7 overflow-hidden rounded-2xl py-3 lg:flex-row lg:items-center lg:gap-10"
-        >
-          {/* Left: Large Square Artwork */}
+    <div className="m-home">
+      <div className="m-home-inner">
+        {/* ---------------------------------------------------------------- */}
+        {/*  Hero                                                             */}
+        {/* ---------------------------------------------------------------- */}
+        <section aria-label="Featured track" className="m-hero flex gap-12">
           <button
             type="button"
             onClick={() => navigate("now-playing")}
-            className="group relative h-52 w-52 shrink-0 overflow-hidden rounded-xl bg-[#171717] shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-1 ring-white/[0.08] sm:h-56 sm:w-56"
+            aria-label="Open now playing view"
+            className="m-hero-cover group relative z-10 shrink-0 bg-[var(--surface-card)] text-left ring-1 ring-white/[0.06]"
           >
             {heroArt ? (
               <img
                 src={heroArt}
                 alt={heroTrack.albumTitle || heroTrack.title}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.035]"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-[#686664]">
-                <Disc3 className="h-14 w-14" />
-              </div>
+              <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                <Disc3 strokeWidth={1.2} className="h-16 w-16" />
+              </span>
             )}
           </button>
 
-          {/* Center: Editorial Serif Title, Artist Typography & Warm Actions */}
-          <div className="relative z-10 min-w-0 flex-1 space-y-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#E9B995]">
-              {state.currentTrack?.id === heroTrack.id
-                ? "Now Playing"
-                : "Featured"}
-            </p>
-
-            <h1 className="font-display truncate text-4xl font-normal tracking-tight text-[#F2E9DF] sm:text-5xl">
+          <div className="relative z-10 min-w-0 flex-1 pt-[25px]">
+            <p className="m-hero-eyebrow mt-[2px]">Now Playing</p>
+            <h1 className="m-hero-title mt-[1px] max-w-[620px] break-words">
               {heroTrack.title}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {heroTrack.artistId ? (
-                <button
-                  type="button"
-                  onClick={() => navigate("artist", heroTrack.artistId)}
-                  className="font-artist truncate text-xl text-[#F2E9DF]/85 transition hover:text-[#E9B995]"
-                >
-                  {heroTrack.artistName}
-                </button>
-              ) : (
-                <span className="font-artist truncate text-xl text-[#F2E9DF]/85">
-                  {heroTrack.artistName}
-                </span>
-              )}
-            </div>
+            {heroTrack.artistId ? (
+              <button
+                type="button"
+                onClick={() => navigate("artist", heroTrack.artistId)}
+                className="m-hero-artist mt-[11px] max-w-none text-left whitespace-nowrap transition hover:text-[var(--accent-primary)]"
+              >
+                {heroTrack.artistName}
+              </button>
+            ) : (
+              <span className="m-hero-artist mt-[11px] max-w-none whitespace-nowrap">
+                {heroTrack.artistName}
+              </span>
+            )}
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#92908D]">
+            <div className="-mt-[6px] flex items-center gap-[10px] text-[13px] text-[#948B86]">
               <Heart
-                className={`h-3 w-3 ${
+                strokeWidth={1.5}
+                className={`h-4 w-4 shrink-0 ${
                   heroTrack.isLiked
-                    ? "fill-[#E9B995] text-[#E9B995]"
-                    : "text-[#686664]"
+                    ? "fill-[var(--accent-primary)] text-[var(--accent-primary)]"
+                    : "text-[#948B86]"
                 }`}
               />
-              {heroTrack.albumTitle && (
-                <>
-                  <span>{heroTrack.albumTitle}</span>
-                  <span aria-hidden="true" className="text-[#686664]">
-                    ·
-                  </span>
-                </>
-              )}
-              {heroTrack.durationMs > 0 && (
-                <span className="tabular-nums">
-                  {formatDuration(heroTrack.durationMs)}
-                </span>
-              )}
+              <span className="font-medium">{heroMeta.likes}</span>
+              <span
+                aria-hidden="true"
+                className="mx-[1px] inline-block h-[3px] w-[3px] rounded-full bg-[#7E7671]"
+              />
+              <span>{heroMeta.genre}</span>
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
+            <p className="mt-[13px] max-w-[460px] text-[14px] leading-[1.4] text-[#A09690]">
+              {heroMeta.tagline}
+            </p>
+
+            <div className="mt-[24px] flex items-center gap-[10px]">
               <button
                 type="button"
                 onClick={handleHeroPlay}
@@ -181,128 +244,182 @@ export function HomePage() {
                     ? `Pause ${heroTrack.title}`
                     : `Play ${heroTrack.title}`
                 }
-                className="inline-flex items-center gap-2 rounded-full bg-[#E9B995] px-6 py-2.5 text-xs font-semibold text-[#090909] shadow-lg transition hover:bg-[#f0c7a8] active:scale-[0.98]"
+                className="inline-flex h-[47px] w-[124px] items-center justify-center gap-[9px] rounded-full bg-[var(--accent-primary)] text-[14px] font-semibold text-[var(--accent-foreground)] shadow-[0_10px_28px_rgba(240,185,148,0.16)] transition hover:bg-[var(--accent-strong)] active:scale-[0.98]"
               >
-                {isHeroPlaying ? (
-                  <Pause className="h-3.5 w-3.5 fill-[#090909]" />
-                ) : (
-                  <Play className="h-3.5 w-3.5 fill-[#090909]" />
-                )}
-                <span>{isHeroPlaying ? "Pause" : "Play"}</span>
+                <Play className="h-[13px] w-[13px] fill-current" />
+                <span>Play</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => void handleToggleLike(heroTrack)}
                 aria-label={
-                  heroTrack.isLiked ? "Unlike featured track" : "Like featured track"
-                }
-                className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
                   heroTrack.isLiked
-                    ? "border-[#E9B995]/45 bg-[#E9B995]/10 text-[#E9B995]"
-                    : "border-white/[0.12] text-[#92908D] hover:border-white/25 hover:text-[#F2E9DF]"
+                    ? "Unlike featured track"
+                    : "Like featured track"
+                }
+                className={`flex h-[47px] w-[47px] items-center justify-center rounded-full border transition active:scale-[0.97] ${
+                  heroTrack.isLiked
+                    ? "border-[var(--accent-primary)]/55 bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]"
+                    : "border-[var(--border-strong)] text-[#B4A8A0] hover:border-[#F0B994]/50 hover:text-[var(--accent-primary)]"
                 }`}
               >
                 <Heart
-                  className={`h-4 w-4 ${heroTrack.isLiked ? "fill-[#E9B995]" : ""}`}
+                  strokeWidth={1.5}
+                  className={`h-[18px] w-[18px] ${
+                    heroTrack.isLiked ? "fill-[var(--accent-primary)]" : ""
+                  }`}
                 />
               </button>
 
-              <button
-                type="button"
-                onClick={() => void addTrackDataToQueue(heroTrack)}
-                aria-label="Add featured track to queue"
-                title="Add to Queue"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.12] text-[#92908D] transition hover:border-white/25 hover:text-[#F2E9DF]"
-              >
-                <ListPlus className="h-4 w-4" />
-              </button>
+              <div ref={moreRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen((open) => !open)}
+                  aria-label="More options"
+                  aria-expanded={moreOpen}
+                  aria-haspopup="menu"
+                  className="flex h-[47px] w-[47px] items-center justify-center rounded-full border border-[var(--border-strong)] text-[#948B86] transition hover:border-[#F0B994]/50 hover:text-[var(--accent-primary)] active:scale-[0.97]"
+                >
+                  <MoreHorizontal strokeWidth={1.5} className="h-[19px] w-[19px]" />
+                </button>
+                {moreOpen && (
+                  <div
+                    role="menu"
+                    className="m-anim-in absolute top-[55px] left-0 z-40 w-[186px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        void playNextTrack(heroTrack);
+                      }}
+                      className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[12.5px] text-[#A39891] transition hover:bg-white/[0.05] hover:text-[var(--text-primary)]"
+                    >
+                      <ListPlus strokeWidth={1.5} className="h-4 w-4" />
+                      <span>Play next</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        void addTrackDataToQueue(heroTrack);
+                      }}
+                      className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[12.5px] text-[#A39891] transition hover:bg-white/[0.05] hover:text-[var(--text-primary)]"
+                    >
+                      <ListMusic strokeWidth={1.5} className="h-4 w-4" />
+                      <span>Add to queue</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        navigate("lyrics");
+                      }}
+                      className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[12.5px] text-[#A39891] transition hover:bg-white/[0.05] hover:text-[var(--text-primary)]"
+                    >
+                      <MessageSquareQuote strokeWidth={1.5} className="h-4 w-4" />
+                      <span>Lyrics</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Right: Subtle Vinyl Silhouette + Warm Waveform Bars */}
-          <div className="hidden xl:flex flex-col items-end justify-between self-stretch py-2 pr-2">
-            <div
-              aria-hidden="true"
-              className={`relative h-36 w-36 rounded-full border border-white/[0.06] bg-[radial-gradient(circle_at_center,#1d1b19_0%,#11100f_35%,#171614_55%,#0b0b0b_100%)] shadow-2xl ${
-                isHeroPlaying ? "animate-vinyl-spin" : ""
-              }`}
-            >
-              <div className="absolute inset-4 rounded-full border border-white/[0.04]" />
-              <div className="absolute inset-8 rounded-full border border-white/[0.04]" />
-              <div className="absolute top-1/2 left-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#E9B995]/25 bg-[#171513]" />
-              <div className="absolute top-1/2 left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#090909]" />
-            </div>
+          {/* Record sleeve arc fading into the page */}
+          <img
+            src={IMAGES.vinylArc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="m-vinyl-arc absolute -top-[11px] -right-[56px] z-0 h-[229px] w-[320px] max-w-none object-cover"
+          />
 
-            <div
-              aria-hidden="true"
-              className="mt-4 flex h-7 items-end gap-[3px]"
-            >
-              {bands.map((val, idx) => (
-                <span
-                  key={idx}
-                  className="w-[2.5px] rounded-full bg-[#E9B995]/85 transition-all duration-100"
-                  style={{ height: `${Math.max(4, Math.round(val * 26))}px` }}
-                />
-              ))}
-            </div>
+          {/* Warm waveform */}
+          <div
+            aria-hidden="true"
+            className="m-hero-wave pointer-events-none absolute -right-[11px] bottom-[21px] z-10 h-[29px] w-[259px]"
+          >
+            {WAVEFORM_BARS.map(([left, width, height], idx) => (
+              <span
+                key={idx}
+                className="m-wave-bar"
+                style={{
+                  left: `${left}px`,
+                  width: `${width}px`,
+                  height: `${height}px`,
+                }}
+              />
+            ))}
           </div>
         </section>
-      )}
 
-      {/* Made for you — Compact Horizontal Artwork Playlist Cards */}
-      {moodPlaylists.length > 0 && (
-        <section>
-          <div className="mb-3.5 flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold text-[#F2E9DF]">
-              Made for you
-            </h2>
+        {/* ---------------------------------------------------------------- */}
+        {/*  Made for you                                                     */}
+        {/* ---------------------------------------------------------------- */}
+        <section aria-label="Made for you" className="mt-[32px]">
+          <div className="mb-[12px] flex h-[24px] items-center justify-between">
+            <h2 className="m-section-title m-made-title">Made for you</h2>
             <button
               type="button"
               onClick={() => navigate("explore")}
-              className="text-xs text-[#92908D] transition hover:text-[#E9B995]"
+              className="m-see-all"
             >
               See all
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
-            {moodPlaylists.slice(0, 5).map((playlist) => {
+          <div className="m-card-grid">
+            {madeForYou.map((playlist) => {
               const art = highResArtwork(playlist.artworkUrl);
               return (
                 <div
                   key={playlist.id}
-                  onClick={() => navigate("playlist", playlist.id)}
                   role="button"
                   tabIndex={0}
+                  onClick={() => navigate("playlist", playlist.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       navigate("playlist", playlist.id);
                     }
                   }}
-                  className="group relative aspect-[5/4] cursor-pointer overflow-hidden rounded-xl bg-[#171717] ring-1 ring-white/[0.07] transition hover:ring-[#E9B995]/35"
+                  className="m-card group relative cursor-pointer overflow-hidden rounded-[12px] bg-[var(--surface-card)] ring-1 ring-white/[0.06] transition duration-300 hover:ring-[#F0B994]/30"
                 >
                   {art ? (
                     <img
                       src={art}
                       alt={playlist.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[#686664]">
-                      <Disc3 className="h-8 w-8" />
+                    <div className="absolute inset-0 flex items-center justify-center text-[var(--text-muted)]">
+                      <Disc3 strokeWidth={1.2} className="h-8 w-8" />
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
-                  <div className="absolute right-3 bottom-3 left-3 flex items-end justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#F2E9DF]">
-                        {playlist.title}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-[linear-gradient(180deg,rgba(10,8,7,0)_0%,rgba(10,8,7,0.18)_38%,rgba(10,8,7,0.78)_78%,rgba(10,8,7,0.94)_100%)]"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-[8px] pr-[22px] pb-[14px] pl-[14px]">
+                    <div className="min-w-0 flex-1">
+                      <p className="whitespace-pre-line text-[15px] leading-[19px] font-semibold text-[#F5EDE7]">
+                        {CARD_TITLE_BREAKS[playlist.title] ?? playlist.title}
                       </p>
                       {playlist.description && (
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-[#92908D]">
-                          {playlist.description}
+                        <p
+                          className={`whitespace-pre-line text-[11.5px] leading-[17px] text-[#9E948E] ${
+                            CARD_TITLE_BREAKS[playlist.title]
+                              ? "mt-[3px]"
+                              : "mt-[8px]"
+                          }`}
+                        >
+                          {CARD_DESC_BREAKS[playlist.description] ??
+                            playlist.description}
                         </p>
                       )}
                     </div>
@@ -318,9 +435,9 @@ export function HomePage() {
                           navigate("playlist", playlist.id);
                         }
                       }}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F2E9DF] text-[#090909] shadow-md transition hover:scale-105 hover:bg-[#E9B995]"
+                      className="flex h-[27px] w-[27px] shrink-0 items-center justify-center rounded-full bg-[#F2E6DA] text-[#1A120D] shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition hover:scale-105 hover:bg-white active:scale-95"
                     >
-                      <Play className="ml-0.5 h-3 w-3 fill-[#090909]" />
+                      <Play className="ml-[1px] h-[11px] w-[11px] fill-current" />
                     </button>
                   </div>
                 </div>
@@ -328,185 +445,165 @@ export function HomePage() {
             })}
           </div>
         </section>
-      )}
 
-      {/* Lower Two-Column Dashboard: Featured Albums + Popular Tracks */}
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
-        {/* Left: Featured Albums */}
-        <section className="xl:col-span-7">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold text-[#F2E9DF]">
-              Featured Albums
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate("albums")}
-              className="text-xs text-[#92908D] transition hover:text-[#E9B995]"
-            >
-              See all
-            </button>
-          </div>
+        {/* ---------------------------------------------------------------- */}
+        {/*  Recently played  |  Popular tracks                               */}
+        {/* ---------------------------------------------------------------- */}
+        <div className="m-lower mt-[24px]">
+          <section aria-label="Recently played" className="min-w-0">
+            <div className="flex h-[24px] items-center justify-between">
+              <h2 className="m-section-title">Recently played</h2>
+            </div>
 
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
-            {featuredAlbums.slice(0, 8).map((album) => {
-              const art = highResArtwork(album.artworkUrl);
-              return (
-                <div
-                  key={album.id}
-                  onClick={() => navigate("album", album.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      navigate("album", album.id);
-                    }
-                  }}
-                  className="group cursor-pointer rounded-xl bg-[#121212] p-2.5 ring-1 ring-white/[0.05] transition hover:bg-[#191919] hover:ring-white/[0.1]"
-                >
-                  <div className="relative aspect-square overflow-hidden rounded-lg bg-[#171717]">
-                    {art ? (
-                      <img
-                        src={art}
-                        alt={album.title}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#686664]">
-                        <Disc3 className="h-8 w-8" />
-                      </div>
-                    )}
+            <div className="mt-[14px] grid grid-cols-5 gap-4">
+              {recentlyPlayed.map((track) => {
+                const art = highResArtwork(track.artworkUrl);
+                const isCurrent = state.currentTrack?.id === track.id;
+                return (
+                  <div key={track.id} className="group min-w-0">
                     <button
                       type="button"
-                      aria-label={`Play ${album.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const tracks = album.tracks ?? [];
-                        if (tracks.length > 0) {
-                          playFromList(tracks[0], tracks);
-                        }
-                      }}
-                      className="absolute right-2 bottom-2 flex h-8 w-8 translate-y-1 items-center justify-center rounded-full bg-[#E9B995] text-[#090909] opacity-0 shadow-lg transition group-hover:translate-y-0 group-hover:opacity-100"
+                      aria-label={`Play ${track.title}`}
+                      onClick={() => playFromList(track, recentlyPlayed)}
+                      className="relative block aspect-[114/110] w-full overflow-hidden rounded-[10px] bg-[var(--surface-card)] ring-1 ring-white/[0.05]"
                     >
-                      <Play className="ml-0.5 h-3.5 w-3.5 fill-[#090909]" />
+                      {art ? (
+                        <img
+                          src={art}
+                          alt={track.albumTitle || track.title}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                          <Disc3 strokeWidth={1.2} className="h-6 w-6" />
+                        </span>
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition group-hover:opacity-100"
+                      >
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E6DA]/95 text-[#1A120D]">
+                          <Play className="ml-[1px] h-3 w-3 fill-current" />
+                        </span>
+                      </span>
                     </button>
-                  </div>
-                  <p className="mt-2 truncate text-xs font-medium text-[#F2E9DF]">
-                    {album.title}
-                  </p>
-                  <p className="font-artist mt-0.5 truncate text-[11px] text-[#92908D]">
-                    {album.artistName}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Right: Popular Tracks */}
-        <section className="xl:col-span-5">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold text-[#F2E9DF]">
-              Popular tracks
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate("explore")}
-              className="text-xs text-[#92908D] transition hover:text-[#E9B995]"
-            >
-              See all
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            {quickPicks.slice(0, 6).map((track, idx) => {
-              const isCurrent = state.currentTrack?.id === track.id;
-              const art = highResArtwork(track.artworkUrl);
-              return (
-                <div
-                  key={track.id}
-                  className={`group flex items-center gap-3 rounded-lg px-2.5 py-2 transition ${
-                    isCurrent
-                      ? "bg-[#201A15]"
-                      : "hover:bg-[#171717]"
-                  }`}
-                >
-                  <span
-                    className={`w-5 shrink-0 text-center text-[11px] font-medium tabular-nums ${
-                      isCurrent ? "text-[#E9B995]" : "text-[#686664]"
-                    }`}
-                  >
-                    {String(idx + 1).padStart(2, "0")}
-                  </span>
-
-                  <button
-                    type="button"
-                    aria-label={`Play ${track.title}`}
-                    onClick={() => playFromList(track, quickPicks)}
-                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-[#171717]"
-                  >
-                    {art ? (
-                      <img
-                        src={art}
-                        alt={track.albumTitle || track.title}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#686664]">
-                        <Disc3 className="h-4 w-4" />
-                      </div>
-                    )}
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100">
-                      <Play className="h-3.5 w-3.5 fill-[#F2E9DF] text-[#F2E9DF]" />
-                    </span>
-                  </button>
-
-                  <div className="min-w-0 flex-1">
                     <button
                       type="button"
-                      onClick={() => playFromList(track, quickPicks)}
-                      className={`block w-full truncate text-left text-[13px] font-medium ${
-                        isCurrent ? "text-[#E9B995]" : "text-[#F2E9DF]"
+                      onClick={() => playFromList(track, recentlyPlayed)}
+                      className={`mt-[8px] block w-full truncate pl-[1px] text-left text-[12.5px] leading-[16px] font-semibold tracking-[-0.01em] transition hover:text-[var(--accent-primary)] ${
+                        isCurrent
+                          ? "text-[var(--accent-primary)]"
+                          : "text-[#D8D0CA]"
                       }`}
                     >
                       {track.title}
                     </button>
-                    <p className="font-artist truncate text-[11.5px] text-[#92908D]">
+                    <p className="mt-[2px] truncate pl-[1px] text-[12px] leading-[15px] text-[#827A75]">
                       {track.artistName}
                     </p>
                   </div>
+                );
+              })}
+            </div>
+          </section>
 
-                  <span className="shrink-0 text-[11px] tabular-nums text-[#686664]">
-                    {track.durationMs > 0
-                      ? formatDuration(track.durationMs)
-                      : "--:--"}
-                  </span>
+          <div aria-hidden="true" className="m-lower-divider" />
 
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleLike(track)}
-                    aria-label={
-                      track.isLiked
-                        ? `Unlike ${track.title}`
-                        : `Like ${track.title}`
-                    }
-                    className={`rounded-md p-1.5 transition ${
-                      track.isLiked
-                        ? "text-[#E9B995]"
-                        : "text-[#686664] opacity-0 group-hover:opacity-100 hover:text-[#F2E9DF]"
-                    }`}
+          <section aria-label="Popular tracks" className="min-w-0">
+            <div className="flex h-[24px] items-center justify-between">
+              <h2 className="m-section-title">Popular tracks</h2>
+              <button
+                type="button"
+                onClick={() => navigate("explore")}
+                className="m-see-all"
+              >
+                See all
+              </button>
+            </div>
+
+            <div className="mt-[8px]">
+              {popularTracks.map((track, idx) => {
+                const art = highResArtwork(track.artworkUrl);
+                return (
+                  <div
+                    key={track.id}
+                    className="group -mr-[3px] -ml-2 flex h-[42px] items-center gap-[12px] rounded-[8px] pr-0 pl-2 transition hover:bg-white/[0.03]"
                   >
-                    <Heart
-                      className={`h-3.5 w-3.5 ${
-                        track.isLiked ? "fill-[#E9B995]" : ""
+                    <span className="-ml-[2px] mr-[2px] w-[20px] shrink-0 text-center text-[10.5px] font-medium tabular-nums text-[#857E79]">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+
+                    <button
+                      type="button"
+                      aria-label={`Play ${track.title}`}
+                      onClick={() => playFromList(track, popularTracks)}
+                      className="relative h-9 w-9 shrink-0 overflow-hidden rounded-[6px] bg-[var(--surface-card)] ring-1 ring-white/[0.05]"
+                    >
+                      {art ? (
+                        <img
+                          src={art}
+                          alt={track.albumTitle || track.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                          <Disc3 strokeWidth={1.2} className="h-4 w-4" />
+                        </span>
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100"
+                      >
+                        <Play className="ml-[1px] h-3 w-3 fill-[#F5EDE7] text-[#F5EDE7]" />
+                      </span>
+                    </button>
+
+                    <div className="ml-[1px] min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => playFromList(track, popularTracks)}
+                        className="block w-full truncate text-left text-[13px] leading-[15px] font-semibold text-[#D8D0CA] transition hover:text-[var(--accent-primary)]"
+                      >
+                        {track.title}
+                      </button>
+                      <p className="mt-[3px] truncate text-[12px] leading-[14px] text-[#7B7470]">
+                        {track.artistName}
+                      </p>
+                    </div>
+
+                    <span className="mr-[15px] w-[34px] shrink-0 text-right text-[12.5px] tracking-[0.01em] tabular-nums text-[#817A76]">
+                      {track.durationMs > 0
+                        ? formatDuration(track.durationMs)
+                        : "--:--"}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleLike(track)}
+                      aria-label={
+                        track.isLiked
+                          ? `Unlike ${track.title}`
+                          : `Like ${track.title}`
+                      }
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
+                        track.isLiked
+                          ? "text-[var(--accent-primary)]"
+                          : "text-[#746E6B] hover:text-[var(--text-primary)]"
                       }`}
-                    />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                    >
+                      <Heart
+                        strokeWidth={1.5}
+                        className={`h-[19px] w-[19px] ${
+                          track.isLiked ? "fill-[var(--accent-primary)]" : ""
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   );

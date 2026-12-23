@@ -28,7 +28,7 @@ export function AlbumCard({
       transition={{ duration: 0.18 }}
       className="group relative flex flex-col rounded-xl border border-white/[0.06] bg-[#141720]/80 p-3 transition-colors hover:border-white/[0.12] hover:bg-[#191d28]"
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-900">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-black">
         <button
           type="button"
           onClick={onOpen}
@@ -39,11 +39,11 @@ export function AlbumCard({
               src={resolvedArtwork}
               alt={title}
               onError={() => setImgError(true)}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-sky-500/20 via-indigo-500/15 to-zinc-900">
-              <Disc3 className="h-10 w-10 text-zinc-500" />
+            <div className="flex h-full w-full items-center justify-center bg-black">
+              <Disc3 className="h-10 w-10 text-[#686664]" />
             </div>
           )}
         </button>

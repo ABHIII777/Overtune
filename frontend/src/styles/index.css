@@ -1,36 +1,90 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------ */
+/*  Fonts (self-hosted so the desktop app works offline)               */
+/* ------------------------------------------------------------------ */
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-garamond.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-garamond-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mrs Saint Delafield";
+  src: url("/fonts/mrs-saint-delafield.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Design tokens — Overtune warm dark theme                           */
+/* ------------------------------------------------------------------ */
 @layer base {
   :root,
   html.dark {
-    --surface-base: #090909;
-    --surface-sidebar: #0d0d0d;
-    --surface-elevated: #171717;
-    --surface-card: #171717;
-    --surface-hover: #202020;
-    --border-subtle: rgba(242, 233, 223, 0.08);
-    --text-primary: #f2e9df;
-    --text-secondary: #92908d;
-    --text-muted: #686664;
-    --accent-primary: #e9b995;
-    --accent-foreground: #090909;
-    --font-display: "Didot", "Bodoni MT", "Cormorant Garamond", "Playfair Display", Georgia, "Times New Roman", serif;
+    --surface-base: #0b0908;
+    --surface-sidebar: #0e0b0a;
+    --surface-elevated: #16110f;
+    --surface-card: #120f0e;
+    --surface-hover: #1b1411;
+    --border-subtle: rgba(255, 235, 220, 0.08);
+    --border-strong: rgba(255, 235, 220, 0.14);
+    --text-primary: #f5ede7;
+    --text-secondary: #a39891;
+    --text-muted: #6f6661;
+    --accent-primary: #f0b994;
+    --accent-strong: #f7c9a6;
+    --accent-soft: #f6e7d8;
+    --accent-foreground: #1a120d;
+    --accent-active-bg: #2a1c15;
+    --font-display: "Cormorant Garamond", "Didot", "Bodoni MT", "Playfair Display",
+      Georgia, "Times New Roman", serif;
+    --font-script: "Mrs Saint Delafield", "Snell Roundhand", "Bradley Hand", cursive;
+    --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+      "Segoe UI", sans-serif;
     color-scheme: dark;
   }
 
   html.light {
-    --surface-base: #faf7f4;
-    --surface-sidebar: #f3eee8;
+    --surface-base: #f5efe9;
+    --surface-sidebar: #efe7df;
     --surface-elevated: #ffffff;
     --surface-card: #ffffff;
-    --surface-hover: #ebe3da;
-    --border-subtle: rgba(24, 21, 18, 0.09);
-    --text-primary: #181512;
-    --text-secondary: #5c5752;
-    --text-muted: #8a837c;
-    --accent-primary: #b87344;
+    --surface-hover: #e9dfd5;
+    --border-subtle: rgba(40, 26, 18, 0.1);
+    --border-strong: rgba(40, 26, 18, 0.18);
+    --text-primary: #1d1512;
+    --text-secondary: #665a53;
+    --text-muted: #94867d;
+    --accent-primary: #c07a4c;
+    --accent-strong: #a9643a;
+    --accent-soft: #f3e2d2;
     --accent-foreground: #ffffff;
-    --font-display: "Didot", "Bodoni MT", "Cormorant Garamond", "Playfair Display", Georgia, "Times New Roman", serif;
+    --accent-active-bg: #ecdccd;
+    --font-display: "Cormorant Garamond", "Didot", "Bodoni MT", "Playfair Display",
+      Georgia, "Times New Roman", serif;
+    --font-script: "Mrs Saint Delafield", "Snell Roundhand", "Bradley Hand", cursive;
+    --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+      "Segoe UI", sans-serif;
     color-scheme: light;
   }
 
@@ -39,9 +93,20 @@
   #root {
     height: 100%;
     width: 100%;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--surface-base);
     color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
   }
 }
 
@@ -49,11 +114,387 @@
   font-family: var(--font-display);
 }
 
+/* Artist names in dense lists stay in the UI sans; the flowing signature
+   script is reserved for the editorial hero treatment. */
 .font-artist {
-  font-style: italic;
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  font-style: normal;
+}
+
+.font-script {
+  font-family: var(--font-script);
+  font-weight: 400;
   letter-spacing: 0.01em;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Shell surfaces                                                     */
+/* ------------------------------------------------------------------ */
+.m-app-bg {
+  background-color: var(--surface-base);
+  background-image:
+    radial-gradient(420px 220px at 30% 0%, rgba(240, 185, 148, 0.12), transparent 72%),
+    radial-gradient(680px 340px at 34% -10%, rgba(240, 185, 148, 0.04), transparent 70%),
+    radial-gradient(900px 620px at 45% 112%, rgba(126, 72, 44, 0.03), transparent 72%);
+}
+
+.m-sidebar-bg {
+  background-color: #09090a;
+}
+
+.m-player-bg {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 42%),
+    #0f1012;
+}
+
+html.light .m-player-bg {
+  background: #ffffff;
+}
+
+/* Warm spotlight behind the hero editorial block */
+.m-hero-glow {
+  background:
+    radial-gradient(520px 300px at 54% 38%, rgba(240, 185, 148, 0.07), transparent 72%),
+    radial-gradient(420px 360px at 92% 46%, rgba(240, 185, 148, 0.05), transparent 74%);
+}
+
+/* The record sleeve arc fades softly into the page with `screen` blending
+   so its near-black background drops out completely. */
+.m-vinyl-arc {
+  mix-blend-mode: screen;
+  pointer-events: none;
+  user-select: none;
+}
+
+html.light .m-vinyl-arc {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Typography helpers                                                 */
+/* ------------------------------------------------------------------ */
+.m-hero-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.33em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+}
+
+.m-hero-title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 96px;
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  transform: translate(-2px, -2px) scaleY(0.886);
+  transform-origin: left bottom;
+}
+
+.m-hero-artist {
+  font-family: var(--font-script);
+  font-size: 58px;
+  line-height: 1;
+  color: var(--text-primary);
+  letter-spacing: 0.015em;
+  display: inline-block;
+  transform: translate(5px, -1px) scale(0.692, 0.88);
+  transform-origin: left center;
+}
+
+.m-section-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 24px;
+  color: var(--text-primary);
+}
+
+.m-made-title {
+  font-size: 19.5px;
+  letter-spacing: -0.01em;
+  transform: translateY(-1px);
+}
+
+.m-see-all {
+  font-size: 13px;
+  font-weight: 400;
+  color: #8a817b;
+  transition: color 0.16s ease;
+}
+
+.m-see-all:hover {
+  color: var(--accent-primary);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Home layout                                                        */
+/* ------------------------------------------------------------------ */
+.m-home {
+  width: 100%;
+  max-width: 1142px;
+  padding-left: 40px;
+  padding-bottom: 110px;
+}
+
+.m-home-inner {
+  width: 100%;
+  max-width: 1102px;
+}
+
+.m-hero {
+  position: relative;
+  min-height: 322px;
+}
+
+.m-hero-cover {
+  width: 322px;
+  height: 322px;
+  flex: 0 0 322px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55);
+}
+
+.m-card-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.m-card {
+  height: 154px;
+}
+
+.m-tile {
+  aspect-ratio: 114 / 110;
+}
+
+.m-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 637px) 1px minmax(0, 372px);
+  column-gap: 46px;
+  align-items: stretch;
+}
+
+.m-lower-divider {
+  background: var(--border-subtle);
+}
+
+/* Player bar floats above the content inside the main column */
+.m-player {
+  position: absolute;
+  left: 20px;
+  right: 18px;
+  bottom: 4px;
+  height: 96px;
+  z-index: 30;
+  border-radius: 16px;
+}
+
+.m-player-grid {
+  display: grid;
+  grid-template-columns: 270px 322px minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+  padding-left: 28px;
+  padding-right: 41px;
+}
+
+.m-player-meta {
+  width: 79px;
+}
+
+.m-player-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+}
+
+.m-player-transport > * {
+  flex-shrink: 0;
+}
+
+.m-player-progress {
+  width: 310px;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+  align-self: stretch;
+}
+
+.m-player-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+}
+
+.m-player-volume {
+  margin-left: 39px;
+  flex-shrink: 0;
+}
+
+.m-player-queue {
+  margin-left: 30px;
+  flex-shrink: 0;
+}
+
+.m-wave-bar {
+  position: absolute;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e6b99a, #cc9273);
+  opacity: 0.82;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Responsive — stays comfortable down to 1024px wide                 */
+/* ------------------------------------------------------------------ */
+@media (max-width: 1380px) {
+  .m-hero-title {
+    font-size: 82px;
+  }
+  .m-hero-artist {
+    font-size: 50px;
+  }
+  .m-hero-cover {
+    width: 280px;
+    height: 280px;
+    flex-basis: 280px;
+  }
+  .m-hero {
+    min-height: 280px;
+  }
+  .m-player-grid {
+    grid-template-columns: 220px 300px minmax(0, 1fr);
+    padding-left: 22px;
+    padding-right: 28px;
+  }
+  .m-player-progress {
+    max-width: 250px;
+  }
+  .m-player-volume {
+    margin-left: 22px;
+  }
+  .m-player-queue {
+    margin-left: 18px;
+  }
+  .m-player-transport {
+    gap: 22px;
+  }
+}
+
+@media (max-width: 1279px) {
+  .m-home {
+    padding-right: 28px;
+    padding-left: 28px;
+    max-width: none;
+  }
+  .m-home-inner {
+    max-width: none;
+  }
+  .m-hero-title {
+    font-size: 68px;
+  }
+  .m-hero-artist {
+    font-size: 44px;
+  }
+  .m-hero-cover {
+    width: 236px;
+    height: 236px;
+    flex-basis: 236px;
+  }
+  .m-hero {
+    min-height: 236px;
+  }
+  .m-vinyl-arc {
+    display: none;
+  }
+  .m-hero-wave {
+    display: none;
+  }
+  .m-lower {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 34px;
+  }
+  .m-lower-divider {
+    display: none;
+  }
+  .m-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .m-card {
+    height: 140px;
+  }
+  .m-player-grid {
+    grid-template-columns: 186px 272px minmax(0, 1fr);
+    padding-left: 18px;
+    padding-right: 20px;
+  }
+  .m-player-meta {
+    width: 62px;
+  }
+  .m-player-progress {
+    max-width: 200px;
+  }
+  .m-player-volume {
+    margin-left: 16px;
+  }
+  .m-player-queue {
+    margin-left: 14px;
+  }
+  .m-player-transport {
+    gap: 18px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .m-hero-title {
+    font-size: 58px;
+  }
+  .m-hero-artist {
+    font-size: 40px;
+  }
+  .m-hero-cover {
+    width: 210px;
+    height: 210px;
+    flex-basis: 210px;
+  }
+  .m-hero {
+    min-height: 210px;
+  }
+  .m-player-grid {
+    grid-template-columns: 182px 250px minmax(0, 1fr);
+    padding-left: 14px;
+    padding-right: 18px;
+  }
+  .m-player-meta {
+    width: 64px;
+    margin-left: 8px;
+  }
+  .m-player-progress {
+    max-width: 160px;
+  }
+  .m-player-volume {
+    margin-left: 10px;
+  }
+  .m-player-queue {
+    margin-left: 8px;
+  }
+  .m-player-transport {
+    gap: 10px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Motion                                                             */
+/* ------------------------------------------------------------------ */
 @keyframes vinyl-spin {
   from {
     transform: rotate(0deg);
@@ -67,6 +508,32 @@
   animation: vinyl-spin 18s linear infinite;
 }
 
+@keyframes m-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes m-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.m-anim-in {
+  animation: m-toast-in 0.16s ease-out both;
+}
+
 /* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -78,12 +545,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 140, 0.25);
+  background: rgba(240, 200, 170, 0.16);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 140, 0.42);
+  background: rgba(240, 200, 170, 0.3);
 }
 
 /* Wails 3 macOS window drag region */
@@ -97,14 +564,19 @@
   --wails-draggable: no-drag;
 }
 
-/* Custom range slider thumb for WebKit/WKWebView */
+/* Range sliders */
+.overtune-range {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .overtune-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 11px;
   height: 11px;
   border-radius: 9999px;
-  background: #ffffff;
+  background: #f7e7da;
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
   cursor: pointer;
   transition: transform 0.1s ease;
@@ -123,7 +595,29 @@
   height: 11px;
   border: none;
   border-radius: 9999px;
-  background: #ffffff;
+  background: #f7e7da;
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+}
+
+/* Invisible native range input laid over the custom progress track */
+.m-seek-input {
+  position: absolute;
+  inset: -10px 0;
+  width: 100%;
+  height: calc(100% + 20px);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.m-seek-input:disabled {
+  cursor: default;
+}
+
+/* Hide number input spinners etc. */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }

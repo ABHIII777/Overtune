@@ -16,6 +16,7 @@ import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/model
 import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
 import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
 import type { AudioLevels, StreamingTelemetry } from "../../bindings/overtune/internal/audio/models";
+import { getDemoBackend, isWailsRuntime } from "./demoBackend";
 
 export type {
   AppInfo,
@@ -35,79 +36,191 @@ export type {
   PlaybackState,
 };
 
+/**
+ * When the UI runs inside the Wails webview every call is forwarded to the Go
+ * backend exactly as before. When it is opened in a plain browser (vite dev
+ * server, preview builds, design review) the in-memory demo backend keeps the
+ * entire interface interactive using the curated preview catalog.
+ */
+const demo = () => getDemoBackend();
+const isDemo = () => !isWailsRuntime();
+
 export const overtuneClient = {
-  getAppInfo: () => AppBindings.GetAppInfo(),
-  getHome: () => AppBindings.GetHome(),
-  getExplore: () => AppBindings.GetExplore(),
-  search: (query: string) => AppBindings.Search(query),
+  getAppInfo: () =>
+    isDemo() ? demo().getAppInfo() : AppBindings.GetAppInfo(),
+  getHome: () =>
+    isDemo() ? demo().getHome() : AppBindings.GetHome(),
+  getExplore: () =>
+    isDemo() ? demo().getExplore() : AppBindings.GetExplore(),
+  search: (query: string) =>
+    isDemo() ? demo().search(query) : AppBindings.Search(query),
   searchMore: (query: string, continuation: string) =>
-    AppBindings.SearchMore(query, continuation),
-  searchSuggestions: (query: string) => AppBindings.SearchSuggestions(query),
-  startTrackRadio: (track: Track) => AppBindings.StartTrackRadio(track),
-  getAudioLevels: () => AppBindings.GetAudioLevels(),
-  getAlbum: (id: string) => AppBindings.GetAlbum(id),
-  getArtist: (id: string) => AppBindings.GetArtist(id),
-  getPlaylist: (id: string) => AppBindings.GetPlaylist(id),
-  getPlaybackState: () => AppBindings.GetPlaybackState(),
+    isDemo()
+      ? demo().searchMore()
+      : AppBindings.SearchMore(query, continuation),
+  searchSuggestions: (query: string) =>
+    isDemo() ? demo().searchSuggestions(query) : AppBindings.SearchSuggestions(query),
+  startTrackRadio: (track: Track) =>
+    isDemo() ? demo().startTrackRadio(track) : AppBindings.StartTrackRadio(track),
+  getAudioLevels: () =>
+    isDemo() ? demo().getAudioLevels() : AppBindings.GetAudioLevels(),
+  getAlbum: (id: string) =>
+    isDemo() ? demo().getAlbum(id) : AppBindings.GetAlbum(id),
+  getArtist: (id: string) =>
+    isDemo() ? demo().getArtist(id) : AppBindings.GetArtist(id),
+  getPlaylist: (id: string) =>
+    isDemo() ? demo().getPlaylist(id) : AppBindings.GetPlaylist(id),
+  getPlaybackState: () =>
+    isDemo() ? demo().getPlaybackState() : AppBindings.GetPlaybackState(),
   playTrack: (trackId: string, queueIds: string[] = []) =>
-    AppBindings.PlayTrack(trackId, queueIds),
+    isDemo()
+      ? demo().playTrack(trackId, queueIds)
+      : AppBindings.PlayTrack(trackId, queueIds),
   playTrackData: (track: Track, queue: Track[] = []) =>
-    AppBindings.PlayTrackData(track, queue),
-  playQueueIndex: (index: number) => AppBindings.PlayQueueIndex(index),
+    isDemo()
+      ? demo().playTrackData(track, queue)
+      : AppBindings.PlayTrackData(track, queue),
+  playQueueIndex: (index: number) =>
+    isDemo() ? demo().playQueueIndex(index) : AppBindings.PlayQueueIndex(index),
   reorderQueue: (fromIndex: number, toIndex: number) =>
-    AppBindings.ReorderQueue(fromIndex, toIndex),
-  playNextTrack: (track: Track) => AppBindings.PlayNextTrack(track),
-  addTrackDataToQueue: (track: Track) => AppBindings.AddTrackDataToQueue(track),
-  togglePlayPause: () => AppBindings.TogglePlayPause(),
-  nextTrack: () => AppBindings.NextTrack(),
-  previousTrack: () => AppBindings.PreviousTrack(),
-  seek: (positionMs: number) => AppBindings.SeekTo(positionMs),
-  setVolume: (volume: number) => AppBindings.SetVolume(volume),
-  toggleMute: () => AppBindings.ToggleMute(),
-  toggleShuffle: () => AppBindings.ToggleShuffle(),
-  cycleRepeat: () => AppBindings.CycleRepeat(),
-  setTransitionMode: (mode: string) => AppBindings.SetTransitionMode(mode),
-  addToQueue: (trackId: string) => AppBindings.AddToQueue(trackId),
-  removeFromQueue: (index: number) => AppBindings.RemoveFromQueue(index),
-  clearQueue: () => AppBindings.ClearQueue(),
-  toggleLike: (trackId: string) => AppBindings.ToggleLike(trackId),
-  toggleLikeTrack: (track: Track) => AppBindings.ToggleLikeTrack(track),
-  listLikedTracks: () => AppBindings.ListLikedTracks(),
+    isDemo()
+      ? demo().reorderQueue(fromIndex, toIndex)
+      : AppBindings.ReorderQueue(fromIndex, toIndex),
+  playNextTrack: (track: Track) =>
+    isDemo() ? demo().playNextTrack(track) : AppBindings.PlayNextTrack(track),
+  addTrackDataToQueue: (track: Track) =>
+    isDemo()
+      ? demo().addTrackDataToQueue(track)
+      : AppBindings.AddTrackDataToQueue(track),
+  togglePlayPause: () =>
+    isDemo() ? demo().togglePlayPause() : AppBindings.TogglePlayPause(),
+  nextTrack: () =>
+    isDemo() ? demo().nextTrack() : AppBindings.NextTrack(),
+  previousTrack: () =>
+    isDemo() ? demo().previousTrack() : AppBindings.PreviousTrack(),
+  seek: (positionMs: number) =>
+    isDemo() ? demo().seek(positionMs) : AppBindings.SeekTo(positionMs),
+  setVolume: (volume: number) =>
+    isDemo() ? demo().setVolume(volume) : AppBindings.SetVolume(volume),
+  toggleMute: () =>
+    isDemo() ? demo().toggleMute() : AppBindings.ToggleMute(),
+  toggleShuffle: () =>
+    isDemo() ? demo().toggleShuffle() : AppBindings.ToggleShuffle(),
+  cycleRepeat: () =>
+    isDemo() ? demo().cycleRepeat() : AppBindings.CycleRepeat(),
+  setTransitionMode: (mode: string) =>
+    isDemo()
+      ? demo().setTransitionMode(mode)
+      : AppBindings.SetTransitionMode(mode),
+  addToQueue: (trackId: string) =>
+    isDemo() ? demo().addToQueue(trackId) : AppBindings.AddToQueue(trackId),
+  removeFromQueue: (index: number) =>
+    isDemo() ? demo().removeFromQueue(index) : AppBindings.RemoveFromQueue(index),
+  clearQueue: () =>
+    isDemo() ? demo().clearQueue() : AppBindings.ClearQueue(),
+  toggleLike: (trackId: string) =>
+    isDemo() ? demo().toggleLike(trackId) : AppBindings.ToggleLike(trackId),
+  toggleLikeTrack: (track: Track) =>
+    isDemo() ? demo().toggleLikeTrack(track) : AppBindings.ToggleLikeTrack(track),
+  listLikedTracks: () =>
+    isDemo() ? demo().listLikedTracks() : AppBindings.ListLikedTracks(),
   reorderLikedTracks: (fromIndex: number, toIndex: number) =>
-    AppBindings.ReorderLikedTracks(fromIndex, toIndex),
-  listAllLibraryTracks: () => AppBindings.ListAllLibraryTracks(),
-  listRecentHistory: () => AppBindings.ListRecentHistory(),
-  getFlowSettings: () => AppBindings.GetFlowSettings(),
-  updateFlowSettings: (settings: FlowSettings) => AppBindings.UpdateFlowSettings(settings),
-  getLyrics: (trackId: string) => AppBindings.GetLyrics(trackId),
-  scanLocalFolder: (folderPath: string) => AppBindings.ScanLocalFolder(folderPath),
-  selectAndScanLocalFolder: () => AppBindings.SelectAndScanLocalFolder(),
-  listLocalTracks: () => AppBindings.ListLocalTracks(),
-  listLocalFolders: () => AppBindings.ListLocalFolders(),
+    isDemo()
+      ? demo().reorderLikedTracks(fromIndex, toIndex)
+      : AppBindings.ReorderLikedTracks(fromIndex, toIndex),
+  listAllLibraryTracks: () =>
+    isDemo() ? demo().listAllLibraryTracks() : AppBindings.ListAllLibraryTracks(),
+  listRecentHistory: () =>
+    isDemo() ? demo().listRecentHistory() : AppBindings.ListRecentHistory(),
+  getFlowSettings: () =>
+    isDemo() ? demo().getFlowSettings() : AppBindings.GetFlowSettings(),
+  updateFlowSettings: (settings: FlowSettings) =>
+    isDemo()
+      ? demo().updateFlowSettings(settings)
+      : AppBindings.UpdateFlowSettings(settings),
+  getLyrics: (trackId: string) =>
+    isDemo() ? demo().getLyrics(trackId) : AppBindings.GetLyrics(trackId),
+  scanLocalFolder: (folderPath: string) =>
+    isDemo()
+      ? demo().scanLocalFolder()
+      : AppBindings.ScanLocalFolder(folderPath),
+  selectAndScanLocalFolder: () =>
+    isDemo()
+      ? demo().selectAndScanLocalFolder()
+      : AppBindings.SelectAndScanLocalFolder(),
+  listLocalTracks: () =>
+    isDemo() ? demo().listLocalTracks() : AppBindings.ListLocalTracks(),
+  listLocalFolders: () =>
+    isDemo() ? demo().listLocalFolders() : AppBindings.ListLocalFolders(),
   createPlaylist: (title: string, description: string) =>
-    AppBindings.CreatePlaylist(title, description),
+    isDemo()
+      ? demo().createPlaylist(title, description)
+      : AppBindings.CreatePlaylist(title, description),
   addTrackToPlaylist: (playlistId: string, track: Track) =>
-    AppBindings.AddTrackToPlaylist(playlistId, track),
-  removeTrackFromPlaylist: (playlistId: string, position: number) =>
-    AppBindings.RemoveTrackFromPlaylist(playlistId, position),
-  reorderPlaylistTracks: (playlistId: string, fromIndex: number, toIndex: number) =>
-    AppBindings.ReorderPlaylistTracks(playlistId, fromIndex, toIndex),
-  renamePlaylist: (playlistId: string, title: string, description: string) =>
-    AppBindings.RenamePlaylist(playlistId, title, description),
+    isDemo()
+      ? demo().addTrackToPlaylist(playlistId, track)
+      : AppBindings.AddTrackToPlaylist(playlistId, track),
+  removeTrackFromPlaylist: (
+    playlistId: string,
+    position: number,
+  ) =>
+    isDemo()
+      ? demo().removeTrackFromPlaylist(playlistId, position)
+      : AppBindings.RemoveTrackFromPlaylist(playlistId, position),
+  reorderPlaylistTracks: (
+    playlistId: string,
+    fromIndex: number,
+    toIndex: number,
+  ) =>
+    isDemo()
+      ? demo().reorderPlaylistTracks(playlistId, fromIndex, toIndex)
+      : AppBindings.ReorderPlaylistTracks(playlistId, fromIndex, toIndex),
+  renamePlaylist: (
+    playlistId: string,
+    title: string,
+    description: string,
+  ) =>
+    isDemo()
+      ? demo().renamePlaylist(playlistId, title, description)
+      : AppBindings.RenamePlaylist(playlistId, title, description),
   deletePlaylist: (playlistId: string) =>
-    AppBindings.DeletePlaylist(playlistId),
-  listUserPlaylists: () => AppBindings.ListUserPlaylists(),
-  toggleSaveAlbum: (album: Album) => AppBindings.ToggleSaveAlbum(album),
-  isAlbumSaved: (albumId: string) => AppBindings.IsAlbumSaved(albumId),
-  listSavedAlbums: () => AppBindings.ListSavedAlbums(),
-  toggleFollowArtist: (artist: Artist) => AppBindings.ToggleFollowArtist(artist),
-  isArtistSaved: (artistId: string) => AppBindings.IsArtistSaved(artistId),
-  listSavedArtists: () => AppBindings.ListSavedArtists(),
-  getStreamingTelemetry: () => AppBindings.GetStreamingTelemetry(),
-  setStreamingAuth: (cookie: string) => AppBindings.SetStreamingAuth(cookie),
-  clearStreamingAuth: () => AppBindings.ClearStreamingAuth(),
-  getStreamingAuthStatus: () => AppBindings.GetStreamingAuthStatus(),
+    isDemo()
+      ? demo().deletePlaylist(playlistId)
+      : AppBindings.DeletePlaylist(playlistId),
+  listUserPlaylists: () =>
+    isDemo() ? demo().listUserPlaylists() : AppBindings.ListUserPlaylists(),
+  toggleSaveAlbum: (album: Album) =>
+    isDemo() ? demo().toggleSaveAlbum(album) : AppBindings.ToggleSaveAlbum(album),
+  isAlbumSaved: (albumId: string) =>
+    isDemo() ? demo().isAlbumSaved(albumId) : AppBindings.IsAlbumSaved(albumId),
+  listSavedAlbums: () =>
+    isDemo() ? demo().listSavedAlbums() : AppBindings.ListSavedAlbums(),
+  toggleFollowArtist: (artist: Artist) =>
+    isDemo()
+      ? demo().toggleFollowArtist(artist)
+      : AppBindings.ToggleFollowArtist(artist),
+  isArtistSaved: (artistId: string) =>
+    isDemo() ? demo().isArtistSaved(artistId) : AppBindings.IsArtistSaved(artistId),
+  listSavedArtists: () =>
+    isDemo() ? demo().listSavedArtists() : AppBindings.ListSavedArtists(),
+  getStreamingTelemetry: () =>
+    isDemo()
+      ? demo().getStreamingTelemetry()
+      : AppBindings.GetStreamingTelemetry(),
+  setStreamingAuth: (cookie: string) =>
+    isDemo()
+      ? demo().setStreamingAuth()
+      : AppBindings.SetStreamingAuth(cookie),
+  clearStreamingAuth: () =>
+    isDemo() ? demo().clearStreamingAuth() : AppBindings.ClearStreamingAuth(),
+  getStreamingAuthStatus: () =>
+    isDemo()
+      ? demo().getStreamingAuthStatus()
+      : AppBindings.GetStreamingAuthStatus(),
   subscribePlaybackState: (handler: (state: PlaybackState) => void) => {
+    if (isDemo()) {
+      return demo().subscribePlaybackState(handler);
+    }
     const off = Events.On("playback:state", (ev: { data: PlaybackState }) => {
       if (ev?.data) {
         handler(ev.data);
@@ -120,6 +233,9 @@ export const overtuneClient = {
     };
   },
   subscribeAudioLevels: (handler: (levels: AudioLevels) => void) => {
+    if (isDemo()) {
+      return () => {};
+    }
     const off = Events.On("audio:levels", (ev: { data: AudioLevels }) => {
       if (ev?.data) {
         handler(ev.data);

@@ -33,7 +33,7 @@ export function AlbumArtwork({
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden bg-zinc-900/90 ring-1 ring-white/15 transition-transform duration-500 ease-out ${dimClass} ${
+      className={`relative shrink-0 overflow-hidden bg-black ring-1 ring-white/10 transition-transform duration-500 ease-out ${dimClass} ${
         size === "lg"
           ? isPlaying
             ? "scale-100 shadow-[0_24px_70px_-15px_rgba(0,0,0,0.75)]"
@@ -44,21 +44,21 @@ export function AlbumArtwork({
       {resolved && !errored ? (
         <>
           {!loaded && (
-            <div className="absolute inset-0 animate-pulse bg-white/[0.06]" />
+            <div className="absolute inset-0 animate-pulse bg-white/[0.04]" />
           )}
           <img
             src={resolved}
             alt={albumTitle || title}
             onLoad={() => setLoaded(true)}
             onError={() => setErrored(true)}
-            className={`h-full w-full object-cover transition-opacity duration-300 ${
+            className={`h-full w-full object-contain transition-opacity duration-300 ${
               loaded ? "opacity-100" : "opacity-0"
             }`}
           />
         </>
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-sky-500/20 via-indigo-500/15 to-zinc-900">
-          <Disc3 className={size === "lg" ? "h-16 w-16 text-zinc-500" : "h-6 w-6 text-zinc-500"} />
+        <div className="flex h-full w-full items-center justify-center bg-black">
+          <Disc3 className={size === "lg" ? "h-16 w-16 text-[#686664]" : "h-6 w-6 text-[#686664]"} />
         </div>
       )}
     </div>

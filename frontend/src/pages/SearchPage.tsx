@@ -247,7 +247,7 @@ export function SearchPage() {
                     <img
                       src={highResArtwork(artist.imageUrl)}
                       alt={artist.name}
-                      className="mb-3 h-16 w-16 rounded-full object-cover"
+                      className="mb-3 h-16 w-16 rounded-full bg-black object-contain"
                     />
                     <p className="text-sm font-medium text-zinc-100">{artist.name}</p>
                     <p className="text-xs text-zinc-500">{artist.subscribers}</p>

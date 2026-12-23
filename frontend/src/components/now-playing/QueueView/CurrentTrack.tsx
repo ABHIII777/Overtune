@@ -21,12 +21,12 @@ export function CurrentTrack({
         type="button"
         onClick={onTogglePlayPause}
         aria-label={isPlaying ? "Pause current track" : "Play current track"}
-        className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#0D0D0D] ring-1 ring-white/10"
+        className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-black ring-1 ring-white/10"
       >
         <img
           src={highResArtwork(track.artworkUrl)}
           alt={track.albumTitle}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-contain"
         />
         <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100">
           {isPlaying ? (

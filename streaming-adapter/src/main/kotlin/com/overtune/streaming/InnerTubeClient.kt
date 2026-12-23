@@ -169,12 +169,30 @@ class InnerTubeClient(
     }
 
     suspend fun getExplore(): ExploreFeedDto {
-        val payload = buildJsonObject {
+        val explorePayload = buildJsonObject {
             put("context", webRemixContext())
             put("browseId", "FEmusic_explore")
         }
-        val root = postJson("browse", payload)
-        return parseExploreFeed(root)
+        val exploreRoot = postJson("browse", explorePayload)
+        val exploreFeed = parseExploreFeed(exploreRoot)
+
+        // Fetch YouTube Music Charts (most streamed songs) if available.
+        val chartTracks = runCatching {
+            val chartsPayload = buildJsonObject {
+                put("context", webRemixContext())
+                put("browseId", "FEmusic_charts")
+            }
+            val chartsRoot = postJson("browse", chartsPayload)
+            val tracks = mutableListOf<TrackDto>()
+            collectMusicItems(chartsRoot, tracks, mutableListOf(), mutableListOf(), mutableListOf())
+            tracks.distinctBy { it.id }.take(20)
+        }.getOrDefault(emptyList())
+
+        return if (chartTracks.isNotEmpty()) {
+            exploreFeed.copy(topTracks = chartTracks)
+        } else {
+            exploreFeed
+        }
     }
 
     suspend fun getAlbum(browseId: String): AlbumDto {
@@ -517,8 +535,8 @@ class InnerTubeClient(
             imageUrl = imageUrl,
             subscribers = subs,
             description = desc,
-            topTracks = tracks.distinctBy { it.id }.take(10),
-            albums = albums.distinctBy { it.id }.take(12),
+            topTracks = tracks.distinctBy { it.id }.take(15),
+            albums = albums.distinctBy { it.id },
         )
     }
 
