@@ -235,14 +235,13 @@ html.light .m-vinyl-arc {
 /* ------------------------------------------------------------------ */
 .m-home {
   width: 100%;
-  max-width: 1142px;
   padding-left: 40px;
+  padding-right: 44px;
   padding-bottom: 110px;
 }
 
 .m-home-inner {
   width: 100%;
-  max-width: 1102px;
 }
 
 .m-hero {
@@ -266,7 +265,7 @@ html.light .m-vinyl-arc {
 }
 
 .m-card {
-  height: 154px;
+  height: 176px;
 }
 
 .m-tile {
@@ -275,8 +274,8 @@ html.light .m-vinyl-arc {
 
 .m-lower {
   display: grid;
-  grid-template-columns: minmax(0, 637px) 1px minmax(0, 372px);
-  column-gap: 46px;
+  grid-template-columns: minmax(0, 1.55fr) 1px minmax(0, 1fr);
+  column-gap: 40px;
   align-items: stretch;
 }
 
