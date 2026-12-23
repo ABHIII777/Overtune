@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Bell, ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react";
 import { Sidebar } from "./components/navigation/Sidebar";
 import { PlayerBar } from "./components/player/PlayerBar";
+import { CinematicLaunch } from "./components/launch/CinematicLaunch";
+import { overtuneClient } from "./services/overtuneClient";
 import { HomePage } from "./pages/HomePage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { SearchPage } from "./pages/SearchPage";
@@ -224,11 +226,47 @@ function MainView() {
   );
 }
 
+let hasCompletedLaunchIntro = import.meta.env.MODE === "test";
+
+function AppShellWithLaunch() {
+  const [showLaunch, setShowLaunch] = useState(!hasCompletedLaunchIntro);
+  const [launchSafetyReady, setLaunchSafetyReady] = useState(false);
+
+  const { isFetched: homeFetched } = useQuery({
+    queryKey: ["catalog", "home"],
+    queryFn: () => overtuneClient.getHome(),
+    enabled: showLaunch,
+  });
+
+  useEffect(() => {
+    if (!showLaunch) return;
+    const timer = window.setTimeout(() => setLaunchSafetyReady(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [showLaunch]);
+
+  const handleLaunchComplete = () => {
+    hasCompletedLaunchIntro = true;
+    setShowLaunch(false);
+  };
+
+  return (
+    <>
+      <MainView />
+      {showLaunch && (
+        <CinematicLaunch
+          isAppReady={homeFetched || launchSafetyReady}
+          onComplete={handleLaunchComplete}
+        />
+      )}
+    </>
+  );
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
-        <MainView />
+        <AppShellWithLaunch />
       </MotionConfig>
     </QueryClientProvider>
   );
