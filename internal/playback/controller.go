@@ -41,6 +41,15 @@ type AnalysisProvider func(ctx context.Context, track catalog.Track) transition.
 // HistoryRecorder records that a track started playing.
 type HistoryRecorder func(ctx context.Context, track catalog.Track)
 
+// AutoplayTriggerFunc asynchronously replenishes the upcoming queue when exhausted.
+type AutoplayTriggerFunc func(current catalog.Track, queue []catalog.Track, queueIndex int, positionMs int64, gen uint64)
+
+// AutoplayFillSyncFunc synchronously replenishes the upcoming queue when Next() hits the end.
+type AutoplayFillSyncFunc func(ctx context.Context, current catalog.Track, queue []catalog.Track, queueIndex int, positionMs int64, gen uint64) ([]catalog.Track, []QueueItemMeta)
+
+// FeedbackRecorder persists behavioral signals (play, complete, skip).
+type FeedbackRecorder func(ctx context.Context, track catalog.Track, event string, positionMs, durationMs int64)
+
 // Controller owns the authoritative playback and queue state.
 type Controller struct {
 	mu               sync.RWMutex
@@ -52,6 +61,9 @@ type Controller struct {
 	flowSettings     func() transition.FlowSettings
 	analysisProvider AnalysisProvider
 	historyRecorder  HistoryRecorder
+	autoplayTrigger  AutoplayTriggerFunc
+	autoplayFillSync AutoplayFillSyncFunc
+	feedbackRecorder FeedbackRecorder
 
 	shuffleOrder []int
 	shufflePos   int
@@ -96,6 +108,107 @@ func (c *Controller) SetHistoryRecorder(fn HistoryRecorder) {
 	c.mu.Lock()
 	c.historyRecorder = fn
 	c.mu.Unlock()
+}
+
+// SetAutoplayHooks registers Smart Queue trigger and synchronous fill callbacks.
+func (c *Controller) SetAutoplayHooks(trigger AutoplayTriggerFunc, fillSync AutoplayFillSyncFunc) {
+	c.mu.Lock()
+	c.autoplayTrigger = trigger
+	c.autoplayFillSync = fillSync
+	c.mu.Unlock()
+}
+
+// SetFeedbackRecorder registers a behavioral feedback callback.
+func (c *Controller) SetFeedbackRecorder(fn FeedbackRecorder) {
+	c.mu.Lock()
+	c.feedbackRecorder = fn
+	c.mu.Unlock()
+}
+
+// SetAutoplayEnabled toggles Smart Queue autoplay.
+func (c *Controller) SetAutoplayEnabled(enabled bool) State {
+	c.mu.Lock()
+	c.state.AutoplayEnabled = enabled
+	if !enabled {
+		c.state.AutoplayStatus = "disabled"
+	} else if c.state.AutoplayStatus == "disabled" || c.state.AutoplayStatus == "" {
+		c.state.AutoplayStatus = "idle"
+	}
+	snap := c.snapshotLocked()
+	c.mu.Unlock()
+	c.notify(snap)
+	return snap
+}
+
+// SetAutoplayStatus updates the Smart Queue status string and notifies listeners.
+func (c *Controller) SetAutoplayStatus(status string) {
+	c.mu.Lock()
+	if c.state.AutoplayStatus == status {
+		c.mu.Unlock()
+		return
+	}
+	c.state.AutoplayStatus = status
+	snap := c.snapshotLocked()
+	c.mu.Unlock()
+	c.notify(snap)
+}
+
+// AppendSmartQueue appends Smart Queue recommendations only if autoplay is still enabled
+// and the queue generation matches expectedGen (so manual edits always take precedence).
+func (c *Controller) AppendSmartQueue(tracks []catalog.Track, meta []QueueItemMeta, expectedGen uint64) (State, bool) {
+	if len(tracks) == 0 {
+		return State{}, false
+	}
+	c.mu.Lock()
+	if !c.state.AutoplayEnabled || c.queueGen.Load() != expectedGen {
+		c.mu.Unlock()
+		return State{}, false
+	}
+
+	existing := make(map[string]bool, len(c.state.Queue)+1)
+	if c.state.CurrentTrack != nil && c.state.CurrentTrack.ID != "" {
+		existing[c.state.CurrentTrack.ID] = true
+	}
+	for _, qt := range c.state.Queue {
+		if qt.ID != "" {
+			existing[qt.ID] = true
+		}
+	}
+
+	c.syncQueueMetaLocked("manual")
+	added := 0
+	for i, t := range tracks {
+		if t.ID == "" || existing[t.ID] {
+			continue
+		}
+		existing[t.ID] = true
+		c.state.Queue = append(c.state.Queue, t)
+		m := QueueItemMeta{Source: "smart_queue", Reason: "Recommended for your queue"}
+		if i < len(meta) && meta[i].Source != "" {
+			m = meta[i]
+		}
+		c.state.QueueMeta = append(c.state.QueueMeta, m)
+		added++
+	}
+	if added == 0 {
+		c.mu.Unlock()
+		return State{}, false
+	}
+
+	if c.state.CurrentTrack == nil {
+		c.setCurrentIndexLocked(0)
+	}
+	c.invalidatePreloadLocked()
+	c.rebuildShuffleOrderLocked()
+	snap := c.snapshotLocked()
+	saver := c.queueSaver
+	c.mu.Unlock()
+
+	if saver != nil {
+		saver(snap.Queue, snap.QueueIndex)
+	}
+	c.notify(snap)
+	return snap, true
 }
 
 // AttachAudioEngine wires an audio Engine and StreamResolver into the controller.
@@ -155,17 +268,24 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	c.mu.Lock()
 	if len(queue) > 0 {
 		c.state.Queue = append([]catalog.Track(nil), queue...)
+		c.state.QueueMeta = make([]QueueItemMeta, len(c.state.Queue))
+		for i := range c.state.QueueMeta {
+			c.state.QueueMeta[i] = QueueItemMeta{Source: "manual"}
+		}
 		c.state.QueueIndex = findTrackIndex(c.state.Queue, track.ID)
 		if c.state.QueueIndex == -1 {
 			c.state.Queue = append([]catalog.Track{track}, c.state.Queue...)
+			c.state.QueueMeta = append([]QueueItemMeta{{Source: "manual"}}, c.state.QueueMeta...)
 			c.state.QueueIndex = 0
 		}
 	} else {
 		idx := findTrackIndex(c.state.Queue, track.ID)
 		if idx == -1 {
 			c.state.Queue = []catalog.Track{track}
+			c.state.QueueMeta = []QueueItemMeta{{Source: "manual"}}
 			c.state.QueueIndex = 0
 		} else {
+			c.syncQueueMetaLocked("manual")
 			c.state.QueueIndex = idx
 		}
 	}
@@ -187,6 +307,7 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	resolver := c.resolver
 	saver := c.queueSaver
 	rec := c.historyRecorder
+	fb := c.feedbackRecorder
 	c.mu.Unlock()
 
 	if engine != nil {
@@ -197,6 +318,9 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	}
 	if rec != nil {
 		go rec(context.Background(), t)
+	}
+	if fb != nil {
+		go fb(context.Background(), t, "play", 0, t.DurationMs)
 	}
 	c.startEngineAsync(engine, resolver, t, 0, false, false)
 	c.notify(snap)
@@ -244,14 +368,20 @@ func (c *Controller) PlayAt(index int) State {
 // PlayNext inserts a track immediately after the current queue index.
 func (c *Controller) PlayNext(track catalog.Track) State {
 	c.mu.Lock()
+	c.syncQueueMetaLocked("manual")
 	if len(c.state.Queue) == 0 || c.state.CurrentTrack == nil {
 		c.state.Queue = []catalog.Track{track}
+		c.state.QueueMeta = []QueueItemMeta{{Source: "manual"}}
 		c.setCurrentIndexLocked(0)
 	} else {
 		insertAt := c.state.QueueIndex + 1
 		c.state.Queue = append(c.state.Queue, catalog.Track{})
 		copy(c.state.Queue[insertAt+1:], c.state.Queue[insertAt:])
 		c.state.Queue[insertAt] = track
+
+		c.state.QueueMeta = append(c.state.QueueMeta, QueueItemMeta{})
+		copy(c.state.QueueMeta[insertAt+1:], c.state.QueueMeta[insertAt:])
+		c.state.QueueMeta[insertAt] = QueueItemMeta{Source: "manual"}
 	}
 	c.queueGen.Add(1)
 	c.invalidatePreloadLocked()
@@ -277,11 +407,18 @@ func (c *Controller) ReorderQueue(fromIndex, toIndex int) State {
 		return snap
 	}
 
+	c.syncQueueMetaLocked("manual")
 	item := c.state.Queue[fromIndex]
 	c.state.Queue = append(c.state.Queue[:fromIndex], c.state.Queue[fromIndex+1:]...)
 	c.state.Queue = append(c.state.Queue, catalog.Track{})
 	copy(c.state.Queue[toIndex+1:], c.state.Queue[toIndex:])
 	c.state.Queue[toIndex] = item
+
+	metaItem := c.state.QueueMeta[fromIndex]
+	c.state.QueueMeta = append(c.state.QueueMeta[:fromIndex], c.state.QueueMeta[fromIndex+1:]...)
+	c.state.QueueMeta = append(c.state.QueueMeta, QueueItemMeta{})
+	copy(c.state.QueueMeta[toIndex+1:], c.state.QueueMeta[toIndex:])
+	c.state.QueueMeta[toIndex] = metaItem
 
 	if c.state.QueueIndex == fromIndex {
 		c.state.QueueIndex = toIndex
@@ -351,7 +488,7 @@ func (c *Controller) TogglePlayPause() State {
 	return snap
 }
 
-// Next advances to the next track in the queue respecting repeat and shuffle modes.
+// Next advances to the next track in the queue respecting repeat, shuffle, and Smart Queue autoplay.
 func (c *Controller) Next() State {
 	c.mu.Lock()
 	if len(c.state.Queue) == 0 {
@@ -360,7 +497,41 @@ func (c *Controller) Next() State {
 		return snap
 	}
 
+	var skippedTrack *catalog.Track
+	skippedPos := c.state.PositionMs
+	skippedDur := c.state.DurationMs
+	if c.state.CurrentTrack != nil && c.state.Status == StatusPlaying {
+		t := *c.state.CurrentTrack
+		skippedTrack = &t
+	}
+	fb := c.feedbackRecorder
+
 	nextIdx := c.nextIndexLocked(true)
+	if nextIdx == -1 {
+		autoplayOn := c.state.AutoplayEnabled
+		fillSync := c.autoplayFillSync
+		cur := c.state.CurrentTrack
+		curGen := c.queueGen.Load()
+		qCopy := append([]catalog.Track(nil), c.state.Queue...)
+		qIdx := c.state.QueueIndex
+		posMs := c.state.PositionMs
+
+		if autoplayOn && fillSync != nil && cur != nil {
+			seed := *cur
+			c.mu.Unlock()
+
+			fillCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			recs, metas := fillSync(fillCtx, seed, qCopy, qIdx, posMs, curGen)
+			cancel()
+			if len(recs) > 0 {
+				_, _ = c.AppendSmartQueue(recs, metas, curGen)
+			}
+
+			c.mu.Lock()
+			nextIdx = c.nextIndexLocked(true)
+		}
+	}
+
 	if nextIdx == -1 {
 		c.state.Status = StatusStopped
 		c.state.PositionMs = 0
@@ -370,6 +541,9 @@ func (c *Controller) Next() State {
 		c.mu.Unlock()
 		if engine != nil {
 			_ = engine.Stop()
+		}
+		if skippedTrack != nil && fb != nil {
+			go fb(context.Background(), *skippedTrack, "skip", skippedPos, skippedDur)
 		}
 		c.notify(snap)
 		return snap
@@ -397,8 +571,14 @@ func (c *Controller) Next() State {
 	if saver != nil {
 		saver(snap.Queue, snap.QueueIndex)
 	}
+	if skippedTrack != nil && fb != nil {
+		go fb(context.Background(), *skippedTrack, "skip", skippedPos, skippedDur)
+	}
 	if rec != nil {
 		go rec(context.Background(), track)
+	}
+	if fb != nil {
+		go fb(context.Background(), track, "play", 0, track.DurationMs)
 	}
 	c.startEngineAsync(engine, resolver, track, 0, false, false)
 	c.notify(snap)
@@ -589,7 +769,9 @@ func (c *Controller) SetTransitionMode(mode TransitionMode) State {
 // AddToQueue appends a track to the end of the queue.
 func (c *Controller) AddToQueue(track catalog.Track) State {
 	c.mu.Lock()
+	c.syncQueueMetaLocked("manual")
 	c.state.Queue = append(c.state.Queue, track)
+	c.state.QueueMeta = append(c.state.QueueMeta, QueueItemMeta{Source: "manual"})
 	if c.state.CurrentTrack == nil {
 		c.setCurrentIndexLocked(0)
 	}
@@ -610,9 +792,11 @@ func (c *Controller) AddToQueue(track catalog.Track) State {
 // RemoveFromQueue removes the track at index if within bounds.
 func (c *Controller) RemoveFromQueue(index int) State {
 	c.mu.Lock()
+	c.syncQueueMetaLocked("manual")
 	removedCurrent := false
 	if index >= 0 && index < len(c.state.Queue) {
 		c.state.Queue = append(c.state.Queue[:index], c.state.Queue[index+1:]...)
+		c.state.QueueMeta = append(c.state.QueueMeta[:index], c.state.QueueMeta[index+1:]...)
 		if len(c.state.Queue) == 0 {
 			c.state.CurrentTrack = nil
 			c.state.QueueIndex = -1
@@ -658,6 +842,7 @@ func (c *Controller) RemoveFromQueue(index int) State {
 func (c *Controller) ClearQueue() State {
 	c.mu.Lock()
 	c.state.Queue = []catalog.Track{}
+	c.state.QueueMeta = []QueueItemMeta{}
 	c.state.QueueIndex = -1
 	c.state.CurrentTrack = nil
 	c.state.Status = StatusStopped
@@ -780,10 +965,21 @@ func (c *Controller) tickProgress() {
 	var preloadTrack *catalog.Track
 	var preloadGen uint64
 	var triggerTransition bool
+	var smartTrigger AutoplayTriggerFunc
+	var smartGen uint64
+	var smartQueueCopy []catalog.Track
+	var smartQueueIdx int
 
 	if c.state.Repeat != RepeatOne {
 		nextIdx := c.nextIndexLocked(false)
 		curGen := c.queueGen.Load()
+
+		if nextIdx == -1 && c.state.AutoplayEnabled && c.autoplayTrigger != nil {
+			smartTrigger = c.autoplayTrigger
+			smartGen = curGen
+			smartQueueCopy = append([]catalog.Track(nil), c.state.Queue...)
+			smartQueueIdx = c.state.QueueIndex
+		}
 
 		preloadLeadMs := int64(15000)
 		if c.state.DurationMs > 12000 && c.state.DurationMs/3 < preloadLeadMs {
@@ -830,6 +1026,10 @@ func (c *Controller) tickProgress() {
 
 	if posChanged || bufferingChanged {
 		c.notify(snap)
+	}
+
+	if smartTrigger != nil {
+		smartTrigger(curTrack, smartQueueCopy, smartQueueIdx, posMs, smartGen)
 	}
 
 	if preloadTrack != nil && resolver != nil {
@@ -965,8 +1165,12 @@ func (c *Controller) handleEOF() {
 	cur := c.state.CurrentTrack
 	engine := c.engine
 	resolver := c.resolver
+	fb := c.feedbackRecorder
 	c.mu.RUnlock()
 
+	if cur != nil && fb != nil {
+		go fb(context.Background(), *cur, "complete", cur.DurationMs, cur.DurationMs)
+	}
 	if rep == RepeatOne && cur != nil {
 		c.startEngineAsync(engine, resolver, *cur, 0, false, false)
 		return
@@ -1201,6 +1405,18 @@ func (c *Controller) setCurrentIndexLocked(idx int) {
 	c.state.DurationMs = t.DurationMs
 }
 
+func (c *Controller) syncQueueMetaLocked(defaultSource string) {
+	if len(c.state.QueueMeta) == len(c.state.Queue) {
+		return
+	}
+	next := make([]QueueItemMeta, len(c.state.Queue))
+	copy(next, c.state.QueueMeta)
+	for i := len(c.state.QueueMeta); i < len(next); i++ {
+		next[i] = QueueItemMeta{Source: defaultSource}
+	}
+	c.state.QueueMeta = next
+}
+
 func (c *Controller) snapshotLocked() State {
 	snap := c.state
 	if len(c.state.Queue) == 0 {
@@ -1208,6 +1424,12 @@ func (c *Controller) snapshotLocked() State {
 	} else {
 		snap.Queue = make([]catalog.Track, len(c.state.Queue))
 		copy(snap.Queue, c.state.Queue)
+	}
+	if len(c.state.QueueMeta) == 0 {
+		snap.QueueMeta = []QueueItemMeta{}
+	} else {
+		snap.QueueMeta = make([]QueueItemMeta, len(c.state.QueueMeta))
+		copy(snap.QueueMeta, c.state.QueueMeta)
 	}
 	if c.state.CurrentTrack != nil {
 		t := *c.state.CurrentTrack

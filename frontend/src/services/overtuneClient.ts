@@ -112,6 +112,16 @@ export const overtuneClient = {
     isDemo()
       ? demo().setTransitionMode(mode)
       : AppBindings.SetTransitionMode(mode),
+  setAutoplayEnabled: (enabled: boolean) =>
+    isDemo()
+      ? demo().getPlaybackState()
+      : AppBindings.SetAutoplayEnabled(enabled),
+  dismissRecommendation: (track: Track, queueIndex: number) =>
+    isDemo()
+      ? demo().removeFromQueue(queueIndex)
+      : AppBindings.DismissRecommendation(track, queueIndex),
+  dislikeTrack: (track: Track) =>
+    isDemo() ? Promise.resolve() : AppBindings.DislikeTrack(track),
   addToQueue: (trackId: string) =>
     isDemo() ? demo().addToQueue(trackId) : AppBindings.AddToQueue(trackId),
   removeFromQueue: (index: number) =>

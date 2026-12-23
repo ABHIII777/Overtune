@@ -71,6 +71,10 @@ export function usePlayback() {
     cycleRepeat: async () => sync(await overtuneClient.cycleRepeat()),
     setTransitionMode: async (mode: string) =>
       sync(await overtuneClient.setTransitionMode(mode)),
+    setAutoplayEnabled: async (enabled: boolean) =>
+      sync(await overtuneClient.setAutoplayEnabled(enabled)),
+    dismissRecommendation: async (track: Track, queueIndex: number) =>
+      sync(await overtuneClient.dismissRecommendation(track, queueIndex)),
     addToQueue: async (trackId: string) =>
       sync(await overtuneClient.addToQueue(trackId)),
     removeFromQueue: async (index: number) =>
