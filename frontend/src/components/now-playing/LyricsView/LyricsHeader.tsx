@@ -25,10 +25,10 @@ export function LyricsHeader({
           size="sm"
         />
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold text-white">
+          <h2 className="font-display truncate text-lg font-normal text-[#F2E9DF]">
             {track.title}
           </h2>
-          <p className="truncate text-xs text-zinc-400">
+          <p className="font-artist truncate text-xs text-[#92908D]">
             {track.artistName}
             {track.albumTitle ? ` · ${track.albumTitle}` : ""}
           </p>
@@ -39,8 +39,8 @@ export function LyricsHeader({
         <span
           className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
             isSynced
-              ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
-              : "border-white/10 bg-white/[0.04] text-zinc-400"
+              ? "border-[#E9B995]/30 bg-[#E9B995]/10 text-[#E9B995]"
+              : "border-white/10 bg-[#171717] text-[#92908D]"
           }`}
         >
           {isSynced ? "Synchronized" : "Plain Lyrics"}

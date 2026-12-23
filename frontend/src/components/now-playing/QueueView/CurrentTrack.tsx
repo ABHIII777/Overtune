@@ -16,12 +16,12 @@ export function CurrentTrack({
   onTogglePlayPause,
 }: CurrentTrackProps) {
   return (
-    <div className="flex items-center gap-3.5 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 backdrop-blur-md">
+    <div className="flex items-center gap-3.5 rounded-xl border border-[#E9B995]/20 bg-[#171717] px-3.5 py-2.5">
       <button
         type="button"
         onClick={onTogglePlayPause}
         aria-label={isPlaying ? "Pause current track" : "Play current track"}
-        className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/10"
+        className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#0D0D0D] ring-1 ring-white/10"
       >
         <img
           src={highResArtwork(track.artworkUrl)}
@@ -30,26 +30,26 @@ export function CurrentTrack({
         />
         <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100">
           {isPlaying ? (
-            <Pause className="h-4 w-4 fill-white text-white" />
+            <Pause className="h-4 w-4 fill-[#F2E9DF] text-[#F2E9DF]" />
           ) : (
-            <Play className="ml-0.5 h-4 w-4 fill-white text-white" />
+            <Play className="ml-0.5 h-4 w-4 fill-[#F2E9DF] text-[#F2E9DF]" />
           )}
         </span>
       </button>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-white">{track.title}</p>
-        <p className="truncate text-xs text-zinc-400">
+        <p className="truncate text-sm font-semibold text-[#F2E9DF]">{track.title}</p>
+        <p className="font-artist truncate text-xs text-[#92908D]">
           {track.artistName}
           {track.albumTitle ? ` · ${track.albumTitle}` : ""}
         </p>
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
+        <span className="rounded-full bg-[#E9B995]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#E9B995]">
           {isBuffering ? "Buffering" : isPlaying ? "Playing" : "Paused"}
         </span>
-        <span className="text-xs tabular-nums text-zinc-400">
+        <span className="text-xs tabular-nums text-[#92908D]">
           {formatDuration(track.durationMs)}
         </span>
       </div>

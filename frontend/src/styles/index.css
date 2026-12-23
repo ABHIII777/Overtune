@@ -3,28 +3,34 @@
 @layer base {
   :root,
   html.dark {
-    --surface-base: #0a0b0f;
-    --surface-elevated: #0d0f15;
-    --surface-card: #141720;
-    --surface-hover: #1e2230;
-    --border-subtle: rgba(255, 255, 255, 0.07);
-    --text-primary: #f4f4f5;
-    --text-secondary: #a1a1aa;
-    --text-muted: #71717a;
-    --accent-primary: #38bdf8;
+    --surface-base: #090909;
+    --surface-sidebar: #0d0d0d;
+    --surface-elevated: #171717;
+    --surface-card: #171717;
+    --surface-hover: #202020;
+    --border-subtle: rgba(242, 233, 223, 0.08);
+    --text-primary: #f2e9df;
+    --text-secondary: #92908d;
+    --text-muted: #686664;
+    --accent-primary: #e9b995;
+    --accent-foreground: #090909;
+    --font-display: "Didot", "Bodoni MT", "Cormorant Garamond", "Playfair Display", Georgia, "Times New Roman", serif;
     color-scheme: dark;
   }
 
   html.light {
-    --surface-base: #f8fafc;
-    --surface-elevated: #f1f5f9;
+    --surface-base: #faf7f4;
+    --surface-sidebar: #f3eee8;
+    --surface-elevated: #ffffff;
     --surface-card: #ffffff;
-    --surface-hover: #e2e8f0;
-    --border-subtle: rgba(15, 23, 42, 0.09);
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --accent-primary: #0284c7;
+    --surface-hover: #ebe3da;
+    --border-subtle: rgba(24, 21, 18, 0.09);
+    --text-primary: #181512;
+    --text-secondary: #5c5752;
+    --text-muted: #8a837c;
+    --accent-primary: #b87344;
+    --accent-foreground: #ffffff;
+    --font-display: "Didot", "Bodoni MT", "Cormorant Garamond", "Playfair Display", Georgia, "Times New Roman", serif;
     color-scheme: light;
   }
 
@@ -37,6 +43,28 @@
     background-color: var(--surface-base);
     color: var(--text-primary);
   }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-artist {
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-vinyl-spin {
+  animation: vinyl-spin 18s linear infinite;
 }
 
 /* Subtle custom scrollbars */

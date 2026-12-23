@@ -17,12 +17,12 @@ export const LyricsLine = forwardRef<HTMLButtonElement, LyricsLineProps>(
         ref={ref}
         type="button"
         onClick={() => onSeek(timeMs)}
-        className={`block w-full rounded-lg px-2 py-1 text-left text-2xl font-semibold tracking-tight transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:text-[28px] sm:leading-snug ${
+        className={`block w-full rounded-lg px-2 py-1 text-left text-2xl font-medium tracking-tight transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] sm:text-[28px] sm:leading-snug ${
           isActive
-            ? "scale-[1.01] text-white"
+            ? "scale-[1.01] text-[#E9B995]"
             : isPast
-              ? "text-zinc-500/75 hover:text-zinc-300"
-              : "text-zinc-400 hover:text-zinc-200"
+              ? "text-[#686664] hover:text-[#92908D]"
+              : "text-[#92908D] hover:text-[#F2E9DF]"
         }`}
       >
         {text || "♪"}
