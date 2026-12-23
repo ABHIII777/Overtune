@@ -308,6 +308,16 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	saver := c.queueSaver
 	rec := c.historyRecorder
 	fb := c.feedbackRecorder
+	var smartTrigger AutoplayTriggerFunc
+	var smartGen uint64
+	var smartQueueCopy []catalog.Track
+	var smartQueueIdx int
+	if c.state.AutoplayEnabled && c.state.Repeat != RepeatOne && c.nextIndexLocked(false) == -1 && c.autoplayTrigger != nil {
+		smartTrigger = c.autoplayTrigger
+		smartGen = c.queueGen.Load()
+		smartQueueCopy = append([]catalog.Track(nil), c.state.Queue...)
+		smartQueueIdx = c.state.QueueIndex
+	}
 	c.mu.Unlock()
 
 	if engine != nil {
@@ -321,6 +331,9 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	}
 	if fb != nil {
 		go fb(context.Background(), t, "play", 0, t.DurationMs)
+	}
+	if smartTrigger != nil {
+		smartTrigger(t, smartQueueCopy, smartQueueIdx, 0, smartGen)
 	}
 	c.startEngineAsync(engine, resolver, t, 0, false, false)
 	c.notify(snap)

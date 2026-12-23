@@ -55,7 +55,7 @@ func (g *CandidateGenerator) Generate(ctx context.Context, recCtx Context) []Tra
 	})
 
 	if g.provider != nil && seed != nil {
-		// 2. Provider track radio (similar-track discovery).
+		// 2. Provider track radio (primary similar-track discovery).
 		if radioProv, ok := g.provider.(RadioCapableProvider); ok && seed.ID != "" && seed.SourceType == "youtube" {
 			tasks = append(tasks, task{
 				source: SourceRelatedTrack,
@@ -82,38 +82,6 @@ func (g *CandidateGenerator) Generate(ctx context.Context, recCtx Context) []Tra
 				},
 			})
 		}
-
-		// 4. Related-artist / mood-style search discovery.
-		if seed.ArtistName != "" {
-			tasks = append(tasks, task{
-				source: SourceRelatedArtist,
-				fn: func(c context.Context) []TrackCandidate {
-					q := seed.ArtistName + " mix"
-					if recCtx.CurrentGenre != "" {
-						q = seed.ArtistName + " " + recCtx.CurrentGenre
-					}
-					res, err := g.provider.Search(c, q)
-					if err != nil {
-						return nil
-					}
-					return wrapCandidates(res.Tracks, SourceRelatedArtist, "Inspired by "+seed.ArtistName, g.cfg.MaxCandidatesPerSource)
-				},
-			})
-		}
-	}
-
-	// 5. Explore / charts fallback so discovery works even with sparse seed metadata.
-	if g.provider != nil {
-		tasks = append(tasks, task{
-			source: SourceExploreCharts,
-			fn: func(c context.Context) []TrackCandidate {
-				feed, err := g.provider.GetExplore(c)
-				if err != nil {
-					return nil
-				}
-				return wrapCandidates(feed.TopTracks, SourceExploreCharts, "Popular & trending", g.cfg.MaxCandidatesPerSource)
-			},
-		})
 	}
 
 	maxConc := g.cfg.MaxConcurrentSources
@@ -148,7 +116,33 @@ func (g *CandidateGenerator) Generate(ctx context.Context, recCtx Context) []Tra
 	}
 	wg.Wait()
 
-	return deduplicateCandidates(raw)
+	deduped := deduplicateCandidates(raw)
+	minTarget := g.cfg.BatchSize * 2
+	if minTarget < 6 {
+		minTarget = 6
+	}
+
+	// Only fall back to Search / Explore charts if primary sources (Radio, Artist, Library)
+	// did not yield enough candidates.
+	if g.provider != nil && len(deduped) < minTarget && ctx.Err() == nil {
+		if seed != nil && seed.ArtistName != "" {
+			q := seed.ArtistName
+			if recCtx.CurrentGenre != "" {
+				q = seed.ArtistName + " " + recCtx.CurrentGenre
+			}
+			if res, err := g.provider.Search(ctx, q); err == nil {
+				deduped = append(deduped, wrapCandidates(res.Tracks, SourceRelatedArtist, "Inspired by "+seed.ArtistName, g.cfg.MaxCandidatesPerSource)...)
+			}
+		}
+		if len(deduped) < minTarget {
+			if feed, err := g.provider.GetExplore(ctx); err == nil {
+				deduped = append(deduped, wrapCandidates(feed.TopTracks, SourceExploreCharts, "Popular & trending", g.cfg.MaxCandidatesPerSource)...)
+			}
+		}
+		deduped = deduplicateCandidates(deduped)
+	}
+
+	return deduped
 }
 
 func (g *CandidateGenerator) fromLibrary(recCtx Context) []TrackCandidate {

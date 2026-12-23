@@ -185,7 +185,7 @@ export function SearchPage() {
                     track={track}
                     isCurrent={state.currentTrack?.id === track.id}
                     isPlaying={state.status === Status.StatusPlaying}
-                    onPlay={(t) => void playTrackData(t, tracks)}
+                    onPlay={(t) => void playTrackData(t, [t])}
                     onToggleLike={() => void handleToggleLike(track)}
                     onAddToQueue={() => void addTrackDataToQueue(track)}
                   />
