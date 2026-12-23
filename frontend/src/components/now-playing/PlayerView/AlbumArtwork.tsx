@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Disc3 } from "lucide-react";
 import { highResArtwork } from "../../../utils/format";
 
@@ -18,12 +18,18 @@ export function AlbumArtwork({
   size = "lg",
 }: AlbumArtworkProps) {
   const resolved = highResArtwork(artworkUrl);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
 
-  useEffect(() => {
-    setLoaded(false);
+  useLayoutEffect(() => {
     setErrored(false);
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [resolved]);
 
   const dimClass =
@@ -47,6 +53,8 @@ export function AlbumArtwork({
             <div className="absolute inset-0 animate-pulse bg-white/[0.04]" />
           )}
           <img
+            ref={imgRef}
+            key={resolved}
             src={resolved}
             alt={albumTitle || title}
             onLoad={() => setLoaded(true)}
