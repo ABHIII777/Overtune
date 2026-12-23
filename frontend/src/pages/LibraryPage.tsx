@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileMusic, FolderPlus, Plus } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
+import { highResArtwork } from "../utils/format";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -289,7 +290,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
                 className="group flex flex-col items-center rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 text-center transition hover:bg-white/[0.05]"
               >
                 <img
-                  src={artist.imageUrl}
+                  src={highResArtwork(artist.imageUrl)}
                   alt={artist.name}
                   className="h-24 w-24 rounded-full object-cover ring-1 ring-white/10 transition-transform group-hover:scale-105"
                 />

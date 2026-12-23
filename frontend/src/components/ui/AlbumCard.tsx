@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Disc3, Play } from "lucide-react";
+import { highResArtwork } from "../../utils/format";
 
 interface AlbumCardProps {
   title: string;
@@ -18,7 +19,8 @@ export function AlbumCard({
   onPlay,
 }: AlbumCardProps) {
   const [imgError, setImgError] = useState(false);
-  const showImage = Boolean(artworkUrl) && !imgError;
+  const resolvedArtwork = highResArtwork(artworkUrl);
+  const showImage = Boolean(resolvedArtwork) && !imgError;
 
   return (
     <motion.div
@@ -34,7 +36,7 @@ export function AlbumCard({
         >
           {showImage ? (
             <img
-              src={artworkUrl}
+              src={resolvedArtwork}
               alt={title}
               onError={() => setImgError(true)}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"

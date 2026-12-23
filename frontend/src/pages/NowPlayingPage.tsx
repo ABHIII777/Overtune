@@ -3,7 +3,7 @@ import { Disc3, Radio, Sparkles } from "lucide-react";
 import { usePlayback } from "../hooks/usePlayback";
 import { overtuneClient } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
-import { formatDuration } from "../utils/format";
+import { formatDuration, highResArtwork } from "../utils/format";
 
 const EMPTY_BANDS = Array.from({ length: 12 }, () => 0.08);
 
@@ -63,7 +63,7 @@ export function NowPlayingPage() {
 
       <div className="relative z-10 flex max-w-2xl flex-col items-center text-center">
         <img
-          src={track.artworkUrl}
+          src={highResArtwork(track.artworkUrl)}
           alt={track.albumTitle}
           className="h-64 w-64 rounded-2xl object-cover shadow-2xl ring-1 ring-white/15"
         />

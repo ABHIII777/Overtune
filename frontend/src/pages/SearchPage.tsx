@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search as SearchIcon, X } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
+import { highResArtwork } from "../utils/format";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -244,7 +245,7 @@ export function SearchPage() {
                     className="rounded-xl border border-white/[0.06] bg-[#141720]/80 p-4 text-left transition hover:border-white/15 hover:bg-[#191d28]"
                   >
                     <img
-                      src={artist.imageUrl}
+                      src={highResArtwork(artist.imageUrl)}
                       alt={artist.name}
                       className="mb-3 h-16 w-16 rounded-full object-cover"
                     />

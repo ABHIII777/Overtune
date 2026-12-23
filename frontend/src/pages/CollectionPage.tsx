@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bookmark, Check, Pencil, Play, Trash2 } from "lucide-react";
 import { overtuneClient, type Album, type Playlist, type Track } from "../services/overtuneClient";
+import { highResArtwork } from "../utils/format";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
@@ -107,7 +108,7 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
 
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
         <img
-          src={data.artworkUrl}
+          src={highResArtwork(data.artworkUrl)}
           alt={data.title}
           className="h-44 w-44 shrink-0 rounded-xl object-cover shadow-2xl ring-1 ring-white/10"
         />
