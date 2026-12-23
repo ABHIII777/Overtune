@@ -504,6 +504,7 @@ func locateStreamingAdapter() (string, string, bool) {
 			filepath.Join(exeDir, "overtune-streaming-adapter-0.1.0.jar"),
 			filepath.Join(exeDir, "..", "Resources", "overtune-streaming-adapter-0.1.0.jar"),
 			filepath.Join(exeDir, "..", jarRel),
+			filepath.Join(exeDir, "..", "..", "..", "..", jarRel),
 		)
 	}
 	for _, c := range candidates {
