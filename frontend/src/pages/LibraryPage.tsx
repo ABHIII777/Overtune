@@ -1,13 +1,19 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileMusic, FolderPlus, Plus } from "lucide-react";
+import { FolderPlus } from "lucide-react";
 import { overtuneClient, type Track } from "../services/overtuneClient";
-import { highResArtwork } from "../utils/format";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
-import { TrackRow } from "../components/ui/TrackRow";
-import { AlbumCard } from "../components/ui/AlbumCard";
-import { Status } from "../../bindings/overtune/internal/playback/models";
+import {
+  LibraryHeader,
+  type LibrarySortDir,
+  type LibrarySortField,
+  type LibraryTab,
+} from "../components/library/LibraryHeader";
+import { LibraryPlaylistsView } from "../components/library/LibraryPlaylistsView";
+import { LibraryAlbumsView } from "../components/library/LibraryAlbumsView";
+import { LibraryArtistsView } from "../components/library/LibraryArtistsView";
+import { LibrarySongsView } from "../components/library/LibrarySongsView";
 
 interface LibraryPageProps {
   mode?: "all" | "liked" | "playlists" | "albums" | "artists" | "local";
@@ -22,20 +28,58 @@ const TITLES: Record<NonNullable<LibraryPageProps["mode"]>, string> = {
   local: "Local Music",
 };
 
+const SUBTITLES: Record<NonNullable<LibraryPageProps["mode"]>, string> = {
+  all: "Your personal music collection, persisted locally by Overtune.",
+  liked: "Tracks you have hearted, in your preferred listening order.",
+  playlists: "Custom collections crafted and stored in your library.",
+  albums: "Full records saved to your personal collection.",
+  artists: "Artists you follow across streaming and local music.",
+  local: "Index MP3, FLAC, WAV, AAC, M4A, OGG, Opus, and ALAC folders into SQLite.",
+};
+
+function sortTracks(
+  list: Track[],
+  field: LibrarySortField,
+  dir: LibrarySortDir
+): Track[] {
+  if (field === "default") return list;
+  const copy = [...list];
+  const mul = dir === "asc" ? 1 : -1;
+  copy.sort((a, b) => {
+    switch (field) {
+      case "title":
+        return a.title.localeCompare(b.title) * mul;
+      case "artist":
+        return a.artistName.localeCompare(b.artistName) * mul;
+      case "album":
+        return a.albumTitle.localeCompare(b.albumTitle) * mul;
+      case "duration":
+        return (a.durationMs - b.durationMs) * mul;
+      default:
+        return 0;
+    }
+  });
+  return copy;
+}
+
 export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const navigate = useUIStore((s) => s.navigate);
   const queryClient = useQueryClient();
+
+  const [activeTab, setActiveTab] = useState<LibraryTab>("all");
+  const [filterQuery, setFilterQuery] = useState("");
+  const [sortField, setSortField] = useState<LibrarySortField>("default");
+  const [sortDir, setSortDir] = useState<LibrarySortDir>("asc");
+
   const [folderInput, setFolderInput] = useState("");
   const [scanMessage, setScanMessage] = useState<string | null>(null);
-  const [playlistTitle, setPlaylistTitle] = useState("");
 
-  const { data: localTracksRaw } = useQuery({
+  const { data: localTracksRaw, isLoading: loadingLocal } = useQuery({
     queryKey: ["library", "local-tracks"],
     queryFn: () => overtuneClient.listLocalTracks(),
-    enabled: mode === "local",
+    enabled: mode === "local" || (mode === "all" && activeTab === "local"),
   });
-  const localTracks = localTracksRaw ?? [];
 
   const { data: likedTracksRaw, isLoading: loadingLiked } = useQuery({
     queryKey: ["library", "liked"],
@@ -52,20 +96,71 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   const { data: userPlaylistsRaw, isLoading: loadingPlaylists } = useQuery({
     queryKey: ["library", "playlists"],
     queryFn: () => overtuneClient.listUserPlaylists(),
-    enabled: mode === "playlists",
+    enabled: mode === "playlists" || mode === "all",
   });
 
   const { data: savedAlbumsRaw, isLoading: loadingAlbums } = useQuery({
     queryKey: ["library", "albums"],
     queryFn: () => overtuneClient.listSavedAlbums(),
-    enabled: mode === "albums",
+    enabled: mode === "albums" || mode === "all",
   });
 
   const { data: savedArtistsRaw, isLoading: loadingArtists } = useQuery({
     queryKey: ["library", "artists"],
     queryFn: () => overtuneClient.listSavedArtists(),
-    enabled: mode === "artists",
+    enabled: mode === "artists" || mode === "all",
   });
+
+  const allTracks = allLibraryRaw ?? [];
+  const likedTracks = likedTracksRaw ?? [];
+  const localTracks = localTracksRaw ?? [];
+  const playlists = userPlaylistsRaw ?? [];
+  const albums = savedAlbumsRaw ?? [];
+  const artists = savedArtistsRaw ?? [];
+
+  const q = filterQuery.trim().toLowerCase();
+
+  const filteredPlaylists = useMemo(() => {
+    if (!q) return playlists;
+    return playlists.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+    );
+  }, [playlists, q]);
+
+  const filteredAlbums = useMemo(() => {
+    if (!q) return albums;
+    return albums.filter(
+      (a) =>
+        a.title.toLowerCase().includes(q) ||
+        a.artistName.toLowerCase().includes(q)
+    );
+  }, [albums, q]);
+
+  const filteredArtists = useMemo(() => {
+    if (!q) return artists;
+    return artists.filter((a) => a.name.toLowerCase().includes(q));
+  }, [artists, q]);
+
+  const baseSongs =
+    mode === "liked"
+      ? likedTracks
+      : mode === "local" || (mode === "all" && activeTab === "local")
+        ? localTracks
+        : allTracks;
+
+  const filteredSongs = useMemo(() => {
+    const matched = !q
+      ? baseSongs
+      : baseSongs.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            t.artistName.toLowerCase().includes(q) ||
+            t.albumTitle.toLowerCase().includes(q)
+        );
+    return sortTracks(matched, sortField, sortDir);
+  }, [baseSongs, q, sortField, sortDir]);
 
   const handleToggleLike = async (track: Track) => {
     await overtuneClient.toggleLikeTrack(track);
@@ -79,6 +174,55 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     await queryClient.invalidateQueries({ queryKey: ["library", "liked"] });
   };
 
+  const handleShuffleList = (list: Track[]) => {
+    if (list.length === 0) return;
+    const shuffled = [...list];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    void playTrackData(shuffled[0], shuffled);
+  };
+
+  const handleCreatePlaylist = async (title: string, description: string) => {
+    await overtuneClient.createPlaylist(title, description);
+    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
+  };
+
+  const handlePlayPlaylist = async (id: string, shuffle = false) => {
+    const pl = await overtuneClient.getPlaylist(id);
+    const tracks = pl.tracks ?? [];
+    if (tracks.length === 0) {
+      navigate("playlist", id);
+      return;
+    }
+    if (shuffle) handleShuffleList(tracks);
+    else void playTrackData(tracks[0], tracks);
+  };
+
+  const handleDeletePlaylist = async (id: string) => {
+    await overtuneClient.deletePlaylist(id);
+    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
+  };
+
+  const handlePlayAlbum = async (id: string, shuffle = false) => {
+    const alb = await overtuneClient.getAlbum(id);
+    const tracks = alb.tracks ?? [];
+    if (tracks.length === 0) {
+      navigate("album", id);
+      return;
+    }
+    if (shuffle) handleShuffleList(tracks);
+    else void playTrackData(tracks[0], tracks);
+  };
+
+  const handleQueueAlbum = async (id: string) => {
+    const alb = await overtuneClient.getAlbum(id);
+    for (const tr of alb.tracks ?? []) {
+      await addTrackDataToQueue(tr);
+    }
+  };
+
   const handleScanFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     const target = folderInput.trim();
@@ -86,7 +230,9 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     setScanMessage("Scanning...");
     try {
       const summary = await overtuneClient.scanLocalFolder(target);
-      setScanMessage(`Scanned ${summary.scannedFiles} files (${summary.addedTracks} indexed).`);
+      setScanMessage(
+        `Scanned ${summary.scannedFiles} files (${summary.addedTracks} indexed).`
+      );
       setFolderInput("");
       await queryClient.invalidateQueries({ queryKey: ["library"] });
     } catch (err) {
@@ -94,21 +240,14 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     }
   };
 
-  const handleCreatePlaylist = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const title = playlistTitle.trim();
-    if (!title) return;
-    await overtuneClient.createPlaylist(title, "User playlist");
-    setPlaylistTitle("");
-    await queryClient.invalidateQueries({ queryKey: ["library", "playlists"] });
-  };
-
   const handleBrowseFolder = async () => {
     setScanMessage("Opening folder picker...");
     try {
       const summary = await overtuneClient.selectAndScanLocalFolder();
       if (summary.scannedFiles > 0 || summary.addedTracks > 0) {
-        setScanMessage(`Scanned ${summary.scannedFiles} files (${summary.addedTracks} indexed).`);
+        setScanMessage(
+          `Scanned ${summary.scannedFiles} files (${summary.addedTracks} indexed).`
+        );
         await queryClient.invalidateQueries({ queryKey: ["library"] });
       } else {
         setScanMessage(null);
@@ -118,247 +257,232 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     }
   };
 
-  if (mode === "local") {
-    return (
-      <div className="space-y-6 p-6 pb-10">
-        <div>
-          <h1 className="type-page-title">Local Music</h1>
-          <p className="mt-1 text-xs text-zinc-500">
-            Index MP3, FLAC, WAV, AAC, M4A, OGG, Opus, and ALAC folders into SQLite.
-          </p>
-        </div>
+  const effectiveView: LibraryTab =
+    mode === "playlists"
+      ? "playlists"
+      : mode === "albums"
+        ? "albums"
+        : mode === "artists"
+          ? "artists"
+          : mode === "local"
+            ? "local"
+            : mode === "liked"
+              ? "songs"
+              : activeTab;
 
-        <form onSubmit={handleScanFolder} className="flex max-w-xl gap-2">
-          <input
-            type="text"
-            value={folderInput}
-            onChange={(e) => setFolderInput(e.target.value)}
-            placeholder="/Users/you/Music"
-            aria-label="Local music folder path"
-            className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-500/50"
-          />
-          <button
-            type="button"
-            onClick={() => void handleBrowseFolder()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
-          >
-            Browse
-          </button>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200"
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            Scan Folder
-          </button>
-        </form>
-
-        {scanMessage && <p className="text-xs text-sky-400">{scanMessage}</p>}
-
-        {localTracks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
-            <FileMusic className="h-10 w-10 text-zinc-600" />
-            <p className="mt-3 text-sm font-medium text-zinc-200">
-              No local tracks indexed yet
-            </p>
-            <p className="mt-1 max-w-md text-xs text-zinc-500">
-              Enter a folder path above to scan and play local audio files via FFmpeg + Core Audio.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-1">
-            {localTracks.map((track, idx) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                index={idx}
-                isCurrent={state.currentTrack?.id === track.id}
-                isPlaying={state.status === Status.StatusPlaying}
-                onPlay={(t) => void playTrackData(t, localTracks)}
-                onToggleLike={() => void handleToggleLike(track)}
-                onAddToQueue={() => void addTrackDataToQueue(track)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (mode === "playlists") {
-    const playlists = userPlaylistsRaw ?? [];
-    return (
-      <div className="space-y-6 p-6 pb-10">
-        <div>
-          <h1 className="type-page-title">Playlists</h1>
-          <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
-        </div>
-
-        <form onSubmit={handleCreatePlaylist} className="flex max-w-md gap-2">
-          <input
-            type="text"
-            value={playlistTitle}
-            onChange={(e) => setPlaylistTitle(e.target.value)}
-            placeholder="New playlist name..."
-            aria-label="New playlist name"
-            className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-500/50"
-          />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Create
-          </button>
-        </form>
-
-        {loadingPlaylists ? (
-          <p className="text-sm text-zinc-500">Loading playlists...</p>
-        ) : playlists.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
-            No playlists yet. Create one above.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {playlists.map((playlist) => (
-              <AlbumCard
-                key={playlist.id}
-                title={playlist.title}
-                subtitle={`${playlist.trackCount} tracks`}
-                artworkUrl={playlist.artworkUrl}
-                onOpen={() => navigate("playlist", playlist.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (mode === "albums") {
-    const albums = savedAlbumsRaw ?? [];
-    return (
-      <div className="space-y-6 p-6 pb-10">
-        <div>
-          <h1 className="type-page-title">Saved Albums</h1>
-          <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
-        </div>
-        {loadingAlbums ? (
-          <p className="text-sm text-zinc-500">Loading albums...</p>
-        ) : albums.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
-            No saved albums yet. Open an album and click Save Album.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {albums.map((album) => (
-              <AlbumCard
-                key={album.id}
-                title={album.title}
-                subtitle={`${album.artistName}${album.releaseYear ? ` · ${album.releaseYear}` : ""}`}
-                artworkUrl={album.artworkUrl}
-                onOpen={() => navigate("album", album.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (mode === "artists") {
-    const artists = savedArtistsRaw ?? [];
-    return (
-      <div className="space-y-6 p-6 pb-10">
-        <div>
-          <h1 className="type-page-title">Followed Artists</h1>
-          <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
-        </div>
-        {loadingArtists ? (
-          <p className="text-sm text-zinc-500">Loading artists...</p>
-        ) : artists.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
-            No followed artists yet. Open an artist page and click Follow.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {artists.map((artist) => (
-              <button
-                key={artist.id}
-                type="button"
-                onClick={() => navigate("artist", artist.id)}
-                className="group flex flex-col items-center rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 text-center transition hover:bg-white/[0.05]"
-              >
-                <img
-                  src={highResArtwork(artist.imageUrl)}
-                  alt={artist.name}
-                  className="h-24 w-24 rounded-full bg-black object-contain ring-1 ring-white/10 transition-transform group-hover:scale-105"
-                />
-                <p className="mt-3 w-full truncate text-sm font-medium text-zinc-100">
-                  {artist.name}
-                </p>
-                {artist.subscribers && (
-                  <p className="mt-0.5 truncate text-xs text-zinc-500">
-                    {artist.subscribers}
-                  </p>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const tracks = mode === "liked" ? (likedTracksRaw ?? []) : (allLibraryRaw ?? []);
-  const isLoading = mode === "liked" ? loadingLiked : loadingAll;
+  const showSort = effectiveView === "songs" || effectiveView === "local" || effectiveView === "all";
+  const canReorderLiked =
+    mode === "liked" && q.length === 0 && sortField === "default";
 
   return (
-    <div className="space-y-6 p-6 pb-10">
-      <div>
-        <h1 className="type-page-title">{TITLES[mode]}</h1>
-        <p className="mt-1 text-xs text-zinc-500">Persisted in SQLite</p>
-      </div>
+    <div className="mx-auto w-full max-w-[1360px] space-y-8 px-6 pt-3 pb-28 sm:px-10">
+      <LibraryHeader
+        title={TITLES[mode]}
+        subtitle={SUBTITLES[mode]}
+        activeTab={activeTab}
+        showTabs={mode === "all"}
+        onSelectTab={setActiveTab}
+        counts={{
+          tracks: mode === "liked" ? likedTracks.length : allTracks.length,
+          playlists: playlists.length,
+          albums: albums.length,
+          artists: artists.length,
+        }}
+        filterQuery={filterQuery}
+        onFilterQueryChange={setFilterQuery}
+        sortField={sortField}
+        sortDir={sortDir}
+        showSort={showSort}
+        onSortFieldChange={setSortField}
+        onToggleSortDir={() =>
+          setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+        }
+      />
 
-      {isLoading ? (
-        <p className="text-sm text-zinc-500">Loading...</p>
-      ) : tracks.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
-          {mode === "liked"
-            ? "No liked tracks yet. Click the heart icon on any track to add it here."
-            : "Your library is empty. Play, like, or scan local tracks to populate it."}
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {tracks.map((track, idx) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              index={idx}
-              totalCount={tracks.length}
-              isCurrent={state.currentTrack?.id === track.id}
-              isPlaying={state.status === Status.StatusPlaying}
-              canReorder={mode === "liked"}
-              onPlay={(t) => void playTrackData(t, tracks)}
-              onToggleLike={() => void handleToggleLike(track)}
-              onAddToQueue={() => void addTrackDataToQueue(track)}
-              onMoveUp={
-                mode === "liked" && idx > 0
-                  ? () => void handleReorderLiked(idx, idx - 1)
-                  : undefined
-              }
-              onMoveDown={
-                mode === "liked" && idx < tracks.length - 1
-                  ? () => void handleReorderLiked(idx, idx + 1)
-                  : undefined
-              }
-              onDragReorder={
-                mode === "liked"
-                  ? (from, to) => void handleReorderLiked(from, to)
-                  : undefined
-              }
+      {effectiveView === "local" && (
+        <div className="space-y-3">
+          <form onSubmit={(e) => void handleScanFolder(e)} className="flex max-w-xl flex-wrap gap-2">
+            <input
+              type="text"
+              value={folderInput}
+              onChange={(e) => setFolderInput(e.target.value)}
+              placeholder="/Users/you/Music"
+              aria-label="Local music folder path"
+              className="flex-1 rounded-full border border-white/[0.08] bg-[#120F0E] px-4 py-2 text-xs text-[#F5EDE7] placeholder-[#6F6661] outline-none focus:border-[#F0B994]/45"
             />
-          ))}
+            <button
+              type="button"
+              onClick={() => void handleBrowseFolder()}
+              className="rounded-full border border-white/10 bg-[#120F0E] px-4 py-2 text-xs font-medium text-[#A39891] transition hover:border-[#F0B994]/35 hover:text-[#F5EDE7]"
+            >
+              Browse
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#F0B994] px-4 py-2 text-xs font-semibold text-[#1A120D] transition hover:bg-[#F7C9A6]"
+            >
+              <FolderPlus className="h-3.5 w-3.5" />
+              Scan Folder
+            </button>
+          </form>
+          {scanMessage && (
+            <p className="text-xs text-[#F0B994]">{scanMessage}</p>
+          )}
+        </div>
+      )}
+
+      {effectiveView === "playlists" && (
+        <LibraryPlaylistsView
+          playlists={filteredPlaylists}
+          isLoading={loadingPlaylists}
+          onCreatePlaylist={handleCreatePlaylist}
+          onOpenPlaylist={(id) => navigate("playlist", id)}
+          onPlayPlaylist={handlePlayPlaylist}
+          onDeletePlaylist={handleDeletePlaylist}
+        />
+      )}
+
+      {effectiveView === "albums" && (
+        <LibraryAlbumsView
+          albums={filteredAlbums}
+          isLoading={loadingAlbums}
+          onOpenAlbum={(id) => navigate("album", id)}
+          onPlayAlbum={handlePlayAlbum}
+          onQueueAlbum={handleQueueAlbum}
+          onExplore={() => navigate("search")}
+        />
+      )}
+
+      {effectiveView === "artists" && (
+        <LibraryArtistsView
+          artists={filteredArtists}
+          isLoading={loadingArtists}
+          onOpenArtist={(id) => navigate("artist", id)}
+          onExplore={() => navigate("search")}
+        />
+      )}
+
+      {(effectiveView === "songs" || effectiveView === "local") && (
+        <LibrarySongsView
+          tracks={filteredSongs}
+          isLoading={
+            mode === "liked"
+              ? loadingLiked
+              : effectiveView === "local"
+                ? loadingLocal
+                : loadingAll
+          }
+          canReorder={canReorderLiked}
+          isLocalEmpty={effectiveView === "local"}
+          emptyTitle={
+            mode === "liked"
+              ? "No liked tracks yet"
+              : effectiveView === "local"
+                ? "No local tracks indexed yet"
+                : "No songs in your library"
+          }
+          emptySubtitle={
+            mode === "liked"
+              ? "Heart any track while listening to collect your favourites here."
+              : effectiveView === "local"
+                ? "Enter or browse a music folder above to index local audio files."
+                : "Play, like, or scan local tracks to populate your library."
+          }
+          currentTrackId={state.currentTrack?.id}
+          playbackStatus={state.status}
+          onPlayTrack={(t, list) => void playTrackData(t, list)}
+          onShuffleAll={handleShuffleList}
+          onToggleLike={(t) => void handleToggleLike(t)}
+          onAddToQueue={(t) => void addTrackDataToQueue(t)}
+          onReorder={
+            canReorderLiked
+              ? (from, to) => void handleReorderLiked(from, to)
+              : undefined
+          }
+          onDiscover={effectiveView !== "local" ? () => navigate("search") : undefined}
+        />
+      )}
+
+      {effectiveView === "all" && (
+        <div className="space-y-10">
+          {filteredPlaylists.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="type-section-heading text-[#F5EDE7]">
+                  Playlists
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("playlists")}
+                  className="text-xs text-[#A39891] transition hover:text-[#F0B994]"
+                >
+                  See all
+                </button>
+              </div>
+              <LibraryPlaylistsView
+                playlists={filteredPlaylists.slice(0, 5)}
+                isLoading={loadingPlaylists}
+                onCreatePlaylist={handleCreatePlaylist}
+                onOpenPlaylist={(id) => navigate("playlist", id)}
+                onPlayPlaylist={handlePlayPlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
+              />
+            </section>
+          )}
+
+          {filteredAlbums.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="type-section-heading text-[#F5EDE7]">
+                  Saved Albums
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("albums")}
+                  className="text-xs text-[#A39891] transition hover:text-[#F0B994]"
+                >
+                  See all
+                </button>
+              </div>
+              <LibraryAlbumsView
+                albums={filteredAlbums.slice(0, 5)}
+                isLoading={loadingAlbums}
+                onOpenAlbum={(id) => navigate("album", id)}
+                onPlayAlbum={handlePlayAlbum}
+                onQueueAlbum={handleQueueAlbum}
+                onExplore={() => navigate("search")}
+              />
+            </section>
+          )}
+
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="type-section-heading text-[#F5EDE7]">Songs</h2>
+              {filteredSongs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("songs")}
+                  className="text-xs text-[#A39891] transition hover:text-[#F0B994]"
+                >
+                  See all
+                </button>
+              )}
+            </div>
+            <LibrarySongsView
+              tracks={filteredSongs}
+              isLoading={loadingAll}
+              canReorder={false}
+              emptyTitle="Your library is waiting"
+              emptySubtitle="Play, like, or scan local music folders to build your personal collection."
+              currentTrackId={state.currentTrack?.id}
+              playbackStatus={state.status}
+              onPlayTrack={(t, list) => void playTrackData(t, list)}
+              onShuffleAll={handleShuffleList}
+              onToggleLike={(t) => void handleToggleLike(t)}
+              onAddToQueue={(t) => void addTrackDataToQueue(t)}
+              onDiscover={() => navigate("search")}
+            />
+          </section>
         </div>
       )}
     </div>
