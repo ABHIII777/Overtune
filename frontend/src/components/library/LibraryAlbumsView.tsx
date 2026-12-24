@@ -1,4 +1,4 @@
-import { Disc3, ListPlus, Play, Shuffle } from "lucide-react";
+import { Check, Disc3, ListPlus, Play, Shuffle } from "lucide-react";
 import type { Album } from "../../services/overtuneClient";
 import { highResArtwork } from "../../utils/format";
 import { ArtistCredits } from "../ui/ArtistCredits";
@@ -9,6 +9,7 @@ interface LibraryAlbumsViewProps {
   onOpenAlbum: (id: string) => void;
   onPlayAlbum: (id: string, shuffle?: boolean) => Promise<void>;
   onQueueAlbum: (id: string) => Promise<void>;
+  onToggleSaveAlbum?: (album: Album) => Promise<void>;
   onExplore: () => void;
 }
 
@@ -18,6 +19,7 @@ export function LibraryAlbumsView({
   onOpenAlbum,
   onPlayAlbum,
   onQueueAlbum,
+  onToggleSaveAlbum,
   onExplore,
 }: LibraryAlbumsViewProps) {
   if (isLoading) {
@@ -60,7 +62,7 @@ export function LibraryAlbumsView({
         return (
           <div
             key={album.id}
-            className="group flex flex-col rounded-xl border border-white/[0.06] bg-[#120F0E] p-3 transition hover:border-[#F0B994]/35 hover:bg-[#16110F]"
+            className="group flex flex-col rounded-2xl border border-white/[0.06] bg-[#120F0E] p-3.5 transition duration-300 hover:-translate-y-0.5 hover:border-[#F0B994]/35 hover:bg-[#16110F]"
           >
             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-black">
               <button
@@ -135,6 +137,20 @@ export function LibraryAlbumsView({
                 </span>
               )}
             </div>
+            {onToggleSaveAlbum && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onToggleSaveAlbum(album);
+                }}
+                aria-label={`Remove ${album.title} from Library`}
+                className="mt-2.5 inline-flex w-fit items-center gap-1 rounded-full border border-[#F0B994]/40 bg-[#F0B994]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#F0B994] transition hover:bg-[#F0B994]/20"
+              >
+                <Check className="h-3 w-3" />
+                Saved
+              </button>
+            )}
           </div>
         );
       })}
