@@ -4,6 +4,7 @@
 export {
     Album,
     Artist,
+    ArtistCredit,
     ExploreFeed,
     HomeFeed,
     MoodCategory,

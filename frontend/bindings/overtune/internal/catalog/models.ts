@@ -13,6 +13,7 @@ export class Album {
     "title": string;
     "artistId": string;
     "artistName": string;
+    "artists"?: ArtistCredit[];
     "releaseYear": number;
     "artworkUrl": string;
     "trackCount": number;
@@ -56,10 +57,14 @@ export class Album {
      * Creates a new Album instance from a string or object.
      */
     static createFrom($$source: any = {}): Album {
-        const $$createField8_0 = $$createType1;
+        const $$createField4_0 = $$createType1;
+        const $$createField9_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("artists" in $$parsedSource) {
+            $$parsedSource["artists"] = $$createField4_0($$parsedSource["artists"]);
+        }
         if ("tracks" in $$parsedSource) {
-            $$parsedSource["tracks"] = $$createField8_0($$parsedSource["tracks"]);
+            $$parsedSource["tracks"] = $$createField9_0($$parsedSource["tracks"]);
         }
         return new Album($$parsedSource as Partial<Album>);
     }
@@ -102,8 +107,8 @@ export class Artist {
      * Creates a new Artist instance from a string or object.
      */
     static createFrom($$source: any = {}): Artist {
-        const $$createField5_0 = $$createType1;
-        const $$createField6_0 = $$createType3;
+        const $$createField5_0 = $$createType3;
+        const $$createField6_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("topTracks" in $$parsedSource) {
             $$parsedSource["topTracks"] = $$createField5_0($$parsedSource["topTracks"]);
@@ -112,6 +117,39 @@ export class Artist {
             $$parsedSource["albums"] = $$createField6_0($$parsedSource["albums"]);
         }
         return new Artist($$parsedSource as Partial<Artist>);
+    }
+}
+
+/**
+ * ArtistCredit represents a single credited artist on a track or album.
+ */
+export class ArtistCredit {
+    "id": string;
+    "name": string;
+    "role": string;
+    "providerId"?: string;
+
+    /** Creates a new ArtistCredit instance. */
+    constructor($$source: Partial<ArtistCredit> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("role" in $$source)) {
+            this["role"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ArtistCredit instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ArtistCredit {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ArtistCredit($$parsedSource as Partial<ArtistCredit>);
     }
 }
 
@@ -142,9 +180,9 @@ export class ExploreFeed {
      * Creates a new ExploreFeed instance from a string or object.
      */
     static createFrom($$source: any = {}): ExploreFeed {
-        const $$createField0_0 = $$createType5;
-        const $$createField1_0 = $$createType1;
-        const $$createField2_0 = $$createType3;
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType3;
+        const $$createField2_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("moods" in $$parsedSource) {
             $$parsedSource["moods"] = $$createField0_0($$parsedSource["moods"]);
@@ -190,10 +228,10 @@ export class HomeFeed {
      * Creates a new HomeFeed instance from a string or object.
      */
     static createFrom($$source: any = {}): HomeFeed {
-        const $$createField0_0 = $$createType1;
-        const $$createField1_0 = $$createType3;
-        const $$createField2_0 = $$createType7;
-        const $$createField3_0 = $$createType1;
+        const $$createField0_0 = $$createType3;
+        const $$createField1_0 = $$createType5;
+        const $$createField2_0 = $$createType9;
+        const $$createField3_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("quickPicks" in $$parsedSource) {
             $$parsedSource["quickPicks"] = $$createField0_0($$parsedSource["quickPicks"]);
@@ -286,7 +324,7 @@ export class Playlist {
      * Creates a new Playlist instance from a string or object.
      */
     static createFrom($$source: any = {}): Playlist {
-        const $$createField6_0 = $$createType1;
+        const $$createField6_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tracks" in $$parsedSource) {
             $$parsedSource["tracks"] = $$createField6_0($$parsedSource["tracks"]);
@@ -327,10 +365,10 @@ export class SearchResults {
      * Creates a new SearchResults instance from a string or object.
      */
     static createFrom($$source: any = {}): SearchResults {
-        const $$createField0_0 = $$createType1;
-        const $$createField1_0 = $$createType3;
-        const $$createField2_0 = $$createType9;
-        const $$createField3_0 = $$createType7;
+        const $$createField0_0 = $$createType3;
+        const $$createField1_0 = $$createType5;
+        const $$createField2_0 = $$createType11;
+        const $$createField3_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tracks" in $$parsedSource) {
             $$parsedSource["tracks"] = $$createField0_0($$parsedSource["tracks"]);
@@ -356,6 +394,7 @@ export class Track {
     "title": string;
     "artistId": string;
     "artistName": string;
+    "artists"?: ArtistCredit[];
     "albumId": string;
     "albumTitle": string;
     "durationMs": number;
@@ -409,19 +448,25 @@ export class Track {
      * Creates a new Track instance from a string or object.
      */
     static createFrom($$source: any = {}): Track {
+        const $$createField4_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("artists" in $$parsedSource) {
+            $$parsedSource["artists"] = $$createField4_0($$parsedSource["artists"]);
+        }
         return new Track($$parsedSource as Partial<Track>);
     }
 }
 
 // Private type creation functions
-const $$createType0 = Track.createFrom;
+const $$createType0 = ArtistCredit.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = Album.createFrom;
+const $$createType2 = Track.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = MoodCategory.createFrom;
+const $$createType4 = Album.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = Playlist.createFrom;
+const $$createType6 = MoodCategory.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = Artist.createFrom;
+const $$createType8 = Playlist.createFrom;
 const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = Artist.createFrom;
+const $$createType11 = $Create.Array($$createType10);

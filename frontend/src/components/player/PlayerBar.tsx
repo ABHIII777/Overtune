@@ -18,7 +18,7 @@ import { usePlayback } from "../../hooks/usePlayback";
 import { overtuneClient } from "../../services/overtuneClient";
 import { useUIStore } from "../../stores/uiStore";
 import { formatDuration, highResArtwork } from "../../utils/format";
-import { openArtistPage } from "../../utils/artistNav";
+import { ArtistCredits } from "../ui/ArtistCredits";
 import {
   RepeatMode,
   Status,
@@ -146,13 +146,14 @@ export function PlayerBar() {
                 >
                   {track.title}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void openArtistPage(track.artistId, track.artistName)}
-                  className="font-artist mt-[6px] block w-full truncate text-left text-[13px] leading-[16px] text-[#8B837E] transition hover:text-[var(--accent-primary)] hover:underline"
-                >
-                  {track.artistName}
-                </button>
+                <div className="font-artist mt-[6px] truncate text-[13px] leading-[16px] text-[#8B837E]">
+                  <ArtistCredits
+                    artists={track.artists}
+                    fallbackName={track.artistName}
+                    fallbackId={track.artistId}
+                    stopPropagation={false}
+                  />
+                </div>
               </div>
 
               <button

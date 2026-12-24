@@ -1,7 +1,7 @@
 import { Disc3, ListPlus, Play, Shuffle } from "lucide-react";
 import type { Album } from "../../services/overtuneClient";
-import { openArtistPage } from "../../utils/artistNav";
 import { highResArtwork } from "../../utils/format";
+import { ArtistCredits } from "../ui/ArtistCredits";
 
 interface LibraryAlbumsViewProps {
   albums: Album[];
@@ -123,13 +123,12 @@ export function LibraryAlbumsView({
               </p>
             </button>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#A39891]">
-              <button
-                type="button"
-                onClick={() => void openArtistPage(album.artistId, album.artistName)}
-                className="font-artist truncate hover:text-[#F0B994] hover:underline"
-              >
-                {album.artistName}
-              </button>
+              <ArtistCredits
+                artists={album.artists}
+                fallbackName={album.artistName}
+                fallbackId={album.artistId}
+                artistClassName="font-artist"
+              />
               {album.releaseYear > 0 && (
                 <span className="font-mono-tech shrink-0 text-[11px] text-[#6F6661]">
                   · {album.releaseYear}

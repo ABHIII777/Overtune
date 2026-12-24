@@ -665,6 +665,7 @@ class InnerTubeClient(
         val subtitle = extractText(subtitleObj).orEmpty()
 
         val runs = subtitleObj?.get("runs")?.jsonArray
+        val artistCredits = mutableListOf<ArtistCreditDto>()
         var artistId = ""
         var artistName = ""
         var albumId = ""
@@ -677,17 +678,33 @@ class InnerTubeClient(
             val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
             val browseId = obj["navigationEndpoint"]?.jsonObject?.get("browseEndpoint")?.jsonObject?.get("browseId")?.jsonPrimitive?.contentOrNull
             if (browseId != null) {
-                if (browseId.startsWith("UC") && artistId.isBlank()) {
-                    artistId = browseId
-                    artistName = text
+                if (browseId.startsWith("UC")) {
+                    if (artistCredits.none { it.id == browseId }) {
+                        artistCredits.add(
+                            ArtistCreditDto(
+                                id = browseId,
+                                name = text,
+                                role = "primary",
+                                providerId = browseId,
+                            )
+                        )
+                    }
+                    if (artistId.isBlank()) {
+                        artistId = browseId
+                        artistName = text
+                    }
                 } else if (browseId.startsWith("MPREb_") && albumId.isBlank()) {
                     albumId = browseId
                     albumTitle = text
                 }
-            } else if (artistName.isBlank() && text.isNotBlank() && text != "•" && text !in typeLabels && parseDurationMs(text) == null && !text.endsWith("plays") && !text.endsWith("views")) {
+            } else if (artistName.isBlank() && text.isNotBlank() && text != "•" && text != "&" && text != "," && text !in typeLabels && parseDurationMs(text) == null && !text.endsWith("plays") && !text.endsWith("views")) {
                 artistName = text
             }
             parseDurationMs(text)?.let { durationMs = it }
+        }
+
+        if (artistCredits.size > 1) {
+            artistName = artistCredits.joinToString(" & ") { it.name }
         }
 
         if (durationMs == 0L) {
@@ -705,12 +722,31 @@ class InnerTubeClient(
             title = title,
             artistId = artistId,
             artistName = artistName.ifBlank { subtitle.substringBefore(" •").ifBlank { "Unknown Artist" } },
+            artists = artistCredits,
             albumId = albumId,
             albumTitle = albumTitle,
             durationMs = durationMs,
             artworkUrl = extractThumbnail(item),
             sourceType = "youtube",
         )
+    }
+
+    private fun extractArtistCreditsFromRuns(textObj: JsonElement?): List<ArtistCreditDto> {
+        val runs = (textObj as? JsonObject)?.get("runs")?.jsonArray ?: return emptyList()
+        val credits = mutableListOf<ArtistCreditDto>()
+        for (r in runs) {
+            val obj = r.jsonObject
+            val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            val browseId = obj["navigationEndpoint"]?.jsonObject
+                ?.get("browseEndpoint")?.jsonObject
+                ?.get("browseId")?.jsonPrimitive?.contentOrNull
+            if (browseId != null && browseId.startsWith("UC") && text.isNotBlank()) {
+                if (credits.none { it.id == browseId }) {
+                    credits.add(ArtistCreditDto(id = browseId, name = text, role = "primary", providerId = browseId))
+                }
+            }
+        }
+        return credits
     }
 
     private fun parseTwoRowItem(
@@ -724,10 +760,22 @@ class InnerTubeClient(
         val subtitle = extractText(item["subtitle"]).orEmpty()
         val artwork = extractThumbnail(item)
         val nav = item["navigationEndpoint"]?.jsonObject ?: return
+        val credits = extractArtistCreditsFromRuns(item["subtitle"])
+        val primaryId = credits.firstOrNull()?.id.orEmpty()
+        val displayArtist = if (credits.size > 1) credits.joinToString(" & ") { it.name } else subtitle
 
         val videoId = nav["watchEndpoint"]?.jsonObject?.get("videoId")?.jsonPrimitive?.contentOrNull
         if (videoId != null) {
-            tracks.add(TrackDto(id = videoId, title = title, artistName = subtitle, artworkUrl = artwork))
+            tracks.add(
+                TrackDto(
+                    id = videoId,
+                    title = title,
+                    artistId = primaryId,
+                    artistName = displayArtist,
+                    artists = credits,
+                    artworkUrl = artwork,
+                )
+            )
             return
         }
 
@@ -735,7 +783,14 @@ class InnerTubeClient(
         val browseId = browseEndpoint["browseId"]?.jsonPrimitive?.contentOrNull ?: return
         when {
             browseId.startsWith("MPREb_") -> albums.add(
-                AlbumDto(id = browseId, title = title, artistName = subtitle, artworkUrl = artwork)
+                AlbumDto(
+                    id = browseId,
+                    title = title,
+                    artistId = primaryId,
+                    artistName = displayArtist,
+                    artists = credits,
+                    artworkUrl = artwork,
+                )
             )
             browseId.startsWith("UC") -> artists.add(
                 ArtistDto(id = browseId, name = title, imageUrl = artwork, subscribers = subtitle)

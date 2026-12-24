@@ -4,6 +4,7 @@ import type { AppInfo } from "../../bindings/overtune/internal/app/models";
 import type {
   Album,
   Artist,
+  ArtistCredit,
   ExploreFeed,
   HomeFeed,
   Playlist,
@@ -22,6 +23,7 @@ export type {
   AppInfo,
   Album,
   Artist,
+  ArtistCredit,
   AudioLevels,
   AuthStatus,
   ExploreFeed,

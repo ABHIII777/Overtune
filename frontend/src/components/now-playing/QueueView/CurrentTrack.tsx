@@ -1,6 +1,7 @@
 import { Pause, Play } from "lucide-react";
 import type { Track } from "../../../services/overtuneClient";
 import { formatDuration, highResArtwork } from "../../../utils/format";
+import { ArtistCredits } from "../../ui/ArtistCredits";
 
 interface CurrentTrackProps {
   track: Track;
@@ -40,7 +41,11 @@ export function CurrentTrack({
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-[#F2E9DF]">{track.title}</p>
         <p className="font-artist truncate text-xs text-[#92908D]">
-          {track.artistName}
+          <ArtistCredits
+            artists={track.artists}
+            fallbackName={track.artistName}
+            fallbackId={track.artistId}
+          />
           {track.albumTitle ? ` · ${track.albumTitle}` : ""}
         </p>
       </div>

@@ -25,8 +25,15 @@ func NewLibraryRepository(db *sql.DB) *LibraryRepository {
 }
 
 func (r *LibraryRepository) UpsertTrack(ctx context.Context, t catalog.Track) error {
+	catalog.NormalizeTrackArtists(&t)
 	now := time.Now().Unix()
-	_, err := r.db.ExecContext(ctx, `
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO tracks (id, title, artist_id, artist_name, album_id, album_title, duration_ms, artwork_url, source_type, accent_color, bpm, musical_key, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
@@ -42,8 +49,79 @@ func (r *LibraryRepository) UpsertTrack(ctx context.Context, t catalog.Track) er
 			bpm = excluded.bpm,
 			musical_key = excluded.musical_key,
 			updated_at = excluded.updated_at
-	`, t.ID, t.Title, t.ArtistID, t.ArtistName, t.AlbumID, t.AlbumTitle, t.DurationMs, t.ArtworkURL, t.SourceType, t.AccentColor, t.BPM, t.MusicalKey, now)
-	return err
+	`, t.ID, t.Title, t.ArtistID, t.ArtistName, t.AlbumID, t.AlbumTitle, t.DurationMs, t.ArtworkURL, t.SourceType, t.AccentColor, t.BPM, t.MusicalKey, now); err != nil {
+		return err
+	}
+
+	if len(t.Artists) > 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM track_artists WHERE track_id = ?`, t.ID); err != nil {
+			return err
+		}
+		for pos, c := range t.Artists {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO track_artists (track_id, artist_id, artist_name, role, position)
+				VALUES (?, ?, ?, ?, ?)
+			`, t.ID, c.ID, c.Name, c.Role, pos); err != nil {
+				return err
+			}
+		}
+	}
+
+	return tx.Commit()
+}
+
+func (r *LibraryRepository) hydrateTracksArtists(ctx context.Context, tracks []catalog.Track) error {
+	if len(tracks) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(tracks))
+	idxMap := make(map[string][]int, len(tracks))
+	for i := range tracks {
+		ids = append(ids, tracks[i].ID)
+		idxMap[tracks[i].ID] = append(idxMap[tracks[i].ID], i)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT track_id, artist_id, artist_name, role
+		FROM track_artists
+		WHERE track_id IN (`+placeholders+`)
+		ORDER BY track_id ASC, position ASC
+	`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	grouped := make(map[string][]catalog.ArtistCredit)
+	for rows.Next() {
+		var trackID, artistID, artistName, role string
+		if err := rows.Scan(&trackID, &artistID, &artistName, &role); err != nil {
+			return err
+		}
+		grouped[trackID] = append(grouped[trackID], catalog.ArtistCredit{
+			ID:         artistID,
+			Name:       artistName,
+			Role:       role,
+			ProviderID: artistID,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, idxs := range idxMap {
+		credits := grouped[id]
+		for _, idx := range idxs {
+			if len(credits) > 0 {
+				tracks[idx].Artists = append([]catalog.ArtistCredit(nil), credits...)
+			}
+			catalog.NormalizeTrackArtists(&tracks[idx])
+		}
+	}
+	return nil
 }
 
 func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string) ([]catalog.Track, error) {
@@ -80,7 +158,11 @@ func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string)
 		t.IsLiked = likedInt == 1
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = r.hydrateTracksArtists(ctx, out)
+	return out, nil
 }
 
 func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalog.Track, bool, error) {
@@ -104,7 +186,9 @@ func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalo
 		return catalog.Track{}, false, err
 	}
 	t.IsLiked = likedInt == 1
-	return t, true, nil
+	single := []catalog.Track{t}
+	_ = r.hydrateTracksArtists(ctx, single)
+	return single[0], true, nil
 }
 
 func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked bool) error {
@@ -561,7 +645,11 @@ func (r *LibraryRepository) ListLikedTracks(ctx context.Context) ([]catalog.Trac
 		t.IsLiked = true
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = r.hydrateTracksArtists(ctx, out)
+	return out, nil
 }
 
 func (r *LibraryRepository) IsLiked(ctx context.Context, trackID string) (bool, error) {
@@ -674,6 +762,7 @@ func (r *LibraryRepository) LoadQueue(ctx context.Context) ([]catalog.Track, int
 	if err := rows.Err(); err != nil {
 		return nil, -1, err
 	}
+	_ = r.hydrateTracksArtists(ctx, tracks)
 
 	idx := -1
 	if val, ok, err := r.GetSetting(ctx, "queue_index"); err == nil && ok {

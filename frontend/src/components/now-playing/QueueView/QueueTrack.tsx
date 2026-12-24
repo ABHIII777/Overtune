@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Sparkles, ThumbsDown, X } from "lucide-react";
 import type { Track } from "../../../services/overtuneClient";
 import { formatDuration, highResArtwork } from "../../../utils/format";
+import { ArtistCredits } from "../../ui/ArtistCredits";
 
 interface QueueTrackProps {
   track: Track;
@@ -92,7 +93,13 @@ export function QueueTrack({
             </span>
           )}
         </div>
-        <p className="font-artist truncate text-xs text-[#92908D]">{track.artistName}</p>
+        <p className="font-artist truncate text-xs text-[#92908D]">
+          <ArtistCredits
+            artists={track.artists}
+            fallbackName={track.artistName}
+            fallbackId={track.artistId}
+          />
+        </p>
       </button>
 
       <span className="font-mono-tech text-xs text-zinc-500">

@@ -1,12 +1,21 @@
 package catalog
 
+// ArtistCredit represents a single credited artist on a track or album.
+type ArtistCredit struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Role       string `json:"role"`
+	ProviderID string `json:"providerId,omitempty"`
+}
+
 // Track represents a logical music entity independent of any streaming provider.
 type Track struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	ArtistID    string `json:"artistId"`
-	ArtistName  string `json:"artistName"`
-	AlbumID     string `json:"albumId"`
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	ArtistID    string         `json:"artistId"`
+	ArtistName  string         `json:"artistName"`
+	Artists     []ArtistCredit `json:"artists,omitempty"`
+	AlbumID     string         `json:"albumId"`
 	AlbumTitle  string `json:"albumTitle"`
 	DurationMs  int64  `json:"durationMs"`
 	ArtworkURL  string `json:"artworkUrl"`
@@ -30,11 +39,12 @@ type Artist struct {
 
 // Album represents a music album and its ordered tracks.
 type Album struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	ArtistID    string  `json:"artistId"`
-	ArtistName  string  `json:"artistName"`
-	ReleaseYear int     `json:"releaseYear"`
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	ArtistID    string         `json:"artistId"`
+	ArtistName  string         `json:"artistName"`
+	Artists     []ArtistCredit `json:"artists,omitempty"`
+	ReleaseYear int            `json:"releaseYear"`
 	ArtworkURL  string  `json:"artworkUrl"`
 	TrackCount  int     `json:"trackCount"`
 	AccentColor string  `json:"accentColor"`

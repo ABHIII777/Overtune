@@ -37,11 +37,20 @@ data class HealthDto(
 )
 
 @Serializable
+data class ArtistCreditDto(
+    val id: String = "",
+    val name: String,
+    val role: String = "primary",
+    val providerId: String = "",
+)
+
+@Serializable
 data class TrackDto(
     val id: String,
     val title: String,
     val artistId: String = "",
     val artistName: String,
+    val artists: List<ArtistCreditDto> = emptyList(),
     val albumId: String = "",
     val albumTitle: String = "",
     val durationMs: Long = 0,
@@ -68,6 +77,7 @@ data class AlbumDto(
     val title: String,
     val artistId: String = "",
     val artistName: String,
+    val artists: List<ArtistCreditDto> = emptyList(),
     val releaseYear: Int = 0,
     val artworkUrl: String = "",
     val trackCount: Int = 0,

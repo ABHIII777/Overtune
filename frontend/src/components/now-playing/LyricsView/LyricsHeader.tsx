@@ -1,5 +1,6 @@
 import type { Track } from "../../../services/overtuneClient";
 import { AlbumArtwork } from "../PlayerView/AlbumArtwork";
+import { ArtistCredits } from "../../ui/ArtistCredits";
 
 interface LyricsHeaderProps {
   track: Track;
@@ -29,7 +30,11 @@ export function LyricsHeader({
             {track.title}
           </h2>
           <p className="font-artist truncate text-xs text-[#92908D]">
-            {track.artistName}
+            <ArtistCredits
+              artists={track.artists}
+              fallbackName={track.artistName}
+              fallbackId={track.artistId}
+            />
             {track.albumTitle ? ` · ${track.albumTitle}` : ""}
           </p>
         </div>

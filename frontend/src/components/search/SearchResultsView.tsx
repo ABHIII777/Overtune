@@ -8,6 +8,7 @@ import type {
 import { highResArtwork, formatDuration } from "../../utils/format";
 import { TrackRow } from "../ui/TrackRow";
 import { AlbumCard } from "../ui/AlbumCard";
+import { ArtistCredits } from "../ui/ArtistCredits";
 import { Status } from "../../../bindings/overtune/internal/playback/models";
 
 interface SearchResultsViewProps {
@@ -212,14 +213,18 @@ export function SearchResultsView({
                       <p className="font-editorial mt-1 truncate text-2xl font-medium text-[#F5EDE7]">
                         {topTrack.title}
                       </p>
-                      <p className="font-artist mt-0.5 truncate text-sm text-[#A39891]">
-                        {topTrack.artistName}
+                      <div className="font-artist mt-0.5 flex items-center gap-2 text-sm text-[#A39891]">
+                        <ArtistCredits
+                          artists={topTrack.artists}
+                          fallbackName={topTrack.artistName}
+                          fallbackId={topTrack.artistId}
+                        />
                         {topTrack.durationMs > 0 && (
-                          <span className="font-mono-tech ml-2 text-xs text-[#6F6661]">
+                          <span className="font-mono-tech text-xs text-[#6F6661]">
                             {formatDuration(topTrack.durationMs)}
                           </span>
                         )}
-                      </p>
+                      </div>
                     </div>
                   </div>
 
