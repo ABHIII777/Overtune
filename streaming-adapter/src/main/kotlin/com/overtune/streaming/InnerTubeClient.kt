@@ -53,6 +53,7 @@ class InnerTubeClient(
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
         private const val ORIGIN = "https://music.youtube.com"
         private const val ALBUM_SEARCH_PARAMS = "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"
+        private const val PLAYLIST_SEARCH_PARAMS = "EgWKAQIoAWoMEAMQBBAJEAoQBRAV"
         private const val WEB_REMIX_VERSION = "1.20250212.01.00"
         private const val ANDROID_MUSIC_VERSION = "7.29.52"
         private const val ANDROID_VR_VERSION = "1.62.27"
@@ -128,6 +129,18 @@ class InnerTubeClient(
 
             base.copy(albums = mergedAlbums)
         }
+    }
+
+    suspend fun searchPlaylists(query: String): List<PlaylistDto> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val payload = buildJsonObject {
+            put("context", webRemixContext())
+            put("query", q)
+            put("params", PLAYLIST_SEARCH_PARAMS)
+        }
+        val root = postRawEndpoint("search?prettyPrint=false", payload, WEB_UA)
+        return parseSearchResults(root).playlists.distinctBy { it.id }
     }
 
     suspend fun searchSuggestions(query: String): List<String> {

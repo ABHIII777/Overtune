@@ -3,14 +3,35 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import { Create as $Create } from "@wailsio/runtime";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as catalog$0 from "../catalog/models.js";
 
 /**
  * QueueItemMeta records provenance and recommendation context for a queue entry.
  */
-export interface QueueItemMeta {
+export class QueueItemMeta {
     "source": string;
     "reason"?: string;
+
+    /** Creates a new QueueItemMeta instance. */
+    constructor($$source: Partial<QueueItemMeta> = {}) {
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new QueueItemMeta instance from a string or object.
+     */
+    static createFrom($$source: any = {}): QueueItemMeta {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new QueueItemMeta($$parsedSource as Partial<QueueItemMeta>);
+    }
 }
 
 /**
@@ -30,7 +51,7 @@ export enum RepeatMode {
 /**
  * State is the authoritative snapshot of playback and queue state owned by Go.
  */
-export interface State {
+export class State {
     "status": Status;
     "currentTrack": catalog$0.Track | null;
     "positionMs": number;
@@ -40,8 +61,8 @@ export interface State {
     "shuffle": boolean;
     "repeat": RepeatMode;
     "transition": TransitionMode;
-    "queue": catalog$0.Track[] | null;
-    "queueMeta"?: QueueItemMeta[] | null;
+    "queue": catalog$0.Track[];
+    "queueMeta"?: QueueItemMeta[];
     "queueIndex": number;
     "autoplayEnabled": boolean;
     "autoplayStatus"?: string;
@@ -49,6 +70,74 @@ export interface State {
     "buffering": boolean;
     "lastError"?: string;
     "flowStatus"?: string;
+
+    /** Creates a new State instance. */
+    constructor($$source: Partial<State> = {}) {
+        if (!("status" in $$source)) {
+            this["status"] = Status.$zero;
+        }
+        if (!("currentTrack" in $$source)) {
+            this["currentTrack"] = null;
+        }
+        if (!("positionMs" in $$source)) {
+            this["positionMs"] = 0;
+        }
+        if (!("durationMs" in $$source)) {
+            this["durationMs"] = 0;
+        }
+        if (!("volume" in $$source)) {
+            this["volume"] = 0;
+        }
+        if (!("isMuted" in $$source)) {
+            this["isMuted"] = false;
+        }
+        if (!("shuffle" in $$source)) {
+            this["shuffle"] = false;
+        }
+        if (!("repeat" in $$source)) {
+            this["repeat"] = RepeatMode.$zero;
+        }
+        if (!("transition" in $$source)) {
+            this["transition"] = TransitionMode.$zero;
+        }
+        if (!("queue" in $$source)) {
+            this["queue"] = [];
+        }
+        if (!("queueIndex" in $$source)) {
+            this["queueIndex"] = 0;
+        }
+        if (!("autoplayEnabled" in $$source)) {
+            this["autoplayEnabled"] = false;
+        }
+        if (!("audioEngineReady" in $$source)) {
+            this["audioEngineReady"] = false;
+        }
+        if (!("buffering" in $$source)) {
+            this["buffering"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new State instance from a string or object.
+     */
+    static createFrom($$source: any = {}): State {
+        const $$createField1_0 = $$createType1;
+        const $$createField9_0 = $$createType2;
+        const $$createField10_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("currentTrack" in $$parsedSource) {
+            $$parsedSource["currentTrack"] = $$createField1_0($$parsedSource["currentTrack"]);
+        }
+        if ("queue" in $$parsedSource) {
+            $$parsedSource["queue"] = $$createField9_0($$parsedSource["queue"]);
+        }
+        if ("queueMeta" in $$parsedSource) {
+            $$parsedSource["queueMeta"] = $$createField10_0($$parsedSource["queueMeta"]);
+        }
+        return new State($$parsedSource as Partial<State>);
+    }
 }
 
 /**
@@ -79,3 +168,10 @@ export enum TransitionMode {
     TransitionCrossfade = "crossfade",
     TransitionFlow = "flow",
 };
+
+// Private type creation functions
+const $$createType0 = catalog$0.Track.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = $Create.Array($$createType0);
+const $$createType3 = QueueItemMeta.createFrom;
+const $$createType4 = $Create.Array($$createType3);

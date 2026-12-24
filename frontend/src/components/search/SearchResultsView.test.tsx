@@ -37,7 +37,7 @@ const SAMPLE_ALBUM: Album = {
   artworkUrl: "https://lh3.googleusercontent.com/album=w1440-h1440-l90-rj",
   trackCount: 14,
   accentColor: "#E9B995",
-  tracks: null,
+  tracks: [],
 };
 
 describe("SearchResultsView", () => {

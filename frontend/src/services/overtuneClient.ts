@@ -17,6 +17,12 @@ import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/model
 import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
 import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
 import type { AudioLevels, StreamingTelemetry } from "../../bindings/overtune/internal/audio/models";
+import type {
+  DiscoveryCollection,
+  DiscoveryOption,
+  DiscoveryResponse,
+  DiscoveryTaxonomy,
+} from "../../bindings/overtune/internal/discovery/models";
 import { getDemoBackend, isWailsRuntime } from "./demoBackend";
 
 export type {
@@ -26,6 +32,10 @@ export type {
   ArtistCredit,
   AudioLevels,
   AuthStatus,
+  DiscoveryCollection,
+  DiscoveryOption,
+  DiscoveryResponse,
+  DiscoveryTaxonomy,
   ExploreFeed,
   FlowSettings,
   HomeFeed,
@@ -54,6 +64,61 @@ export const overtuneClient = {
     isDemo() ? demo().getHome() : AppBindings.GetHome(),
   getExplore: () =>
     isDemo() ? demo().getExplore() : AppBindings.GetExplore(),
+  getDiscoveryTaxonomy: (): Promise<DiscoveryTaxonomy> =>
+    isDemo()
+      ? Promise.resolve({
+          languages: [
+            { id: "all", label: "All Languages" },
+            { id: "english", label: "English" },
+            { id: "hindi", label: "Hindi" },
+            { id: "spanish", label: "Spanish" },
+            { id: "korean", label: "Korean" },
+            { id: "japanese", label: "Japanese" },
+            { id: "punjabi", label: "Punjabi" },
+          ],
+          moods: [
+            { id: "all", label: "All Moods" },
+            { id: "romantic", label: "Romantic" },
+            { id: "chill", label: "Chill" },
+            { id: "energetic", label: "Energetic" },
+            { id: "melancholic", label: "Melancholic" },
+            { id: "focus", label: "Focus" },
+            { id: "late-night", label: "Late Night" },
+          ],
+          genres: [
+            { id: "all", label: "All Genres" },
+            { id: "pop", label: "Pop" },
+            { id: "k-pop", label: "K-Pop" },
+            { id: "j-pop", label: "J-Pop" },
+            { id: "latin-pop", label: "Latin Pop" },
+            { id: "bollywood", label: "Bollywood" },
+          ],
+        })
+      : AppBindings.GetDiscoveryTaxonomy(),
+  discoverGlobal: async (
+    language: string,
+    mood: string,
+    genre: string
+  ): Promise<DiscoveryResponse> => {
+    if (!isDemo()) {
+      return AppBindings.DiscoverGlobal(language, mood, genre);
+    }
+    const home = await demo().getHome();
+    return {
+      language,
+      mood,
+      genre,
+      partial: false,
+      usedFallback: false,
+      collections: (home.moodPlaylists ?? []).map((pl) => ({
+        id: pl.id,
+        title: pl.title,
+        subtitle: pl.description,
+        artworkUrl: pl.artworkUrl,
+        playlist: pl,
+      })),
+    };
+  },
   search: (query: string) =>
     isDemo() ? demo().search(query) : AppBindings.Search(query),
   searchMore: (query: string, continuation: string) =>

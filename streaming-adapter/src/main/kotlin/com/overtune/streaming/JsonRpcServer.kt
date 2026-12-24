@@ -98,6 +98,10 @@ class JsonRpcServer(
                     val cont = req.params["continuation"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     json.encodeToJsonElement(client.search(q, cont))
                 }
+                "searchPlaylists" -> {
+                    val q = req.params["query"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    json.encodeToJsonElement(client.searchPlaylists(q))
+                }
                 "searchSuggestions" -> {
                     val q = req.params["query"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     json.encodeToJsonElement(client.searchSuggestions(q))

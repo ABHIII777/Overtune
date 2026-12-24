@@ -6,6 +6,6 @@ export {
     Service
 };
 
-export type {
+export {
     AppInfo
 } from "./models.js";
