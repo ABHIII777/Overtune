@@ -1,8 +1,16 @@
 package com.overtune.streaming
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonElement
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -44,6 +52,7 @@ class InnerTubeClient(
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
         private const val ORIGIN = "https://music.youtube.com"
+        private const val ALBUM_SEARCH_PARAMS = "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"
         private const val WEB_REMIX_VERSION = "1.20250212.01.00"
         private const val ANDROID_MUSIC_VERSION = "7.29.52"
         private const val ANDROID_VR_VERSION = "1.62.27"
@@ -73,22 +82,52 @@ class InnerTubeClient(
     )
 
     suspend fun search(query: String, continuation: String = ""): SearchResultsDto {
-        val payload = buildJsonObject {
-            put("context", webRemixContext())
-            if (continuation.isNotBlank()) {
+        if (continuation.isNotBlank()) {
+            val payload = buildJsonObject {
+                put("context", webRemixContext())
                 put("continuation", continuation)
-            } else {
-                put("query", query)
             }
-        }
-        val endpoint = if (continuation.isNotBlank()) {
             val encoded = URLEncoder.encode(continuation, Charsets.UTF_8)
-            "search?continuation=$encoded&prettyPrint=false"
-        } else {
-            "search?prettyPrint=false"
+            val root = postRawEndpoint("search?continuation=$encoded&prettyPrint=false", payload, WEB_UA)
+            return parseSearchResults(root)
         }
-        val root = postRawEndpoint(endpoint, payload, WEB_UA)
-        return parseSearchResults(root)
+
+        return coroutineScope {
+            val generalDeferred = async {
+                runCatching {
+                    val payload = buildJsonObject {
+                        put("context", webRemixContext())
+                        put("query", query)
+                    }
+                    parseSearchResults(postRawEndpoint("search?prettyPrint=false", payload, WEB_UA))
+                }
+            }
+            val albumsDeferred = async {
+                runCatching {
+                    val payload = buildJsonObject {
+                        put("context", webRemixContext())
+                        put("query", query)
+                        put("params", ALBUM_SEARCH_PARAMS)
+                    }
+                    parseSearchResults(postRawEndpoint("search?prettyPrint=false", payload, WEB_UA))
+                }
+            }
+
+            val generalRes = generalDeferred.await()
+            val albumsRes = albumsDeferred.await()
+
+            if (generalRes.isFailure && albumsRes.isFailure) {
+                throw generalRes.exceptionOrNull()
+                    ?: albumsRes.exceptionOrNull()
+                    ?: AdapterException(-32000, "Search failed", "provider_error", true)
+            }
+
+            val base = generalRes.getOrNull() ?: SearchResultsDto()
+            val albumOnly = albumsRes.getOrNull() ?: SearchResultsDto()
+            val mergedAlbums = (base.albums + albumOnly.albums).distinctBy { it.id }
+
+            base.copy(albums = mergedAlbums)
+        }
     }
 
     suspend fun searchSuggestions(query: String): List<String> {
@@ -660,10 +699,18 @@ class InnerTubeClient(
         when (element) {
             is JsonObject -> {
                 element["musicResponsiveListItemRenderer"]?.jsonObject?.let { item ->
-                    parseResponsiveItem(item)?.let { tracks.add(it) }
+                    val track = parseResponsiveItem(item)
+                    if (track != null) {
+                        tracks.add(track)
+                    } else {
+                        parseResponsiveBrowseItem(item, albums, artists, playlists)
+                    }
                 }
                 element["musicTwoRowItemRenderer"]?.jsonObject?.let { item ->
                     parseTwoRowItem(item, tracks, albums, artists, playlists)
+                }
+                element["musicCardShelfRenderer"]?.jsonObject?.let { card ->
+                    parseCardShelfItem(card, tracks, albums, artists, playlists)
                 }
                 element.values.forEach { child ->
                     collectMusicItems(child, tracks, albums, artists, playlists)
@@ -674,6 +721,151 @@ class InnerTubeClient(
             }
             else -> Unit
         }
+    }
+
+    private fun parseResponsiveBrowseItem(
+        item: JsonObject,
+        albums: MutableList<AlbumDto>,
+        artists: MutableList<ArtistDto>,
+        playlists: MutableList<PlaylistDto>,
+    ) {
+        val browseId = item["navigationEndpoint"]?.jsonObject
+            ?.get("browseEndpoint")?.jsonObject
+            ?.get("browseId")?.jsonPrimitive?.contentOrNull
+            ?: return
+        val cols = item["flexColumns"]?.jsonArray ?: return
+        val title = cols.getOrNull(0)?.jsonObject
+            ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
+            ?.get("text")?.let { extractText(it) } ?: return
+        val subtitleObj = cols.getOrNull(1)?.jsonObject
+            ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
+            ?.get("text")?.jsonObject
+        val subtitle = extractText(subtitleObj).orEmpty()
+        val artwork = extractThumbnail(item)
+
+        when {
+            browseId.startsWith("MPREb_") -> {
+                val credits = extractArtistCreditsFromRuns(subtitleObj)
+                val releaseYear = extractYearFromRuns(subtitleObj)
+                val fallbackArtist = extractFallbackArtistFromSubtitle(subtitle)
+                val artistName = if (credits.isNotEmpty()) {
+                    credits.joinToString(" & ") { it.name }
+                } else {
+                    fallbackArtist
+                }
+                albums.add(
+                    AlbumDto(
+                        id = browseId,
+                        title = title,
+                        artistId = credits.firstOrNull { it.id.isNotBlank() }?.id.orEmpty(),
+                        artistName = artistName,
+                        artists = credits,
+                        releaseYear = releaseYear,
+                        artworkUrl = artwork,
+                    )
+                )
+            }
+            browseId.startsWith("UC") -> {
+                artists.add(
+                    ArtistDto(
+                        id = browseId,
+                        name = title,
+                        imageUrl = artwork,
+                        subscribers = subtitle,
+                    )
+                )
+            }
+            browseId.startsWith("VL") || browseId.startsWith("PL") || browseId.startsWith("RD") -> {
+                playlists.add(
+                    PlaylistDto(
+                        id = browseId,
+                        title = title,
+                        description = subtitle,
+                        artworkUrl = artwork,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parseCardShelfItem(
+        card: JsonObject,
+        tracks: MutableList<TrackDto>,
+        albums: MutableList<AlbumDto>,
+        artists: MutableList<ArtistDto>,
+        playlists: MutableList<PlaylistDto>,
+    ) {
+        val titleObj = card["title"]?.jsonObject ?: return
+        val title = extractText(titleObj) ?: return
+        val subtitleObj = card["subtitle"]?.jsonObject
+        val subtitle = extractText(subtitleObj).orEmpty()
+        val artwork = extractThumbnail(card)
+        val nav = titleObj["runs"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("navigationEndpoint")?.jsonObject
+            ?: card["onTap"]?.jsonObject
+            ?: return
+
+        val videoId = nav["watchEndpoint"]?.jsonObject?.get("videoId")?.jsonPrimitive?.contentOrNull
+        if (videoId != null) {
+            val credits = extractArtistCreditsFromRuns(subtitleObj)
+            val fallbackArtist = extractFallbackArtistFromSubtitle(subtitle)
+            tracks.add(
+                TrackDto(
+                    id = videoId,
+                    title = title,
+                    artistId = credits.firstOrNull { it.id.isNotBlank() }?.id.orEmpty(),
+                    artistName = if (credits.isNotEmpty()) credits.joinToString(" & ") { it.name } else fallbackArtist,
+                    artists = credits,
+                    artworkUrl = artwork,
+                )
+            )
+            return
+        }
+
+        val browseId = nav["browseEndpoint"]?.jsonObject?.get("browseId")?.jsonPrimitive?.contentOrNull ?: return
+        when {
+            browseId.startsWith("MPREb_") -> {
+                val credits = extractArtistCreditsFromRuns(subtitleObj)
+                albums.add(
+                    AlbumDto(
+                        id = browseId,
+                        title = title,
+                        artistId = credits.firstOrNull { it.id.isNotBlank() }?.id.orEmpty(),
+                        artistName = if (credits.isNotEmpty()) credits.joinToString(" & ") { it.name } else extractFallbackArtistFromSubtitle(subtitle),
+                        artists = credits,
+                        releaseYear = extractYearFromRuns(subtitleObj),
+                        artworkUrl = artwork,
+                    )
+                )
+            }
+            browseId.startsWith("UC") -> artists.add(
+                ArtistDto(id = browseId, name = title, imageUrl = artwork, subscribers = subtitle)
+            )
+            browseId.startsWith("VL") || browseId.startsWith("PL") || browseId.startsWith("RD") -> playlists.add(
+                PlaylistDto(id = browseId, title = title, description = subtitle, artworkUrl = artwork)
+            )
+        }
+    }
+
+    private fun extractYearFromRuns(textObj: JsonElement?): Int {
+        val runs = (textObj as? JsonObject)?.get("runs")?.jsonArray ?: return 0
+        val yearRegex = Regex("""^(19|20)\d{2}$""")
+        for (r in runs) {
+            val text = r.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            if (yearRegex.matches(text)) {
+                return text.toIntOrNull() ?: 0
+            }
+        }
+        return 0
+    }
+
+    private fun extractFallbackArtistFromSubtitle(subtitle: String): String {
+        val typeLabels = setOf("Song", "Video", "Single", "EP", "Album", "Playlist", "Artist")
+        val yearRegex = Regex("""^(19|20)\d{2}$""")
+        val parts = subtitle.split("•").map { it.trim() }.filter { it.isNotBlank() }
+        return parts.firstOrNull { p ->
+            p !in typeLabels && !yearRegex.matches(p) && parseDurationMs(p) == null && !p.endsWith("plays") && !p.endsWith("views")
+        } ?: ""
     }
 
     private fun parseResponsiveItem(item: JsonObject): TrackDto? {

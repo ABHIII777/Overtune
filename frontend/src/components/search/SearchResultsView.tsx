@@ -19,6 +19,7 @@ interface SearchResultsViewProps {
   albums: Album[];
   artists: Artist[];
   playlists: Playlist[];
+  savedAlbumIds?: Set<string>;
   continuation: string;
   currentTrackId?: string;
   playbackStatus: Status;
@@ -27,6 +28,7 @@ interface SearchResultsViewProps {
   onPlayTrack: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onToggleLike: (track: Track) => void;
+  onToggleSaveAlbum?: (album: Album) => void;
   onOpenArtist: (artistId: string) => void;
   onOpenAlbum: (albumId: string) => void;
   onOpenPlaylist: (playlistId: string) => void;
@@ -43,6 +45,7 @@ export function SearchResultsView({
   albums,
   artists,
   playlists,
+  savedAlbumIds,
   continuation,
   currentTrackId,
   playbackStatus,
@@ -51,6 +54,7 @@ export function SearchResultsView({
   onPlayTrack,
   onAddToQueue,
   onToggleLike,
+  onToggleSaveAlbum,
   onOpenArtist,
   onOpenAlbum,
   onOpenPlaylist,
@@ -333,30 +337,44 @@ export function SearchResultsView({
         <section aria-label="Albums">
           <h2 className="type-section-heading mb-4 text-[#F5EDE7]">Albums</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {albums.map((album) => (
-              <AlbumCard
-                key={album.id}
-                title={album.title}
-                subtitle={
-                  album.releaseYear
-                    ? `${album.artistName} · ${album.releaseYear}`
-                    : album.artistName
-                }
-                subtitleNode={
-                  <>
-                    <ArtistCredits
-                      artists={album.artists}
-                      fallbackName={album.artistName}
-                      fallbackId={album.artistId}
-                      artistClassName="font-artist"
-                    />
-                    {album.releaseYear ? ` · ${album.releaseYear}` : ""}
-                  </>
-                }
-                artworkUrl={album.artworkUrl}
-                onOpen={() => onOpenAlbum(album.id)}
-              />
-            ))}
+            {albums.map((album) => {
+              const metaSuffix = [
+                album.releaseYear ? String(album.releaseYear) : "",
+                album.trackCount > 0 ? `${album.trackCount} tracks` : "Album",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <AlbumCard
+                  key={album.id}
+                  title={album.title}
+                  subtitle={
+                    album.artistName
+                      ? `${album.artistName}${metaSuffix ? ` · ${metaSuffix}` : ""}`
+                      : metaSuffix
+                  }
+                  subtitleNode={
+                    <>
+                      <ArtistCredits
+                        artists={album.artists}
+                        fallbackName={album.artistName}
+                        fallbackId={album.artistId}
+                        artistClassName="font-artist"
+                      />
+                      {metaSuffix ? ` · ${metaSuffix}` : ""}
+                    </>
+                  }
+                  artworkUrl={album.artworkUrl}
+                  isSaved={savedAlbumIds?.has(album.id) ?? false}
+                  onToggleSave={
+                    onToggleSaveAlbum
+                      ? () => onToggleSaveAlbum(album)
+                      : undefined
+                  }
+                  onOpen={() => onOpenAlbum(album.id)}
+                />
+              );
+            })}
           </div>
         </section>
       )}

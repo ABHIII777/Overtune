@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { overtuneClient, type Track } from "../services/overtuneClient";
+import { overtuneClient, type Album, type Track } from "../services/overtuneClient";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { SearchHero } from "../components/search/SearchHero";
@@ -62,6 +62,12 @@ export function SearchPage() {
     queryFn: () => overtuneClient.getHome(),
   });
 
+  const { data: savedAlbums = [] } = useQuery({
+    queryKey: ["library", "albums"],
+    queryFn: () => overtuneClient.listSavedAlbums(),
+  });
+  const savedAlbumIds = new Set((savedAlbums ?? []).map((a) => a.id));
+
   useEffect(() => {
     setExtraTracks([]);
     setContinuation(results?.continuation ?? "");
@@ -121,6 +127,14 @@ export function SearchPage() {
     await queryClient.invalidateQueries({ queryKey: ["library"] });
   };
 
+  const handleToggleSaveAlbum = async (album: Album) => {
+    await overtuneClient.toggleSaveAlbum(album);
+    await queryClient.invalidateQueries({ queryKey: ["library", "albums"] });
+    await queryClient.invalidateQueries({
+      queryKey: ["library", "album-saved", album.id],
+    });
+  };
+
   const isSearching = searchQuery.trim().length >= 2;
   const suggestionsList = liveSuggestions ?? [];
 
@@ -170,6 +184,7 @@ export function SearchPage() {
               albums={albums}
               artists={artists}
               playlists={playlists}
+              savedAlbumIds={savedAlbumIds}
               continuation={continuation}
               currentTrackId={state.currentTrack?.id}
               playbackStatus={state.status}
@@ -178,6 +193,7 @@ export function SearchPage() {
               onPlayTrack={(t) => void playTrackData(t, [t])}
               onAddToQueue={(t) => void addTrackDataToQueue(t)}
               onToggleLike={(t) => void handleToggleLike(t)}
+              onToggleSaveAlbum={(a) => void handleToggleSaveAlbum(a)}
               onOpenArtist={(id) => navigate("artist", id)}
               onOpenAlbum={(id) => navigate("album", id)}
               onOpenPlaylist={(id) => navigate("playlist", id)}

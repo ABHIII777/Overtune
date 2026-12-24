@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Disc3, Play } from "lucide-react";
+import { Bookmark, Check, Disc3, Play } from "lucide-react";
 import { highResArtwork } from "../../utils/format";
 
 interface AlbumCardProps {
@@ -10,6 +10,8 @@ interface AlbumCardProps {
   artworkUrl: string;
   onOpen: () => void;
   onPlay?: () => void;
+  isSaved?: boolean;
+  onToggleSave?: () => void;
 }
 
 export function AlbumCard({
@@ -19,6 +21,8 @@ export function AlbumCard({
   artworkUrl,
   onOpen,
   onPlay,
+  isSaved = false,
+  onToggleSave,
 }: AlbumCardProps) {
   const [imgError, setImgError] = useState(false);
   const resolvedArtwork = highResArtwork(artworkUrl);
@@ -64,20 +68,51 @@ export function AlbumCard({
         )}
       </div>
 
-      <div className="mt-3 text-left">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="block w-full truncate text-left text-sm font-medium text-zinc-100 hover:underline"
-        >
-          {title}
-        </button>
-        {subtitleNode ? (
-          <div className="mt-0.5 truncate text-xs text-zinc-400">
-            {subtitleNode}
-          </div>
-        ) : (
-          <p className="mt-0.5 truncate text-xs text-zinc-400">{subtitle}</p>
+      <div className="mt-3 flex flex-1 flex-col justify-between text-left">
+        <div>
+          <button
+            type="button"
+            onClick={onOpen}
+            className="block w-full truncate text-left text-sm font-medium text-zinc-100 hover:underline"
+          >
+            {title}
+          </button>
+          {subtitleNode ? (
+            <div className="mt-0.5 truncate text-xs text-zinc-400">
+              {subtitleNode}
+            </div>
+          ) : (
+            <p className="mt-0.5 truncate text-xs text-zinc-400">{subtitle}</p>
+          )}
+        </div>
+
+        {onToggleSave && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave();
+            }}
+            aria-label={isSaved ? `Remove ${title} from Library` : `Save ${title} to Library`}
+            aria-pressed={isSaved}
+            className={`mt-2.5 inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+              isSaved
+                ? "border-[#E9B995]/45 bg-[#E9B995]/12 text-[#E9B995] hover:bg-[#E9B995]/20"
+                : "border-white/[0.1] bg-white/[0.03] text-[#A39891] hover:border-[#E9B995]/35 hover:text-[#F5EDE7]"
+            }`}
+          >
+            {isSaved ? (
+              <>
+                <Check className="h-3 w-3" />
+                Saved
+              </>
+            ) : (
+              <>
+                <Bookmark className="h-3 w-3" />
+                Save Album
+              </>
+            )}
+          </button>
         )}
       </div>
     </motion.div>

@@ -37,6 +37,9 @@ func (p *Provider) GetExplore(ctx context.Context) (catalog.ExploreFeed, error) 
 func (p *Provider) Search(ctx context.Context, query string) (catalog.SearchResults, error) {
 	var res catalog.SearchResults
 	err := p.callWithRetry(ctx, "search", map[string]any{"query": query}, &res)
+	if err == nil {
+		normalizeSearchResults(&res)
+	}
 	return res, err
 }
 
@@ -65,7 +68,19 @@ func (p *Provider) GetTrack(_ context.Context, _ string) (catalog.Track, error) 
 func (p *Provider) SearchContinuation(ctx context.Context, query, continuation string) (catalog.SearchResults, error) {
 	var res catalog.SearchResults
 	err := p.callWithRetry(ctx, "search", map[string]any{"query": query, "continuation": continuation}, &res)
+	if err == nil {
+		normalizeSearchResults(&res)
+	}
 	return res, err
+}
+
+func normalizeSearchResults(res *catalog.SearchResults) {
+	for i := range res.Tracks {
+		catalog.NormalizeTrackArtists(&res.Tracks[i])
+	}
+	for i := range res.Albums {
+		catalog.NormalizeAlbumArtists(&res.Albums[i])
+	}
 }
 
 func (p *Provider) SearchSuggestions(ctx context.Context, query string) ([]string, error) {

@@ -859,6 +859,7 @@ func (r *LibraryRepository) MarkMissingLocalFiles(ctx context.Context, folderPre
 }
 
 func (r *LibraryRepository) UpsertAlbum(ctx context.Context, a catalog.Album) error {
+	catalog.NormalizeAlbumArtists(&a)
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO albums (id, title, artist_id, artist_name, release_year, artwork_url, accent_color, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)

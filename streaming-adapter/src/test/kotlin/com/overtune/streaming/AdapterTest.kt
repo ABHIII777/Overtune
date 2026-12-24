@@ -269,4 +269,112 @@ class AdapterTest {
             client.upgradeArtworkUrl("https://i.ytimg.com/vi/abc123/mqdefault.jpg"),
         )
     }
+
+    @Test
+    fun `parseSearchResults extracts songs, albums with year and multi-artist credits, artists, and playlists from responsive items`() {
+        val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
+        val payload = """
+            {
+              "contents": {
+                "tabbedSearchResultsRenderer": {
+                  "tabs": [{
+                    "tabRenderer": {
+                      "content": {
+                        "sectionListRenderer": {
+                          "contents": [{
+                            "musicShelfRenderer": {
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "vid-all-stars" },
+                                    "thumbnail": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [{ "url": "https://lh3.googleusercontent.com/song=w120-h120-l90-rj" }] } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "All The Stars" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                                        { "text": "Song" }, { "text": " • " },
+                                        { "text": "Kendrick Lamar", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-kendrick" } } },
+                                        { "text": " & " },
+                                        { "text": "SZA", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-sza" } } },
+                                        { "text": " • " },
+                                        { "text": "3:52" }
+                                      ] } } }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_black_panther" } },
+                                    "thumbnail": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [{ "url": "https://lh3.googleusercontent.com/alb=w120-h120-l90-rj" }] } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Black Panther The Album" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                                        { "text": "Album" }, { "text": " • " },
+                                        { "text": "Kendrick Lamar", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-kendrick" } } },
+                                        { "text": " & " },
+                                        { "text": "SZA", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-sza" } } },
+                                        { "text": " • " },
+                                        { "text": "2018" }
+                                      ] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }]
+                        }
+                      }
+                    }
+                  }]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val res = client.parseSearchResults(json.parseToJsonElement(payload).jsonObject)
+        assertEquals(1, res.tracks.size)
+        assertEquals("vid-all-stars", res.tracks[0].id)
+        assertEquals(2, res.tracks[0].artists.size)
+        assertEquals("https://lh3.googleusercontent.com/song=w1440-h1440-l90-rj", res.tracks[0].artworkUrl)
+
+        assertEquals(1, res.albums.size)
+        assertEquals("MPREb_black_panther", res.albums[0].id)
+        assertEquals("Black Panther The Album", res.albums[0].title)
+        assertEquals(2018, res.albums[0].releaseYear)
+        assertEquals(2, res.albums[0].artists.size)
+        assertEquals("Kendrick Lamar & SZA", res.albums[0].artistName)
+        assertEquals("https://lh3.googleusercontent.com/alb=w1440-h1440-l90-rj", res.albums[0].artworkUrl)
+    }
+
+    @Test
+    fun `search merges concurrent song and album searches and survives partial failure`() = runTest {
+        val client = InnerTubeClient(FakeTransport { _, body ->
+            val hasAlbumParams = body.contains("EgWKAQIYAWoMEAMQBBAJEAoQBRAV")
+            if (hasAlbumParams) {
+                TransportResponse(500, "{}")
+            } else {
+                TransportResponse(
+                    200,
+                    """
+                    {
+                      "contents": {
+                        "musicResponsiveListItemRenderer": {
+                          "playlistItemData": { "videoId": "vid-after-hours" },
+                          "flexColumns": [
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "After Hours" }] } } },
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                              { "text": "The Weeknd", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-weeknd" } } }
+                            ] } } }
+                          ]
+                        }
+                      }
+                    }
+                    """.trimIndent()
+                )
+            }
+        })
+
+        val res = client.search("After Hours")
+        assertEquals(1, res.tracks.size)
+        assertEquals("vid-after-hours", res.tracks[0].id)
+    }
 }
