@@ -25,10 +25,42 @@ interface NavEntry {
   selectedId: string | null;
 }
 
+export interface RecentSearchItem {
+  query: string;
+  subtitle?: string;
+  artworkUrl?: string;
+  kind?: "query" | "track" | "artist" | "album" | "playlist";
+  timestamp: number;
+}
+
+const RECENT_SEARCHES_KEY = "overtune:recent-searches";
+
+function loadRecentSearches(): RecentSearchItem[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearches(items: RecentSearchItem[]) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+}
+
 interface UIState {
   activePage: NavPage;
   selectedId: string | null;
   searchQuery: string;
+  recentSearches: RecentSearchItem[];
   theme: ThemeMode;
   history: NavEntry[];
   historyIndex: number;
@@ -36,6 +68,9 @@ interface UIState {
   goBack: () => void;
   goForward: () => void;
   setSearchQuery: (query: string) => void;
+  addRecentSearch: (item: Omit<RecentSearchItem, "timestamp">) => void;
+  removeRecentSearch: (query: string) => void;
+  clearRecentSearches: () => void;
   setTheme: (theme: ThemeMode) => void;
 }
 
@@ -43,6 +78,7 @@ export const useUIStore = create<UIState>((set) => ({
   activePage: "home",
   selectedId: null,
   searchQuery: "",
+  recentSearches: loadRecentSearches(),
   theme: "dark",
   history: [{ page: "home", selectedId: null }],
   historyIndex: 0,
@@ -83,5 +119,31 @@ export const useUIStore = create<UIState>((set) => ({
       };
     }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
+  addRecentSearch: (item) =>
+    set((state) => {
+      const q = item.query.trim();
+      if (q.length < 2) return state;
+      const filtered = state.recentSearches.filter(
+        (r) => r.query.toLowerCase() !== q.toLowerCase()
+      );
+      const next: RecentSearchItem[] = [
+        { ...item, query: q, timestamp: Date.now() },
+        ...filtered,
+      ].slice(0, 8);
+      saveRecentSearches(next);
+      return { recentSearches: next };
+    }),
+  removeRecentSearch: (query) =>
+    set((state) => {
+      const next = state.recentSearches.filter(
+        (r) => r.query.toLowerCase() !== query.toLowerCase()
+      );
+      saveRecentSearches(next);
+      return { recentSearches: next };
+    }),
+  clearRecentSearches: () => {
+    saveRecentSearches([]);
+    set({ recentSearches: [] });
+  },
   setTheme: (theme) => set({ theme }),
 }));
