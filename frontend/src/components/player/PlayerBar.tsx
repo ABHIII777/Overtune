@@ -17,7 +17,7 @@ import {
 import { usePlayback } from "../../hooks/usePlayback";
 import { overtuneClient } from "../../services/overtuneClient";
 import { useUIStore } from "../../stores/uiStore";
-import { formatDuration, highResArtwork } from "../../utils/format";
+import { formatDuration, formatTrackDuration, highResArtwork } from "../../utils/format";
 import { ArtistCredits } from "../ui/ArtistCredits";
 import {
   RepeatMode,
@@ -296,7 +296,7 @@ export function PlayerBar() {
             </div>
             <div className="font-mono-tech pointer-events-none absolute inset-x-0 top-[56px] flex items-center justify-between text-[11px] leading-none text-[#8E8580]">
               <span className="-ml-[2px]">{formatDuration(elapsedMs)}</span>
-              <span className="-mr-[3px]">{formatDuration(duration)}</span>
+              <span className="-mr-[3px]">{formatTrackDuration(duration)}</span>
             </div>
           </div>
 

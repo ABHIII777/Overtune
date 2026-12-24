@@ -13,7 +13,7 @@ import { overtuneClient, type Track } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
 import { ArtistCredits } from "../components/ui/ArtistCredits";
-import { formatDuration, highResArtwork } from "../utils/format";
+import { formatTrackDuration, highResArtwork } from "../utils/format";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 import {
   CURATED_HERO_TRACK,
@@ -575,9 +575,7 @@ export function HomePage() {
                     </div>
 
                     <span className="font-mono-tech mr-[15px] w-[38px] shrink-0 text-right text-[11.5px] tracking-[0.01em] text-[#817A76]">
-                      {track.durationMs > 0
-                        ? formatDuration(track.durationMs)
-                        : "--:--"}
+                      {formatTrackDuration(track.durationMs)}
                     </span>
 
                     <button

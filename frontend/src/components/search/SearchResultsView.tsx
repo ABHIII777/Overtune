@@ -5,7 +5,7 @@ import type {
   Playlist,
   Track,
 } from "../../services/overtuneClient";
-import { highResArtwork, formatDuration } from "../../utils/format";
+import { highResArtwork, formatTrackDuration } from "../../utils/format";
 import { TrackRow } from "../ui/TrackRow";
 import { AlbumCard } from "../ui/AlbumCard";
 import { ArtistCredits } from "../ui/ArtistCredits";
@@ -225,7 +225,7 @@ export function SearchResultsView({
                         />
                         {topTrack.durationMs > 0 && (
                           <span className="font-mono-tech text-xs text-[#6F6661]">
-                            {formatDuration(topTrack.durationMs)}
+                            {formatTrackDuration(topTrack.durationMs)}
                           </span>
                         )}
                       </div>

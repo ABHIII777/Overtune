@@ -1,6 +1,6 @@
 import { Pause, Play } from "lucide-react";
 import type { Track } from "../../../services/overtuneClient";
-import { formatDuration, highResArtwork } from "../../../utils/format";
+import { formatTrackDuration, highResArtwork } from "../../../utils/format";
 import { ArtistCredits } from "../../ui/ArtistCredits";
 
 interface CurrentTrackProps {
@@ -55,7 +55,7 @@ export function CurrentTrack({
           {isBuffering ? "Buffering" : isPlaying ? "Playing" : "Paused"}
         </span>
         <span className="font-mono-tech text-xs text-[#92908D]">
-          {formatDuration(track.durationMs)}
+          {formatTrackDuration(track.durationMs)}
         </span>
       </div>
     </div>

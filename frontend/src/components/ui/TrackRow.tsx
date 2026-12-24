@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { overtuneClient, type Track } from "../../services/overtuneClient";
-import { formatDuration, highResArtwork } from "../../utils/format";
+import { formatTrackDuration, highResArtwork } from "../../utils/format";
 import { ArtistCredits } from "./ArtistCredits";
 
 interface TrackRowProps {
@@ -305,7 +305,7 @@ export function TrackRow({
         )}
 
         <span className="font-mono-tech w-11 text-right text-xs text-zinc-500">
-          {formatDuration(track.durationMs)}
+          {formatTrackDuration(track.durationMs)}
         </span>
       </div>
     </div>

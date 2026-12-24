@@ -81,6 +81,7 @@ describe("SearchResultsView", () => {
 
     expect(screen.getByRole("region", { name: "Songs" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Albums" })).toBeInTheDocument();
+    expect(screen.getAllByText("03:52").length).toBeGreaterThan(0);
 
     const saveBtn = screen.getByRole("button", {
       name: "Save Black Panther The Album to Library",

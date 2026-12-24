@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Sparkles, ThumbsDown, X } from "lucide-react";
 import type { Track } from "../../../services/overtuneClient";
-import { formatDuration, highResArtwork } from "../../../utils/format";
+import { formatTrackDuration, highResArtwork } from "../../../utils/format";
 import { ArtistCredits } from "../../ui/ArtistCredits";
 
 interface QueueTrackProps {
@@ -103,7 +103,7 @@ export function QueueTrack({
       </button>
 
       <span className="font-mono-tech text-xs text-zinc-500">
-        {formatDuration(track.durationMs)}
+        {formatTrackDuration(track.durationMs)}
       </span>
 
       <div className="flex items-center gap-0.5">

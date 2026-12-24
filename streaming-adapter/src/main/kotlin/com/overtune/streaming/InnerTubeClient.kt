@@ -809,6 +809,7 @@ class InnerTubeClient(
         if (videoId != null) {
             val credits = extractArtistCreditsFromRuns(subtitleObj)
             val fallbackArtist = extractFallbackArtistFromSubtitle(subtitle)
+            val durationMs = extractDurationFromTextObj(subtitleObj) ?: 0L
             tracks.add(
                 TrackDto(
                     id = videoId,
@@ -816,6 +817,7 @@ class InnerTubeClient(
                     artistId = credits.firstOrNull { it.id.isNotBlank() }?.id.orEmpty(),
                     artistName = if (credits.isNotEmpty()) credits.joinToString(" & ") { it.name } else fallbackArtist,
                     artists = credits,
+                    durationMs = durationMs,
                     artworkUrl = artwork,
                 )
             )
@@ -894,7 +896,7 @@ class InnerTubeClient(
         var artistName = ""
         var albumId = ""
         var albumTitle = ""
-        var durationMs = 0L
+        var durationMs = extractResponsiveItemDurationMs(item, cols)
         val typeLabels = setOf("Song", "Video", "Single", "EP", "Album", "Playlist", "Artist")
 
         runs?.forEach { r ->
@@ -909,21 +911,10 @@ class InnerTubeClient(
             } else if (artistName.isBlank() && text.isNotBlank() && text != "•" && text != "&" && text != "," && text !in typeLabels && parseDurationMs(text) == null && !text.endsWith("plays") && !text.endsWith("views")) {
                 artistName = text
             }
-            parseDurationMs(text)?.let { durationMs = it }
         }
 
         if (artistCredits.isNotEmpty()) {
             artistName = artistCredits.joinToString(" & ") { it.name }
-        }
-
-        if (durationMs == 0L) {
-            val fixedCols = item["fixedColumns"]?.jsonArray
-            fixedCols?.forEach { fc ->
-                val txt = extractText(fc.jsonObject["musicResponsiveListItemFixedColumnRenderer"]?.jsonObject?.get("text"))
-                if (txt != null) {
-                    parseDurationMs(txt)?.let { durationMs = it }
-                }
-            }
         }
 
         return TrackDto(
@@ -1013,6 +1004,7 @@ class InnerTubeClient(
 
         val videoId = nav["watchEndpoint"]?.jsonObject?.get("videoId")?.jsonPrimitive?.contentOrNull
         if (videoId != null) {
+            val durationMs = extractDurationFromTextObj(item["subtitle"]) ?: 0L
             tracks.add(
                 TrackDto(
                     id = videoId,
@@ -1020,6 +1012,7 @@ class InnerTubeClient(
                     artistId = primaryId,
                     artistName = displayArtist,
                     artists = credits,
+                    durationMs = durationMs,
                     artworkUrl = artwork,
                 )
             )
@@ -1048,16 +1041,57 @@ class InnerTubeClient(
         }
     }
 
-    private fun parseDurationMs(text: String): Long? {
-        val trimmed = text.trim()
-        val parts = trimmed.split(":")
-        if (parts.size !in 2..3) return null
-        val nums = parts.map { it.toLongOrNull() ?: return null }
-        return when (nums.size) {
-            2 -> (nums[0] * 60 + nums[1]) * 1000L
-            3 -> (nums[0] * 3600 + nums[1] * 60 + nums[2]) * 1000L
-            else -> null
+    private fun extractDurationFromTextObj(textObj: JsonElement?): Long? {
+        val obj = textObj as? JsonObject ?: return null
+        val runs = obj["runs"]?.jsonArray
+        if (runs != null) {
+            for (r in runs) {
+                val t = r.jsonObject["text"]?.jsonPrimitive?.contentOrNull
+                parseDurationMs(t)?.let { return it }
+            }
         }
+        return parseDurationMs(extractText(obj))
+    }
+
+    private fun extractResponsiveItemDurationMs(item: JsonObject, cols: JsonArray): Long {
+        for (col in cols) {
+            val textObj = col.jsonObject["musicResponsiveListItemFlexColumnRenderer"]?.jsonObject?.get("text")
+            extractDurationFromTextObj(textObj)?.let { return it }
+        }
+        val fixedCols = item["fixedColumns"]?.jsonArray
+        fixedCols?.forEach { fc ->
+            val textObj = fc.jsonObject["musicResponsiveListItemFixedColumnRenderer"]?.jsonObject?.get("text")
+            extractDurationFromTextObj(textObj)?.let { return it }
+        }
+        val lengthSec = item["playlistItemData"]?.jsonObject?.get("lengthSeconds")?.jsonPrimitive?.longOrNull
+            ?: item["lengthSeconds"]?.jsonPrimitive?.longOrNull
+        parseDurationFromSeconds(lengthSec)?.let { return it }
+        return 0L
+    }
+
+    internal fun parseDurationFromSeconds(seconds: Long?): Long? {
+        if (seconds == null || seconds <= 0L) return null
+        return seconds * 1000L
+    }
+
+    internal fun parseDurationMs(text: String?): Long? {
+        val trimmed = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.startsWith("-")) return null
+        val match = Regex("""(?:^|[\s•])(\d+):(\d{2})(?::(\d{2}))?(?:$|[\s•])""").find(trimmed)
+            ?: return null
+        val g1 = match.groupValues[1].toLongOrNull() ?: return null
+        val g2 = match.groupValues[2].toLongOrNull() ?: return null
+        val g3 = match.groupValues[3].takeIf { it.isNotEmpty() }?.toLongOrNull()
+
+        val totalSeconds = if (g3 != null) {
+            if (g2 !in 0..59 || g3 !in 0..59) return null
+            g1 * 3600 + g2 * 60 + g3
+        } else {
+            if (g2 !in 0..59) return null
+            g1 * 60 + g2
+        }
+        if (totalSeconds <= 0L) return null
+        return totalSeconds * 1000L
     }
 
     private fun extractSapisid(cookie: String): String? {

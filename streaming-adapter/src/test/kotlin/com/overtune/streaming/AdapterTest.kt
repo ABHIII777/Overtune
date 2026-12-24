@@ -12,6 +12,7 @@ import java.io.StringReader
 import java.io.StringWriter
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -376,5 +377,59 @@ class AdapterTest {
         val res = client.search("After Hours")
         assertEquals(1, res.tracks.size)
         assertEquals("vid-after-hours", res.tracks[0].id)
+    }
+
+    @Test
+    fun `parseDurationMs and parseDurationFromSeconds handle valid, long, invalid, negative, and missing values`() {
+        val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
+        assertEquals(222_000L, client.parseDurationMs("3:42"))
+        assertEquals(255_000L, client.parseDurationMs("4:15"))
+        assertEquals(3_599_000L, client.parseDurationMs("59:59"))
+        assertEquals(3_723_000L, client.parseDurationMs("1:02:03"))
+        assertEquals(222_000L, client.parseDurationMs("• 3:42"))
+        assertEquals(185_000L, client.parseDurationFromSeconds(185L))
+
+        assertNull(client.parseDurationMs(null))
+        assertNull(client.parseDurationMs(""))
+        assertNull(client.parseDurationMs("0:00"))
+        assertNull(client.parseDurationMs("-3:42"))
+        assertNull(client.parseDurationMs("invalid"))
+        assertNull(client.parseDurationMs("3:75"))
+        assertNull(client.parseDurationFromSeconds(null))
+        assertNull(client.parseDurationFromSeconds(0L))
+        assertNull(client.parseDurationFromSeconds(-12L))
+    }
+
+    @Test
+    fun `parseSearchResults extracts durations from secondary flexColumns, fixedColumns, and card shelf top results`() {
+        val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
+        val payload = """
+            {
+              "contents": {
+                "musicCardShelfRenderer": {
+                  "title": { "runs": [{ "text": "Top Song", "navigationEndpoint": { "watchEndpoint": { "videoId": "vid-top" } } }] },
+                  "subtitle": { "runs": [
+                    { "text": "Song" }, { "text": " • " },
+                    { "text": "Artist One", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-1" } } },
+                    { "text": " • " },
+                    { "text": "4:15" }
+                  ] }
+                },
+                "musicResponsiveListItemRenderer": {
+                  "playlistItemData": { "videoId": "vid-col2" },
+                  "flexColumns": [
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Col2 Song" }] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist Two", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-2" } } }] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "1:02:03" }] } } }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val res = client.parseSearchResults(json.parseToJsonElement(payload).jsonObject)
+        val byId = res.tracks.associateBy { it.id }
+        assertEquals(255_000L, byId["vid-top"]?.durationMs)
+        assertEquals(3_723_000L, byId["vid-col2"]?.durationMs)
     }
 }
