@@ -219,25 +219,36 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
                 </form>
               ) : (
                 <>
-                  <h1 className="font-display line-clamp-2 text-3xl font-medium tracking-tight text-[#F5EDE7] sm:text-5xl">
+                  <h1
+                    className={
+                      kind === "album"
+                        ? "m-hero-title max-w-[780px]"
+                        : "font-display line-clamp-2 text-3xl font-medium tracking-tight text-[#F5EDE7] sm:text-5xl"
+                    }
+                  >
                     {data.title}
                   </h1>
                   {"artistName" in data ? (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#A39891]">
-                      <ArtistCredits
-                        artists={data.artists}
-                        fallbackName={data.artistName}
-                        fallbackId={data.artistId}
-                        artistClassName="font-artist text-base text-[#F5EDE7]/90"
-                      />
-                      {data.releaseYear > 0 && (
-                        <span className="font-mono-tech text-xs text-[#A39891]">
-                          · {data.releaseYear}
+                    <div className="space-y-1">
+                      <div className="m-hero-artist block max-w-full">
+                        <ArtistCredits
+                          artists={data.artists}
+                          fallbackName={data.artistName}
+                          fallbackId={data.artistId}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#A39891]">
+                        {data.releaseYear > 0 && (
+                          <span className="font-mono-tech text-xs text-[#A39891]">
+                            {data.releaseYear}
+                          </span>
+                        )}
+                        <span className="font-mono-tech text-xs text-[#6F6661]">
+                          {data.releaseYear > 0 ? "· " : ""}
+                          {tracks.length}{" "}
+                          {tracks.length === 1 ? "track" : "tracks"}
                         </span>
-                      )}
-                      <span className="font-mono-tech text-xs text-[#6F6661]">
-                        · {tracks.length} {tracks.length === 1 ? "track" : "tracks"}
-                      </span>
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-1">
