@@ -73,12 +73,12 @@ export function PlaybackControls({
           type="button"
           onClick={onTogglePlayPause}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className="flex h-13 w-13 items-center justify-center rounded-full bg-[#E9B995] text-[#090909] shadow-lg transition hover:scale-105 hover:bg-[#f0c7a8] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F0B994] text-[#1A120D] shadow-[0_12px_32px_rgba(240,185,148,0.28)] transition hover:scale-105 hover:bg-[#F7C9A6] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0908]"
         >
           {isPlaying ? (
-            <Pause className="h-6 w-6 fill-[#090909]" />
+            <Pause className="h-6 w-6 fill-[#1A120D]" />
           ) : (
-            <Play className="ml-0.5 h-6 w-6 fill-[#090909]" />
+            <Play className="ml-0.5 h-6 w-6 fill-[#1A120D]" />
           )}
         </button>
 
@@ -115,7 +115,7 @@ export function PlaybackControls({
           type="button"
           onClick={onToggleMute}
           aria-label={isMuted ? "Unmute" : "Mute"}
-          className="rounded-md p-1 text-zinc-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="rounded-md p-1 text-[#A39891] transition hover:text-[#F5EDE7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
         >
           {isMuted || volume === 0 ? (
             <VolumeX className="h-4 w-4" />
@@ -132,9 +132,9 @@ export function PlaybackControls({
           value={effectiveVol}
           onChange={(e) => onSetVolume(Number(e.target.value))}
           style={{
-            background: `linear-gradient(to right, rgb(228 228 231) ${effectiveVol * 100}%, rgba(255, 255, 255, 0.16) ${effectiveVol * 100}%)`,
+            background: `linear-gradient(to right, #F0B994 ${effectiveVol * 100}%, rgba(245, 237, 231, 0.14) ${effectiveVol * 100}%)`,
           }}
-          className="overtune-range h-1 flex-1 cursor-pointer appearance-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="overtune-range h-1.5 flex-1 cursor-pointer appearance-none rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
         />
       </div>
     </div>

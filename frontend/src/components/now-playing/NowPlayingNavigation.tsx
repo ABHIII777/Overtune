@@ -29,7 +29,7 @@ export function NowPlayingNavigation({
     <nav
       aria-label="Now Playing views"
       role="tablist"
-      className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#141414]/90 p-1 backdrop-blur-md"
+      className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#120F0E]/75 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-xl"
     >
       {TABS.map((tab) => {
         const Icon = tab.icon;

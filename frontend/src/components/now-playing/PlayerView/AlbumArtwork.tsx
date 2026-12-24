@@ -8,6 +8,7 @@ interface AlbumArtworkProps {
   albumTitle: string;
   isPlaying: boolean;
   size?: "lg" | "sm";
+  ambientGlow?: string;
 }
 
 export function AlbumArtwork({
@@ -16,6 +17,7 @@ export function AlbumArtwork({
   albumTitle,
   isPlaying,
   size = "lg",
+  ambientGlow = "rgba(240, 185, 148, 0.2)",
 }: AlbumArtworkProps) {
   const resolved = highResArtwork(artworkUrl);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -34,19 +36,30 @@ export function AlbumArtwork({
 
   const dimClass =
     size === "lg"
-      ? "h-64 w-64 sm:h-72 sm:w-72 lg:h-80 lg:w-80 rounded-2xl"
+      ? "w-[clamp(230px,33vw,430px)] aspect-square rounded-2xl"
       : "h-14 w-14 rounded-xl";
 
   return (
-    <div
-      className={`relative shrink-0 overflow-hidden bg-black ring-1 ring-white/10 transition-transform duration-500 ease-out ${dimClass} ${
-        size === "lg"
-          ? isPlaying
-            ? "scale-100 shadow-[0_24px_70px_-15px_rgba(0,0,0,0.75)]"
-            : "scale-[0.96] shadow-[0_14px_40px_-12px_rgba(0,0,0,0.6)]"
-          : "shadow-lg"
-      }`}
-    >
+    <div className="relative flex shrink-0 items-center justify-center">
+      {size === "lg" && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-6 rounded-full blur-3xl transition-all duration-1000"
+          style={{
+            background: `radial-gradient(circle, ${ambientGlow} 0%, transparent 72%)`,
+            opacity: isPlaying ? 0.95 : 0.6,
+          }}
+        />
+      )}
+      <div
+        className={`relative shrink-0 overflow-hidden bg-black/90 transition-transform duration-500 ease-out ${dimClass} ${
+          size === "lg"
+            ? isPlaying
+              ? "scale-100 shadow-[0_32px_90px_-16px_rgba(0,0,0,0.85)]"
+              : "scale-[0.97] shadow-[0_18px_50px_-14px_rgba(0,0,0,0.7)]"
+            : "shadow-lg"
+        }`}
+      >
       {resolved && !errored ? (
         <>
           {!loaded && (
@@ -65,10 +78,11 @@ export function AlbumArtwork({
           />
         </>
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-black">
+        <div className="flex h-full w-full items-center justify-center bg-black/90">
           <Disc3 className={size === "lg" ? "h-16 w-16 text-[#686664]" : "h-6 w-6 text-[#686664]"} />
         </div>
       )}
+      </div>
     </div>
   );
 }

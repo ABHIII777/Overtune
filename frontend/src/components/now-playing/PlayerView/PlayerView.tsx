@@ -10,7 +10,11 @@ import { Status } from "../../../../bindings/overtune/internal/playback/models";
 
 const EMPTY_BANDS = Array.from({ length: 12 }, () => 0.08);
 
-export function PlayerView() {
+interface PlayerViewProps {
+  ambientGlow?: string;
+}
+
+export function PlayerView({ ambientGlow }: PlayerViewProps) {
   const {
     state,
     togglePlayPause,
@@ -40,8 +44,8 @@ export function PlayerView() {
   const duration = state.durationMs || track.durationMs || 0;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-5xl flex-col items-center justify-center gap-8 px-6 py-6 lg:flex-row lg:gap-14 lg:px-10">
-      {/* Left: Prominent Artwork + Compact Spectrum */}
+    <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col items-center justify-center gap-8 px-6 py-6 lg:flex-row lg:gap-16 lg:px-12">
+      {/* Left: Commanding Artwork Centerpiece + Restrained Spectrum */}
       <div className="flex flex-col items-center">
         <AlbumArtwork
           artworkUrl={track.artworkUrl}
@@ -49,24 +53,25 @@ export function PlayerView() {
           albumTitle={track.albumTitle}
           isPlaying={isPlaying}
           size="lg"
+          ambientGlow={ambientGlow}
         />
 
         <div
           aria-label="Audio spectrum"
-          className="mt-5 flex h-6 items-end justify-center gap-1 opacity-85"
+          className="mt-5 flex h-5 items-end justify-center gap-1 opacity-75"
         >
           {bands.map((val, idx) => (
             <span
               key={idx}
-              className="w-1 rounded-full bg-[#E9B995]/85 transition-all duration-75"
-              style={{ height: `${Math.round(val * 22)}px` }}
+              className="w-1 rounded-full bg-[#F0B994]/80 transition-all duration-75"
+              style={{ height: `${Math.round(val * 20)}px` }}
             />
           ))}
         </div>
       </div>
 
-      {/* Right: Metadata, Scrubber, Controls & Actions */}
-      <div className="flex w-full max-w-md flex-col items-center space-y-6 lg:items-stretch">
+      {/* Right: Editorial Metadata, Scrubber, Controls & Actions */}
+      <div className="flex w-full max-w-[460px] flex-col items-center space-y-6 lg:items-stretch">
         <TrackInformation track={track} />
 
         <ProgressBar
