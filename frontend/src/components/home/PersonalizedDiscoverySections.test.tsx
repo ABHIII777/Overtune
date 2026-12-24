@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PersonalizedDiscoverySections } from "./PersonalizedDiscoverySections";
 import { overtuneClient } from "../../services/overtuneClient";
 import {
+  CandidateSource,
   FeedEntityType,
   FeedbackType,
 } from "../../../bindings/overtune/internal/recommendations/models";
@@ -34,7 +35,7 @@ describe("PersonalizedDiscoverySections", () => {
               entityType: FeedEntityType.FeedEntityTrack,
               score: 0.92,
               reason: "Because you listen to Muse",
-              source: "same_artist",
+              source: CandidateSource.SourceSameArtist,
               track: {
                 id: "trk-1",
                 title: "Starlight",
@@ -66,7 +67,7 @@ describe("PersonalizedDiscoverySections", () => {
               entityType: FeedEntityType.FeedEntityAlbum,
               score: 0.8,
               reason: "Album for your taste",
-              source: "library",
+              source: CandidateSource.SourceLibrary,
               track: null,
               album: {
                 id: "alb-1",
@@ -96,7 +97,7 @@ describe("PersonalizedDiscoverySections", () => {
               entityType: FeedEntityType.FeedEntityArtist,
               score: 0.85,
               reason: "Artist you explore",
-              source: "related_artist",
+              source: CandidateSource.SourceRelatedArtist,
               track: null,
               album: null,
               artist: {

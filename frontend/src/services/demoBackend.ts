@@ -31,7 +31,10 @@ import type {
   TasteProfile,
   Track,
 } from "./overtuneClient";
-import { FeedEntityType } from "../../bindings/overtune/internal/recommendations/models";
+import {
+  CandidateSource,
+  FeedEntityType,
+} from "../../bindings/overtune/internal/recommendations/models";
 import type { State as PlaybackState } from "../../bindings/overtune/internal/playback/models";
 import {
   RepeatMode,
@@ -698,7 +701,7 @@ function createDemoBackend() {
               entityType: FeedEntityType.FeedEntityTrack,
               score: 0.9,
               reason: "Recommended for your taste",
-              source: "library",
+              source: CandidateSource.SourceLibrary,
               track: withLike(t),
               album: null,
               artist: null,
@@ -716,7 +719,7 @@ function createDemoBackend() {
               entityType: FeedEntityType.FeedEntityTrack,
               score: 0.8,
               reason: "In your recent rotation",
-              source: "library",
+              source: CandidateSource.SourceLibrary,
               track: withLike(t),
               album: null,
               artist: null,
