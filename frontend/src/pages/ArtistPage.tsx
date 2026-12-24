@@ -217,7 +217,7 @@ export function ArtistPage({ id }: ArtistPageProps) {
                 Artist{artist.subscribers ? ` · ${artist.subscribers}` : ""}
               </p>
 
-              <h1 className="font-display font-artist line-clamp-2 text-4xl font-normal tracking-tight text-[#F5EDE7] sm:text-5xl lg:text-6xl">
+              <h1 className="m-hero-artist block max-w-full">
                 {artist.name}
               </h1>
 
