@@ -217,9 +217,11 @@ export function ArtistPage({ id }: ArtistPageProps) {
                 Artist{artist.subscribers ? ` · ${artist.subscribers}` : ""}
               </p>
 
-              <h1 className="m-hero-artist block max-w-full">
-                {artist.name}
-              </h1>
+              <div className="flex min-h-[92px] w-full items-center py-1 sm:min-h-[116px]">
+                <h1 className="font-script w-full text-[68px] leading-[1.12] font-normal tracking-[0.015em] text-[#F5EDE7] break-words sm:text-[84px] lg:text-[98px]">
+                  {artist.name}
+                </h1>
+              </div>
 
               {bio && (
                 <div className="max-w-2xl space-y-1">
