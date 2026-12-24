@@ -3,14 +3,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Heart, ListPlus, Radio, Sparkles, X } from "lucide-react";
 import { overtuneClient, type Track } from "../../../services/overtuneClient";
 import { TransitionMode } from "../../../../bindings/overtune/internal/playback/models";
+import { TRANSITION_LABELS } from "../../../utils/transition";
 
 interface TrackActionsProps {
   track: Track;
   transition: TransitionMode;
   flowStatus?: string;
+  onCycleTransition: () => void;
 }
 
-export function TrackActions({ track, transition, flowStatus }: TrackActionsProps) {
+export function TrackActions({
+  track,
+  transition,
+  flowStatus,
+  onCycleTransition,
+}: TrackActionsProps) {
   const queryClient = useQueryClient();
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -150,10 +157,20 @@ export function TrackActions({ track, transition, flowStatus }: TrackActionsProp
           </button>
         )}
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F0B994]/25 bg-[#F0B994]/10 px-3 py-1.5 text-xs font-medium text-[#F0B994]">
+        <button
+          type="button"
+          onClick={onCycleTransition}
+          title="Cycle transition mode (Flow / Crossfade / Gapless / Off)"
+          aria-label={`Transition mode: ${TRANSITION_LABELS[transition] ?? transition}`}
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994] ${
+            transition === TransitionMode.TransitionOff
+              ? "border-white/[0.1] bg-white/[0.04] text-[#A39891] hover:bg-white/[0.08] hover:text-[#F5EDE7]"
+              : "border-[#F0B994]/25 bg-[#F0B994]/10 text-[#F0B994] hover:bg-[#F0B994]/20"
+          }`}
+        >
           <Sparkles className="h-3.5 w-3.5" />
-          <span className="capitalize">{transition}</span>
-        </span>
+          <span>{TRANSITION_LABELS[transition] ?? transition}</span>
+        </button>
 
         {track.bpm ? (
           <span className="font-mono-tech rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-[#A39891]">
