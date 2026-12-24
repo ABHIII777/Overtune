@@ -5,7 +5,7 @@ interface LyricsLineProps {
   text: string;
   timeMs: number;
   endTimeMs?: number;
-  words?: LyricWord[];
+  words?: LyricWord[] | null;
   status: "past" | "active" | "upcoming";
   /** Only passed for the active line so past/upcoming lines avoid tick rerenders. */
   positionMs?: number;
