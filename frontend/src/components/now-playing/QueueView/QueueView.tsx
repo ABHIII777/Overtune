@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Sparkles, Trash2 } from "lucide-react";
 import { usePlayback } from "../../../hooks/usePlayback";
 import { CurrentTrack } from "./CurrentTrack";
@@ -15,6 +16,8 @@ export function QueueView() {
     setAutoplayEnabled,
     dismissRecommendation,
   } = usePlayback();
+
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const queue = state.queue ?? [];
   const queueMeta = state.queueMeta ?? [];
@@ -34,21 +37,94 @@ export function QueueView() {
   const upcoming = queue.slice(upcomingStart);
 
   const handleClearUpcoming = async () => {
+    setConfirmClear(false);
     if (currentIdx < 0) {
       await clearQueue();
       return;
     }
-    // Remove upcoming items from the end backward so indices stay valid.
     for (let i = queue.length - 1; i >= upcomingStart; i--) {
       await removeFromQueue(i);
     }
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-6 pb-12">
+    <div className="flex min-h-full w-full flex-col gap-8 px-6 pt-4 pb-16 sm:px-10 lg:px-14">
+      {/* Full-Screen Editorial Queue Header */}
+      <header className="flex flex-col gap-4 border-b border-white/[0.08] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.26em] text-[#F0B994]">
+            Listening Session
+          </p>
+          <div className="mt-1 flex flex-wrap items-baseline gap-3">
+            <h1 className="font-display text-3xl font-medium tracking-tight text-[#F5EDE7] sm:text-4xl">
+              Queue
+            </h1>
+            <span className="font-mono-tech text-xs text-[#A39891]">
+              {upcoming.length} {upcoming.length === 1 ? "track" : "tracks"} up next
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-[#A39891]">
+            Up next in your listening session
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoplayEnabled}
+            onClick={() => void setAutoplayEnabled(!autoplayEnabled)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994] ${
+              autoplayEnabled
+                ? "border-[#F0B994]/40 bg-[#F0B994]/15 text-[#F0B994]"
+                : "border-white/[0.1] bg-white/[0.04] text-[#A39891] hover:text-[#F5EDE7]"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>
+              {isDiscovering
+                ? "Finding Next…"
+                : autoplayEnabled
+                  ? "Smart Queue On"
+                  : "Smart Queue Off"}
+            </span>
+          </button>
+
+          {upcoming.length > 0 &&
+            (confirmClear ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleClearUpcoming()}
+                  className="rounded-full border border-rose-500/40 bg-rose-500/20 px-3.5 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#A39891] transition hover:text-[#F5EDE7]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#F5EDE7]/80 transition hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear Upcoming
+              </button>
+            ))}
+        </div>
+      </header>
+
+      {/* Currently Playing Focal Section */}
       {currentTrack && (
-        <section className="space-y-2.5">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
+        <section aria-label="Playing Now" className="space-y-3">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#A39891]">
             Playing Now
           </h2>
           <CurrentTrack
@@ -60,54 +136,16 @@ export function QueueView() {
         </section>
       )}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
-              Playing Next
-            </h2>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              {upcoming.length} {upcoming.length === 1 ? "track" : "tracks"} upcoming
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoplayEnabled}
-              onClick={() => void setAutoplayEnabled(!autoplayEnabled)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] ${
-                autoplayEnabled
-                  ? "border-[#E9B995]/40 bg-[#E9B995]/15 text-[#E9B995]"
-                  : "border-white/10 bg-white/[0.04] text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {isDiscovering
-                  ? "Finding Next…"
-                  : autoplayEnabled
-                    ? "Smart Queue On"
-                    : "Smart Queue Off"}
-              </span>
-            </button>
-
-            {upcoming.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void handleClearUpcoming()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Clear Upcoming
-              </button>
-            )}
-          </div>
+      {/* Upcoming Queue Section */}
+      <section aria-label="Up Next" className="flex-1 space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#A39891]">
+            Up Next
+          </h2>
         </div>
 
         {upcoming.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-8 text-center text-sm text-zinc-500">
+          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-10 text-center text-sm text-[#A39891]">
             {isDiscovering
               ? "Discovering tracks that match your vibe…"
               : autoplayEnabled
@@ -115,7 +153,7 @@ export function QueueView() {
                 : "No upcoming tracks queued. Add songs from Home, Search, or any playlist."}
           </div>
         ) : (
-          <div className="space-y-1">
+          <div className="divide-y divide-white/[0.05]">
             {upcoming.map((track, offset) => {
               const realIdx = upcomingStart + offset;
               const meta = queueMeta[realIdx];
@@ -128,6 +166,7 @@ export function QueueView() {
                   realIndex={realIdx}
                   isFirst={offset === 0}
                   isLast={offset === upcoming.length - 1}
+                  isNext={offset === 0}
                   isRecommended={isRecommended}
                   recommendReason={meta?.reason}
                   onPlay={(idx) => void playQueueIndex(idx)}
