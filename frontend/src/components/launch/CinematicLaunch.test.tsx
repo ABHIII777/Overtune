@@ -72,16 +72,16 @@ describe("CinematicLaunch", () => {
 
     stepRaf(900);
     expect(dialog).toHaveAttribute("data-phase", "identity");
-    expect(screen.getByText("OVERTUNE")).toBeInTheDocument();
+    expect(screen.getByText(/overtune/i)).toBeInTheDocument();
 
     stepRaf(2000);
     expect(dialog).toHaveAttribute("data-phase", "immersion");
 
-    stepRaf(3000);
+    stepRaf(2850);
     expect(dialog).toHaveAttribute("data-phase", "exiting");
 
     act(() => {
-      vi.advanceTimersByTime(700);
+      vi.advanceTimersByTime(650);
     });
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
@@ -131,7 +131,7 @@ describe("CinematicLaunch", () => {
       <CinematicLaunch isAppReady={true} onComplete={onComplete} />
     );
 
-    expect(screen.queryByText("OVERTUNE")).toBeInTheDocument();
+    expect(screen.queryByText(/overtune/i)).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(1750);
     });

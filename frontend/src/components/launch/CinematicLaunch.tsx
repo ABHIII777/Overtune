@@ -28,7 +28,7 @@ type LaunchPhase =
 const AWAKENING_MS = 800;
 const IDENTITY_MS = 1800;
 const IMMERSION_MS = 2850;
-const EXIT_DURATION_MS = 680;
+const EXIT_DURATION_MS = 650;
 const REDUCED_HOLD_MS = 1350;
 
 function createParticles(count: number): Particle[] {
@@ -64,7 +64,7 @@ function easeInOutSine(t: number): number {
  * - Phase 1 (0.0s - 0.8s): Awakening — darkness, warm radial bloom, drifting particles.
  * - Phase 2 (0.8s - 1.8s): Identity Reveal — SparkleIcon + OVERTUNE wordmark emerge with sheen.
  * - Phase 3 (1.8s - 2.85s): Musical Immersion — flowing harmonic acoustic waves & resonance rings.
- * - Phase 4 (2.85s - 3.53s): Seamless dissolve into the already-initialized application.
+ * - Phase 4 (2.85s - 3.50s): Seamless dissolve into the already-initialized application.
  */
 export function CinematicLaunch({
   isAppReady,
@@ -319,7 +319,7 @@ export function CinematicLaunch({
       aria-modal="true"
       aria-label="Overtune launch sequence"
       data-phase={phase}
-      className={`fixed inset-0 z-[100] flex select-none items-center justify-center overflow-hidden bg-[#080605] transition-all duration-[680ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`fixed inset-0 z-[100] flex select-none items-center justify-center overflow-hidden bg-[#080605] transition-all duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isExiting
           ? "pointer-events-none scale-[1.03] opacity-0 blur-[6px]"
           : "opacity-100"
@@ -360,13 +360,13 @@ export function CinematicLaunch({
         </div>
 
         <h1
-          className={`mt-5 text-[22px] font-semibold uppercase text-[#F5EDE7] transition-all duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[26px] ${
+          className={`font-script mt-4 max-w-full px-4 text-[64px] leading-[1.05] font-normal tracking-[0.015em] text-[#F5EDE7] transition-all duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[82px] lg:text-[96px] ${
             showIdentity
-              ? "translate-y-0 tracking-[0.36em] opacity-100"
-              : "translate-y-2 tracking-[0.58em] opacity-0"
+              ? "translate-y-0 opacity-100"
+              : "translate-y-2 opacity-0"
           }`}
         >
-          OVERTUNE
+          Overtune
         </h1>
 
         <p
