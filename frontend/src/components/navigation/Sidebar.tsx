@@ -66,28 +66,13 @@ export function Sidebar() {
     queryFn: () => overtuneClient.listUserPlaylists(),
   });
 
-  const { data: homeFeed } = useQuery({
-    queryKey: ["catalog", "home"],
-    queryFn: () => overtuneClient.getHome(),
-  });
-
   const playlists = useMemo<SidebarPlaylist[]>(() => {
-    const live: SidebarPlaylist[] = (userPlaylistsRaw ?? []).map((playlist) => ({
+    return (userPlaylistsRaw ?? []).slice(0, 4).map((playlist) => ({
       id: playlist.id,
       title: playlist.title,
       artworkUrl: playlist.artworkUrl ?? "",
     }));
-    if (live.length >= 4) return live.slice(0, 4);
-    const seen = new Set(live.map((item) => item.id));
-    const moodFiller: SidebarPlaylist[] = (homeFeed?.moodPlaylists ?? [])
-      .filter((item) => !seen.has(item.id))
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        artworkUrl: item.artworkUrl ?? "",
-      }));
-    return [...live, ...moodFiller].slice(0, 4);
-  }, [userPlaylistsRaw, homeFeed?.moodPlaylists]);
+  }, [userPlaylistsRaw]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -174,38 +159,44 @@ export function Sidebar() {
         </div>
 
         <div className="space-y-0">
-          {playlists.map((playlist) => {
-            const isSelected =
-              activePage === "playlist" && selectedId === playlist.id;
-            const art = highResArtwork(playlist.artworkUrl);
-            return (
-              <button
-                key={playlist.id}
-                type="button"
-                onClick={() => navigate("playlist", playlist.id)}
-                className={`wails-no-drag group flex h-[58px] w-full items-center gap-[14px] rounded-[8px] pr-[6px] pl-[14px] text-left text-[13px] font-medium transition-colors ${
-                  isSelected
-                    ? "bg-white/[0.045] text-[var(--text-primary)]"
-                    : "text-[#9E948E] hover:bg-white/[0.03] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <span className="h-[44px] w-[44px] shrink-0 overflow-hidden rounded-[6px] bg-black ring-1 ring-white/[0.05]">
-                  {art ? (
-                    <img
-                      src={art}
-                      alt=""
-                      className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
-                      <ListVideo strokeWidth={1.5} className="h-4 w-4" />
-                    </span>
-                  )}
-                </span>
-                <span className="truncate">{playlist.title}</span>
-              </button>
-            );
-          })}
+          {playlists.length === 0 ? (
+            <p className="px-[14px] py-2 text-[12px] text-[#77726F]">
+              No playlist
+            </p>
+          ) : (
+            playlists.map((playlist) => {
+              const isSelected =
+                activePage === "playlist" && selectedId === playlist.id;
+              const art = highResArtwork(playlist.artworkUrl);
+              return (
+                <button
+                  key={playlist.id}
+                  type="button"
+                  onClick={() => navigate("playlist", playlist.id)}
+                  className={`wails-no-drag group flex h-[58px] w-full items-center gap-[14px] rounded-[8px] pr-[6px] pl-[14px] text-left text-[13px] font-medium transition-colors ${
+                    isSelected
+                      ? "bg-white/[0.045] text-[var(--text-primary)]"
+                      : "text-[#9E948E] hover:bg-white/[0.03] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className="h-[44px] w-[44px] shrink-0 overflow-hidden rounded-[6px] bg-black ring-1 ring-white/[0.05]">
+                    {art ? (
+                      <img
+                        src={art}
+                        alt=""
+                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                        <ListVideo strokeWidth={1.5} className="h-4 w-4" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="truncate">{playlist.title}</span>
+                </button>
+              );
+            })
+          )}
         </div>
       </section>
 
