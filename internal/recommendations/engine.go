@@ -14,6 +14,7 @@ type Engine struct {
 	repo      *Repository
 	generator *CandidateGenerator
 	feedback  *FeedbackProcessor
+	composer  *FeedComposer
 	cache     *Cache
 }
 
@@ -24,8 +25,35 @@ func NewEngine(cfg Config, repo *Repository, provider DiscoveryProvider) *Engine
 		repo:      repo,
 		generator: NewCandidateGenerator(provider, cfg),
 		feedback:  NewFeedbackProcessor(repo, cfg.AffinityHalfLifeDays),
+		composer:  NewFeedComposer(repo, provider),
 		cache:     NewCache(cfg.CacheTTL, 32),
 	}
+}
+
+// Repo returns the underlying SQLite recommendation repository.
+func (e *Engine) Repo() *Repository {
+	return e.repo
+}
+
+// Composer returns the Home FeedComposer.
+func (e *Engine) Composer() *FeedComposer {
+	return e.composer
+}
+
+// GetHomeFeed returns the personalized Home feed using stale-while-revalidate caching.
+func (e *Engine) GetHomeFeed(ctx context.Context, forceRefresh bool) (PersonalizedHomeFeed, error) {
+	if e == nil || e.composer == nil {
+		return PersonalizedHomeFeed{}, nil
+	}
+	return e.composer.GetHomeFeed(ctx, forceRefresh)
+}
+
+// GetTasteProfile computes and returns the current local TasteProfile.
+func (e *Engine) GetTasteProfile(ctx context.Context) (TasteProfile, error) {
+	if e == nil {
+		return TasteProfile{IsColdStart: true}, nil
+	}
+	return ComputeTasteProfile(ctx, e.repo, time.Now())
 }
 
 // Feedback returns the behavioral feedback processor.
@@ -118,5 +146,8 @@ func (e *Engine) Recommend(ctx context.Context, recCtx Context) []ScoredRecommen
 func (e *Engine) InvalidateCache() {
 	if e.cache != nil {
 		e.cache.InvalidateAll()
+	}
+	if e.repo != nil {
+		_ = e.repo.ClearRecommendationCache(context.Background())
 	}
 }

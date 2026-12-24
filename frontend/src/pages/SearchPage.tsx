@@ -66,7 +66,7 @@ export function SearchPage() {
     queryKey: ["library", "albums"],
     queryFn: () => overtuneClient.listSavedAlbums(),
   });
-  const savedAlbumIds = new Set((savedAlbums ?? []).map((a) => a.id));
+  const savedAlbumIds = new Set<string>((savedAlbums ?? []).map((a) => a.id));
 
   useEffect(() => {
     setExtraTracks([]);
@@ -190,12 +190,47 @@ export function SearchPage() {
               playbackStatus={state.status}
               onRetry={() => void refetch()}
               onLoadMore={() => void handleLoadMore()}
-              onPlayTrack={(t) => void playTrackData(t, [t])}
+              onPlayTrack={(t) => {
+                void overtuneClient.recordSearchSelection(
+                  debouncedQuery,
+                  t.id,
+                  "track",
+                  t.artistId,
+                  t.artistName,
+                  t.albumId,
+                  t.albumTitle
+                );
+                void playTrackData(t, [t]);
+              }}
               onAddToQueue={(t) => void addTrackDataToQueue(t)}
               onToggleLike={(t) => void handleToggleLike(t)}
               onToggleSaveAlbum={(a) => void handleToggleSaveAlbum(a)}
-              onOpenArtist={(id) => navigate("artist", id)}
-              onOpenAlbum={(id) => navigate("album", id)}
+              onOpenArtist={(id) => {
+                const ar = artists.find((a) => a.id === id);
+                void overtuneClient.recordSearchSelection(
+                  debouncedQuery,
+                  id,
+                  "artist",
+                  id,
+                  ar?.name ?? "",
+                  "",
+                  ""
+                );
+                navigate("artist", id);
+              }}
+              onOpenAlbum={(id) => {
+                const al = albums.find((a) => a.id === id);
+                void overtuneClient.recordSearchSelection(
+                  debouncedQuery,
+                  id,
+                  "album",
+                  al?.artistId ?? "",
+                  al?.artistName ?? "",
+                  id,
+                  al?.title ?? ""
+                );
+                navigate("album", id);
+              }}
               onOpenPlaylist={(id) => navigate("playlist", id)}
               onRefineQuery={handleSubmitQuery}
             />

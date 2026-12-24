@@ -262,6 +262,55 @@ export function SettingsPage() {
           </div>
         )}
       </div>
+
+      {/* Local-First Personalization & Privacy */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+        <h2 className="text-sm font-semibold text-zinc-200">
+          Local Personalization &amp; Privacy
+        </h2>
+        <p className="mt-1 text-xs text-zinc-400">
+          Recommendations are computed 100% locally in SQLite without accounts or cloud tracking.
+          Clearing history or resetting your taste profile preserves your liked tracks, playlists, and cached audio.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              void overtuneClient.refreshRecommendationProfile().then(() => {
+                void queryClient.invalidateQueries({ queryKey: ["catalog", "personalized-home"] });
+                void queryClient.invalidateQueries({ queryKey: ["recommendations", "taste-profile"] });
+              });
+            }}
+            className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-amber-400/50 hover:text-amber-200"
+          >
+            Refresh Recommendations
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void overtuneClient.clearListeningHistory().then(() => {
+                void queryClient.invalidateQueries({ queryKey: ["catalog", "personalized-home"] });
+                void queryClient.invalidateQueries({ queryKey: ["recommendations", "taste-profile"] });
+              });
+            }}
+            className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-500"
+          >
+            Clear Listening History
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void overtuneClient.resetTasteProfile().then(() => {
+                void queryClient.invalidateQueries({ queryKey: ["catalog", "personalized-home"] });
+                void queryClient.invalidateQueries({ queryKey: ["recommendations", "taste-profile"] });
+              });
+            }}
+            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
+          >
+            Reset Taste Profile
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

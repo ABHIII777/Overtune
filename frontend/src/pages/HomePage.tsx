@@ -14,6 +14,7 @@ import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
 import { ArtistCredits } from "../components/ui/ArtistCredits";
 import { GlobalDiscoverySection } from "../components/home/GlobalDiscoverySection";
+import { PersonalizedDiscoverySections } from "../components/home/PersonalizedDiscoverySections";
 import { formatTrackDuration, highResArtwork } from "../utils/format";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 import {
@@ -438,6 +439,13 @@ export function HomePage() {
             })}
           </div>
         </section>
+
+        <PersonalizedDiscoverySections
+          currentTrackId={state.currentTrack?.id}
+          onPlayTrack={(t, list) => playFromList(t, list)}
+          onOpenAlbum={(id) => navigate("album", id)}
+          onOpenArtist={(id) => navigate("artist", id)}
+        />
 
         <GlobalDiscoverySection
           onPlayPlaylistTracks={(tracks) => {

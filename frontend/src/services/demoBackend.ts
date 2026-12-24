@@ -22,12 +22,16 @@ import type {
   FlowSettings,
   HomeFeed,
   LyricsResult,
+  PersonalizedHomeFeed,
   Playlist,
+  RecommendationFeedbackRequest,
   ScanSummary,
   SearchResults,
   StreamingTelemetry,
+  TasteProfile,
   Track,
 } from "./overtuneClient";
+import { FeedEntityType } from "../../bindings/overtune/internal/recommendations/models";
 import type { State as PlaybackState } from "../../bindings/overtune/internal/playback/models";
 import {
   RepeatMode,
@@ -672,6 +676,73 @@ function createDemoBackend() {
     async getStreamingAuthStatus(): Promise<AuthStatus> {
       return { authenticated: false, hasVisitorData: true };
     },
+
+    async getHomeFeed(): Promise<PersonalizedHomeFeed> {
+      const now = Math.floor(Date.now() / 1000);
+      return {
+        generatedAt: now,
+        profileVersion: 1,
+        isColdStart: false,
+        fromCache: false,
+        stale: false,
+        sections: [
+          {
+            id: "made_for_you",
+            title: "Made For You",
+            subtitle: "Personalized from your listening, likes, and searches",
+            type: FeedEntityType.FeedEntityTrack,
+            generatedAt: now,
+            expiresAt: now + 1200,
+            items: CURATED_POPULAR_TRACKS.slice(0, 6).map((t) => ({
+              stableId: t.id,
+              entityType: FeedEntityType.FeedEntityTrack,
+              score: 0.9,
+              reason: "Recommended for your taste",
+              source: "library",
+              track: withLike(t),
+              album: null,
+              artist: null,
+            })),
+          },
+          {
+            id: "your_rotation",
+            title: "Your Rotation",
+            subtitle: "Tracks you keep coming back to",
+            type: FeedEntityType.FeedEntityTrack,
+            generatedAt: now,
+            expiresAt: now + 1200,
+            items: CURATED_RECENT_TRACKS.slice(0, 5).map((t) => ({
+              stableId: t.id,
+              entityType: FeedEntityType.FeedEntityTrack,
+              score: 0.8,
+              reason: "In your recent rotation",
+              source: "library",
+              track: withLike(t),
+              album: null,
+              artist: null,
+            })),
+          },
+        ],
+      };
+    },
+
+    async getTasteProfile(): Promise<TasteProfile> {
+      return {
+        version: 1,
+        isColdStart: true,
+        totalEvents: 0,
+        likedCount: likedIds.size,
+        searchCount: 0,
+        topGenres: [],
+        topArtists: [],
+        topLanguages: [],
+        topAlbums: [],
+        discoveryGenres: [],
+        computedAt: Math.floor(Date.now() / 1000),
+      };
+    },
+
+    async submitRecommendationFeedback(_req: RecommendationFeedbackRequest): Promise<void> {},
 
     async getAppInfo(): Promise<AppInfo> {
       return {

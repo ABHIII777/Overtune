@@ -637,6 +637,76 @@ func (s *Service) GetHome(ctx context.Context) (catalog.HomeFeed, error) {
 	return feed, nil
 }
 
+func (s *Service) GetHomeFeed(ctx context.Context) (recommendations.PersonalizedHomeFeed, error) {
+	if s.recEngine == nil {
+		return recommendations.PersonalizedHomeFeed{IsColdStart: true}, nil
+	}
+	return s.recEngine.GetHomeFeed(ctx, false)
+}
+
+func (s *Service) RefreshHomeFeed(ctx context.Context) (recommendations.PersonalizedHomeFeed, error) {
+	if s.recEngine == nil {
+		return recommendations.PersonalizedHomeFeed{IsColdStart: true}, nil
+	}
+	return s.recEngine.GetHomeFeed(ctx, true)
+}
+
+func (s *Service) GetTasteProfile(ctx context.Context) (recommendations.TasteProfile, error) {
+	if s.recEngine == nil {
+		return recommendations.TasteProfile{IsColdStart: true}, nil
+	}
+	return s.recEngine.GetTasteProfile(ctx)
+}
+
+func (s *Service) SubmitRecommendationFeedback(ctx context.Context, req recommendations.RecommendationFeedbackRequest) error {
+	if s.recEngine == nil || s.recEngine.Repo() == nil {
+		return nil
+	}
+	if req.Track != nil && s.repo != nil {
+		_ = s.repo.UpsertTrack(ctx, *req.Track)
+	}
+	if err := s.recEngine.Repo().RecordExplicitFeedback(ctx, req); err != nil {
+		return err
+	}
+	s.recEngine.InvalidateCache()
+	return nil
+}
+
+func (s *Service) RecordSearchSelection(ctx context.Context, query, selectedID, selectedType, artistID, artistName, albumID, albumTitle string) error {
+	if s.recEngine == nil || s.recEngine.Repo() == nil {
+		return nil
+	}
+	return s.recEngine.Repo().RecordSearchSelection(ctx, query, selectedID, selectedType, artistID, artistName, albumID, albumTitle)
+}
+
+func (s *Service) ClearListeningHistory(ctx context.Context) error {
+	if s.recEngine != nil && s.recEngine.Repo() != nil {
+		if err := s.recEngine.Repo().ClearListeningHistory(ctx); err != nil {
+			return err
+		}
+		s.recEngine.InvalidateCache()
+	}
+	return nil
+}
+
+func (s *Service) ResetTasteProfile(ctx context.Context) error {
+	if s.recEngine != nil && s.recEngine.Repo() != nil {
+		if err := s.recEngine.Repo().ResetTasteProfile(ctx); err != nil {
+			return err
+		}
+		s.recEngine.InvalidateCache()
+	}
+	return nil
+}
+
+func (s *Service) RefreshRecommendationProfile(ctx context.Context) (recommendations.PersonalizedHomeFeed, error) {
+	if s.recEngine == nil {
+		return recommendations.PersonalizedHomeFeed{IsColdStart: true}, nil
+	}
+	s.recEngine.InvalidateCache()
+	return s.recEngine.GetHomeFeed(ctx, true)
+}
+
 func (s *Service) GetExplore(ctx context.Context) (catalog.ExploreFeed, error) {
 	if s.catalog == nil {
 		return catalog.ExploreFeed{}, errors.New("streaming adapter unavailable")
@@ -665,6 +735,13 @@ func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResul
 	q := strings.TrimSpace(query)
 	if runes := []rune(q); len(runes) > 512 {
 		q = string(runes[:512])
+	}
+	if q != "" && s.recEngine != nil && s.recEngine.Repo() != nil {
+		go func(qStr string) {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = s.recEngine.Repo().RecordSearchQuery(bgCtx, qStr)
+		}(q)
 	}
 	return s.catalog.Search(ctx, q)
 }
@@ -1225,6 +1302,9 @@ func (s *Service) ToggleSaveAlbum(ctx context.Context, album catalog.Album) (boo
 	if err := s.repo.SetAlbumSaved(ctx, album.ID, next); err != nil {
 		return false, err
 	}
+	if s.recEngine != nil && s.recEngine.Repo() != nil {
+		_ = s.recEngine.Repo().RecordAlbumSaved(ctx, album, next)
+	}
 	return next, nil
 }
 
@@ -1257,6 +1337,9 @@ func (s *Service) ToggleFollowArtist(ctx context.Context, artist catalog.Artist)
 	next := !saved
 	if err := s.repo.SetArtistSaved(ctx, artist.ID, next); err != nil {
 		return false, err
+	}
+	if s.recEngine != nil && s.recEngine.Repo() != nil {
+		_ = s.recEngine.Repo().RecordArtistFollowed(ctx, artist, next)
 	}
 	return next, nil
 }
