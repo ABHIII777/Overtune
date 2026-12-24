@@ -12,7 +12,7 @@ import {
 import { overtuneClient, type Track } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
-import { openArtistPage } from "../utils/artistNav";
+import { ArtistCredits } from "../components/ui/ArtistCredits";
 import { formatDuration, highResArtwork } from "../utils/format";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 import {
@@ -198,15 +198,14 @@ export function HomePage() {
             </div>
 
             <div className="shrink-0 space-y-2">
-              <button
-                type="button"
-                onClick={() =>
-                  void openArtistPage(heroTrack.artistId, heroTrack.artistName)
-                }
-                className="m-hero-artist block max-w-full text-left transition hover:text-[var(--accent-primary)] hover:underline"
-              >
-                {heroTrack.artistName}
-              </button>
+              <div className="m-hero-artist block max-w-full">
+                <ArtistCredits
+                  artists={heroTrack.artists}
+                  fallbackName={heroTrack.artistName}
+                  fallbackId={heroTrack.artistId}
+                  stopPropagation={false}
+                />
+              </div>
 
               <div className="-mt-[6px] flex min-w-0 items-center gap-[10px] text-[13px] text-[#948B86]">
                 <Heart
@@ -491,15 +490,13 @@ export function HomePage() {
                     >
                       {track.title}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void openArtistPage(track.artistId, track.artistName)
-                      }
-                      className="mt-[2px] block w-full truncate pl-[1px] text-left text-[12px] leading-[15px] text-[#827A75] transition hover:text-[var(--accent-primary)] hover:underline"
-                    >
-                      {track.artistName}
-                    </button>
+                    <div className="mt-[2px] truncate pl-[1px] text-[12px] leading-[15px] text-[#827A75]">
+                      <ArtistCredits
+                        artists={track.artists}
+                        fallbackName={track.artistName}
+                        fallbackId={track.artistId}
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -568,15 +565,13 @@ export function HomePage() {
                       >
                         {track.title}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openArtistPage(track.artistId, track.artistName)
-                        }
-                        className="mt-[3px] block w-full truncate text-left text-[12px] leading-[14px] text-[#7B7470] transition hover:text-[var(--accent-primary)] hover:underline"
-                      >
-                        {track.artistName}
-                      </button>
+                      <div className="mt-[3px] truncate text-[12px] leading-[14px] text-[#7B7470]">
+                        <ArtistCredits
+                          artists={track.artists}
+                          fallbackName={track.artistName}
+                          fallbackId={track.artistId}
+                        />
+                      </div>
                     </div>
 
                     <span className="font-mono-tech mr-[15px] w-[38px] shrink-0 text-right text-[11.5px] tracking-[0.01em] text-[#817A76]">

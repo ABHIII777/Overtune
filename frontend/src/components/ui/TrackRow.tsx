@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { overtuneClient, type Track } from "../../services/overtuneClient";
 import { formatDuration, highResArtwork } from "../../utils/format";
-import { openArtistPage } from "../../utils/artistNav";
+import { ArtistCredits } from "./ArtistCredits";
 
 interface TrackRowProps {
   track: Track;
@@ -170,16 +170,12 @@ export function TrackRow({
           ) : null}
         </div>
         <p className="truncate text-xs text-zinc-400">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              void openArtistPage(track.artistId, track.artistName);
-            }}
-            className="font-artist hover:text-[#E9B995] hover:underline"
-          >
-            {track.artistName}
-          </button>
+          <ArtistCredits
+            artists={track.artists}
+            fallbackName={track.artistName}
+            fallbackId={track.artistId}
+            artistClassName="font-artist"
+          />
           {track.albumTitle ? ` · ${track.albumTitle}` : ""}
         </p>
       </div>
