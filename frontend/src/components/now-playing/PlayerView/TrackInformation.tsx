@@ -20,18 +20,20 @@ export function TrackInformation({ track }: TrackInformationProps) {
         </h1>
       </div>
 
-      <div className="flex flex-col items-center gap-1 lg:items-start">
-        <div className="m-hero-artist block max-w-full">
-          <ArtistCredits
-            artists={track.artists}
-            fallbackName={track.artistName}
-            fallbackId={track.artistId}
-            stopPropagation={false}
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-[#A39891] lg:justify-start">
+        <ArtistCredits
+          artists={track.artists}
+          fallbackName={track.artistName}
+          fallbackId={track.artistId}
+          stopPropagation={false}
+          artistClassName="font-artist text-lg font-normal text-[#F5EDE7]/90"
+        />
 
         {track.albumTitle && (
-          <div className="text-sm text-[#A39891]">
+          <>
+            <span aria-hidden="true" className="text-[#6F6661]">
+              ·
+            </span>
             {track.albumId ? (
               <button
                 type="button"
@@ -43,7 +45,7 @@ export function TrackInformation({ track }: TrackInformationProps) {
             ) : (
               <span className="max-w-full truncate text-[#A39891]">{track.albumTitle}</span>
             )}
-          </div>
+          </>
         )}
       </div>
     </div>
