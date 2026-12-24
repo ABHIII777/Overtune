@@ -15,12 +15,12 @@ export function highResArtwork(url?: string | null): string {
     normalized.includes("googleusercontent.com") ||
     normalized.includes("ggpht.com")
   ) {
-    if (/=w\d+-h\d+[^/?&]*$/.test(normalized)) {
-      return normalized.replace(/=w\d+-h\d+[^/?&]*$/, "=w1440-h1440-l90-rj");
+    if (/=w\d+-h\d+[^/?&]*/.test(normalized)) {
+      return normalized.replace(/=w\d+-h\d+[^/?&]*/, "=w1440-h1440-l90-rj");
     }
-    if (/=s\d+[^/?&]*$/.test(normalized)) {
+    if (/=s\d+[^/?&]*/.test(normalized)) {
       return normalized.replace(
-        /=s\d+[^/?&]*$/,
+        /=s\d+[^/?&]*/,
         "=s1440-c-k-c0x00ffffff-no-rj"
       );
     }

@@ -57,6 +57,11 @@ export function SearchPage() {
     retry: false,
   });
 
+  const { data: homeFeed } = useQuery({
+    queryKey: ["catalog", "home"],
+    queryFn: () => overtuneClient.getHome(),
+  });
+
   useEffect(() => {
     setExtraTracks([]);
     setContinuation(results?.continuation ?? "");
@@ -183,7 +188,9 @@ export function SearchPage() {
       ) : (
         <DiscoverySections
           recentSearches={recentSearches}
+          moodPlaylists={homeFeed?.moodPlaylists ?? []}
           onSelectQuery={handleSubmitQuery}
+          onOpenPlaylist={(id) => navigate("playlist", id)}
           onRemoveRecent={removeRecentSearch}
           onClearRecent={clearRecentSearches}
         />

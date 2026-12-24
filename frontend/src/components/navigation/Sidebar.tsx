@@ -20,7 +20,7 @@ import {
 import { overtuneClient } from "../../services/overtuneClient";
 import { useUIStore, type NavPage } from "../../stores/uiStore";
 import { highResArtwork } from "../../utils/format";
-import { IMAGES, CURATED_SIDEBAR_PLAYLISTS } from "../../data/midnightCatalog";
+import { IMAGES } from "../../data/midnightCatalog";
 import { SparkleIcon } from "../ui/SparkleIcon";
 
 interface NavItem {
@@ -66,6 +66,11 @@ export function Sidebar() {
     queryFn: () => overtuneClient.listUserPlaylists(),
   });
 
+  const { data: homeFeed } = useQuery({
+    queryKey: ["catalog", "home"],
+    queryFn: () => overtuneClient.getHome(),
+  });
+
   const playlists = useMemo<SidebarPlaylist[]>(() => {
     const live: SidebarPlaylist[] = (userPlaylistsRaw ?? []).map((playlist) => ({
       id: playlist.id,
@@ -74,9 +79,15 @@ export function Sidebar() {
     }));
     if (live.length >= 4) return live.slice(0, 4);
     const seen = new Set(live.map((item) => item.id));
-    const filler = CURATED_SIDEBAR_PLAYLISTS.filter((item) => !seen.has(item.id));
-    return [...live, ...filler].slice(0, 4);
-  }, [userPlaylistsRaw]);
+    const moodFiller: SidebarPlaylist[] = (homeFeed?.moodPlaylists ?? [])
+      .filter((item) => !seen.has(item.id))
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        artworkUrl: item.artworkUrl ?? "",
+      }));
+    return [...live, ...moodFiller].slice(0, 4);
+  }, [userPlaylistsRaw, homeFeed?.moodPlaylists]);
 
   useEffect(() => {
     if (!menuOpen) return;

@@ -577,7 +577,10 @@ class InnerTubeClient(
         val title = extractText(header?.get("title")) ?: "Playlist"
         val desc = extractText(header?.get("description")) ?: ""
         val artwork = extractThumbnail(header)
-        val deduped = tracks.distinctBy { it.id }
+        val deduped = tracks.distinctBy { it.id }.map { t ->
+            val resolvedArt = if (t.artworkUrl.isBlank()) artwork else upgradeArtworkUrl(t.artworkUrl)
+            if (resolvedArt != t.artworkUrl) t.copy(artworkUrl = resolvedArt) else t
+        }
         return PlaylistDto(
             id = id,
             title = title,
@@ -948,11 +951,11 @@ class InnerTubeClient(
         if (raw.isBlank()) return ""
         val normalized = if (raw.startsWith("//")) "https:$raw" else raw
         if (normalized.contains("googleusercontent.com") || normalized.contains("ggpht.com")) {
-            val wRegex = Regex("=w\\d+-h\\d+[^/?&]*$")
+            val wRegex = Regex("=w\\d+-h\\d+[^/?&]*")
             if (wRegex.containsMatchIn(normalized)) {
                 return wRegex.replace(normalized, "=w1440-h1440-l90-rj")
             }
-            val sRegex = Regex("=s\\d+[^/?&]*$")
+            val sRegex = Regex("=s\\d+[^/?&]*")
             if (sRegex.containsMatchIn(normalized)) {
                 return sRegex.replace(normalized, "=s1440-c-k-c0x00ffffff-no-rj")
             }
