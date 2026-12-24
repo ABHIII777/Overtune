@@ -223,7 +223,7 @@ describe("Overtune App Shell", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Queue/i }));
     await waitFor(() => {
-      expect(screen.getByText("Playing Next")).toBeInTheDocument();
+      expect(screen.getByText("Up Next")).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("tab", { name: /Lyrics/i }));
