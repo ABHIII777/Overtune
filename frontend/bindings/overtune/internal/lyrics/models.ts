@@ -10,7 +10,9 @@ import { Create as $Create } from "@wailsio/runtime";
  */
 export class LyricLine {
     "timeMs": number;
+    "endTimeMs"?: number;
     "text": string;
+    "words"?: LyricWord[];
 
     /** Creates a new LyricLine instance. */
     constructor($$source: Partial<LyricLine> = {}) {
@@ -28,8 +30,41 @@ export class LyricLine {
      * Creates a new LyricLine instance from a string or object.
      */
     static createFrom($$source: any = {}): LyricLine {
+        const $$createField3_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("words" in $$parsedSource) {
+            $$parsedSource["words"] = $$createField3_0($$parsedSource["words"]);
+        }
         return new LyricLine($$parsedSource as Partial<LyricLine>);
+    }
+}
+
+/**
+ * LyricWord represents a single word-level timestamp in Enhanced LRC lyrics.
+ */
+export class LyricWord {
+    "timeMs": number;
+    "endTimeMs"?: number;
+    "text": string;
+
+    /** Creates a new LyricWord instance. */
+    constructor($$source: Partial<LyricWord> = {}) {
+        if (!("timeMs" in $$source)) {
+            this["timeMs"] = 0;
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LyricWord instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LyricWord {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LyricWord($$parsedSource as Partial<LyricWord>);
     }
 }
 
@@ -72,7 +107,7 @@ export class LyricsResult {
      * Creates a new LyricsResult instance from a string or object.
      */
     static createFrom($$source: any = {}): LyricsResult {
-        const $$createField2_0 = $$createType1;
+        const $$createField2_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField2_0($$parsedSource["lines"]);
@@ -82,5 +117,7 @@ export class LyricsResult {
 }
 
 // Private type creation functions
-const $$createType0 = LyricLine.createFrom;
+const $$createType0 = LyricWord.createFrom;
 const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = LyricLine.createFrom;
+const $$createType3 = $Create.Array($$createType2);
