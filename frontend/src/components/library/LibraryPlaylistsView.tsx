@@ -84,7 +84,7 @@ export function LibraryPlaylistsView({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {playlists.map((playlist) => {
             const art = highResArtwork(playlist.artworkUrl);
             const isConfirming = confirmDeleteId === playlist.id;
@@ -92,7 +92,7 @@ export function LibraryPlaylistsView({
             return (
               <div
                 key={playlist.id}
-                className="group flex flex-col rounded-xl border border-white/[0.06] bg-[#120F0E] p-3 transition hover:border-[#F0B994]/35 hover:bg-[#16110F]"
+                className="group flex flex-col rounded-2xl border border-white/[0.06] bg-[#120F0E] p-3.5 transition duration-300 hover:-translate-y-0.5 hover:border-[#F0B994]/35 hover:bg-[#16110F]"
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-black">
                   <button
@@ -142,12 +142,13 @@ export function LibraryPlaylistsView({
                     onClick={() => onOpenPlaylist(playlist.id)}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <p className="truncate text-sm font-semibold text-[#F5EDE7] group-hover:text-[#F0B994]">
+                    <p className="truncate text-[15px] font-semibold text-[#F5EDE7] group-hover:text-[#F0B994]">
                       {playlist.title}
                     </p>
                     <p className="font-mono-tech mt-0.5 truncate text-[11px] text-[#A39891]">
                       {playlist.trackCount}{" "}
                       {playlist.trackCount === 1 ? "track" : "tracks"}
+                      {playlist.description ? ` · ${playlist.description}` : ""}
                     </p>
                   </button>
 

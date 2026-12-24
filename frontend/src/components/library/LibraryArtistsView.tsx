@@ -59,7 +59,7 @@ export function LibraryArtistsView({
             onClick={() => onOpenArtist(artist.id)}
             className="group flex flex-col items-center rounded-2xl border border-white/[0.06] bg-[#120F0E] p-5 text-center transition hover:-translate-y-0.5 hover:border-[#F0B994]/35 hover:bg-[#16110F]"
           >
-            <div className="h-24 w-24 overflow-hidden rounded-full bg-black ring-1 ring-white/10">
+            <div className="h-28 w-28 overflow-hidden rounded-full bg-black ring-1 ring-white/10">
               {art ? (
                 <img
                   src={art}

@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus } from "lucide-react";
-import { overtuneClient, type Track } from "../services/overtuneClient";
+import { FolderPlus, Heart, Play, Shuffle } from "lucide-react";
+import { overtuneClient, type Album, type Track } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
+import { highResArtwork } from "../utils/format";
+import { AmbientHeroBackdrop } from "../components/ui/AmbientHeroBackdrop";
 import {
   LibraryHeader,
   type LibrarySortDir,
@@ -84,7 +86,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   const { data: likedTracksRaw, isLoading: loadingLiked } = useQuery({
     queryKey: ["library", "liked"],
     queryFn: () => overtuneClient.listLikedTracks(),
-    enabled: mode === "liked",
+    enabled: mode === "liked" || mode === "all",
   });
 
   const { data: allLibraryRaw, isLoading: loadingAll } = useQuery({
@@ -223,6 +225,14 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
     }
   };
 
+  const handleToggleSaveAlbum = async (album: Album) => {
+    await overtuneClient.toggleSaveAlbum(album);
+    await queryClient.invalidateQueries({ queryKey: ["library", "albums"] });
+    await queryClient.invalidateQueries({
+      queryKey: ["library", "album-saved", album.id],
+    });
+  };
+
   const handleScanFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     const target = folderInput.trim();
@@ -274,30 +284,108 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
   const canReorderLiked =
     mode === "liked" && q.length === 0 && sortField === "default";
 
+  const likedHeroArtworks = useMemo(
+    () =>
+      likedTracks
+        .map((t) => highResArtwork(t.artworkUrl))
+        .filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx)
+        .slice(0, 4),
+    [likedTracks]
+  );
+
   return (
-    <div className="mx-auto w-full max-w-[1360px] space-y-8 px-6 pt-3 pb-28 sm:px-10">
-      <LibraryHeader
-        title={TITLES[mode]}
-        subtitle={SUBTITLES[mode]}
-        activeTab={activeTab}
-        showTabs={mode === "all"}
-        onSelectTab={setActiveTab}
-        counts={{
-          tracks: mode === "liked" ? likedTracks.length : allTracks.length,
-          playlists: playlists.length,
-          albums: albums.length,
-          artists: artists.length,
-        }}
-        filterQuery={filterQuery}
-        onFilterQueryChange={setFilterQuery}
-        sortField={sortField}
-        sortDir={sortDir}
-        showSort={showSort}
-        onSortFieldChange={setSortField}
-        onToggleSortDir={() =>
-          setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
-        }
-      />
+    <div className="min-h-full w-full pb-28">
+      {mode === "liked" && (
+        <section className="relative overflow-hidden px-6 pt-6 pb-8 sm:px-10 lg:px-14">
+          <AmbientHeroBackdrop artworkUrl={likedHeroArtworks[0]} />
+          <div className="relative z-10 flex flex-col gap-7 sm:flex-row sm:items-end">
+            <div className="h-44 w-44 shrink-0 overflow-hidden rounded-2xl bg-[#16110F] shadow-[0_24px_70px_-15px_rgba(0,0,0,0.85)] ring-1 ring-white/10 sm:h-52 sm:w-52">
+              {likedHeroArtworks.length >= 4 ? (
+                <div className="grid h-full w-full grid-cols-2 grid-rows-2">
+                  {likedHeroArtworks.map((src, i) => (
+                    <img
+                      key={i}
+                      src={src}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ))}
+                </div>
+              ) : likedHeroArtworks[0] ? (
+                <img
+                  src={likedHeroArtworks[0]}
+                  alt="Liked Songs"
+                  className="h-full w-full object-contain bg-black"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#2A1C15] to-[#120F0E]">
+                  <Heart className="h-14 w-14 fill-[#F0B994]/80 text-[#F0B994]" />
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-3">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.26em] text-[#F0B994]">
+                Personal Collection
+              </p>
+              <h1 className="font-display text-4xl font-medium tracking-tight text-[#F5EDE7] sm:text-5xl">
+                Liked Songs
+              </h1>
+              <p className="text-sm text-[#A39891]">
+                {SUBTITLES.liked}{" "}
+                <span className="font-mono-tech text-xs text-[#F5EDE7]/75">
+                  · {likedTracks.length}{" "}
+                  {likedTracks.length === 1 ? "track" : "tracks"}
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={filteredSongs.length === 0}
+                  onClick={() => void playTrackData(filteredSongs[0], filteredSongs)}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#F0B994] px-5 py-2 text-xs font-semibold text-[#1A120D] transition hover:bg-[#F7C9A6] disabled:opacity-40"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Play All
+                </button>
+                <button
+                  type="button"
+                  disabled={filteredSongs.length === 0}
+                  onClick={() => handleShuffleList(filteredSongs)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#F5EDE7] transition hover:bg-white/[0.08] disabled:opacity-40"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  Shuffle
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className="w-full space-y-8 px-6 pt-4 sm:px-10 lg:px-14">
+        <LibraryHeader
+          title={mode === "liked" ? "" : TITLES[mode]}
+          subtitle={mode === "liked" ? "" : SUBTITLES[mode]}
+          activeTab={activeTab}
+          showTabs={mode === "all"}
+          onSelectTab={setActiveTab}
+          counts={{
+            tracks: mode === "liked" ? likedTracks.length : allTracks.length,
+            playlists: playlists.length,
+            albums: albums.length,
+            artists: artists.length,
+          }}
+          filterQuery={filterQuery}
+          onFilterQueryChange={setFilterQuery}
+          sortField={sortField}
+          sortDir={sortDir}
+          showSort={showSort}
+          onSortFieldChange={setSortField}
+          onToggleSortDir={() =>
+            setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+          }
+        />
 
       {effectiveView === "local" && (
         <div className="space-y-3">
@@ -349,6 +437,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
           onOpenAlbum={(id) => navigate("album", id)}
           onPlayAlbum={handlePlayAlbum}
           onQueueAlbum={handleQueueAlbum}
+          onToggleSaveAlbum={handleToggleSaveAlbum}
           onExplore={() => navigate("search")}
         />
       )}
@@ -373,6 +462,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
                 : loadingAll
           }
           canReorder={canReorderLiked}
+          hideTopActions={mode === "liked"}
           isLocalEmpty={effectiveView === "local"}
           emptyTitle={
             mode === "liked"
@@ -405,6 +495,31 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
 
       {effectiveView === "all" && (
         <div className="space-y-10">
+          {/* Liked Songs Collection Highlight Card */}
+          <section className="space-y-4">
+            <h2 className="type-section-heading text-[#F5EDE7]">
+              Collections
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate("liked")}
+              className="group flex w-full max-w-md items-center gap-5 rounded-2xl border border-[#F0B994]/25 bg-gradient-to-r from-[#2A1C15]/80 via-[#16110F] to-[#120F0E] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#F0B994]/50"
+            >
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#F0B994]/15 text-[#F0B994] ring-1 ring-[#F0B994]/25">
+                <Heart className="h-7 w-7 fill-[#F0B994]/80" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-2xl font-medium text-[#F5EDE7] group-hover:text-[#F0B994]">
+                  Liked Songs
+                </p>
+                <p className="font-mono-tech mt-0.5 text-xs text-[#A39891]">
+                  {likedTracks.length}{" "}
+                  {likedTracks.length === 1 ? "track" : "tracks"} saved
+                </p>
+              </div>
+            </button>
+          </section>
+
           {filteredPlaylists.length > 0 && (
             <section className="space-y-4">
               <div className="flex items-center justify-between">
@@ -450,6 +565,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
                 onOpenAlbum={(id) => navigate("album", id)}
                 onPlayAlbum={handlePlayAlbum}
                 onQueueAlbum={handleQueueAlbum}
+                onToggleSaveAlbum={handleToggleSaveAlbum}
                 onExplore={() => navigate("search")}
               />
             </section>
@@ -485,6 +601,7 @@ export function LibraryPage({ mode = "all" }: LibraryPageProps) {
           </section>
         </div>
       )}
+      </div>
     </div>
   );
 }

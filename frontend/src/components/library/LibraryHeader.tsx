@@ -66,22 +66,24 @@ export function LibraryHeader({
 
   return (
     <header className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="type-page-title text-[#F5EDE7]">{title}</h1>
-          <p className="mt-1 text-xs text-[#A39891]">{subtitle}</p>
-        </div>
+      {title && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="type-page-title text-[#F5EDE7]">{title}</h1>
+            <p className="mt-1 text-xs text-[#A39891]">{subtitle}</p>
+          </div>
 
-        <div className="font-mono-tech flex flex-wrap items-center gap-3 text-[11px] text-[#6F6661]">
-          <span>{counts.tracks} songs</span>
-          <span aria-hidden="true">·</span>
-          <span>{counts.playlists} playlists</span>
-          <span aria-hidden="true">·</span>
-          <span>{counts.albums} albums</span>
-          <span aria-hidden="true">·</span>
-          <span>{counts.artists} artists</span>
+          <div className="font-mono-tech flex flex-wrap items-center gap-3 text-[11px] text-[#6F6661]">
+            <span>{counts.tracks} songs</span>
+            <span aria-hidden="true">·</span>
+            <span>{counts.playlists} playlists</span>
+            <span aria-hidden="true">·</span>
+            <span>{counts.albums} albums</span>
+            <span aria-hidden="true">·</span>
+            <span>{counts.artists} artists</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         {showTabs ? (

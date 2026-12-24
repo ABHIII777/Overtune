@@ -7,6 +7,7 @@ interface LibrarySongsViewProps {
   tracks: Track[];
   isLoading: boolean;
   canReorder: boolean;
+  hideTopActions?: boolean;
   emptyTitle: string;
   emptySubtitle: string;
   isLocalEmpty?: boolean;
@@ -24,6 +25,7 @@ export function LibrarySongsView({
   tracks,
   isLoading,
   canReorder,
+  hideTopActions = false,
   emptyTitle,
   emptySubtitle,
   isLocalEmpty,
@@ -70,27 +72,29 @@ export function LibrarySongsView({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => onPlayTrack(tracks[0], tracks)}
-          className="inline-flex items-center gap-2 rounded-full bg-[#F0B994] px-4 py-1.5 text-xs font-semibold text-[#1A120D] transition hover:bg-[#F7C9A6]"
-        >
-          <Play className="h-3.5 w-3.5 fill-current" />
-          Play All
-        </button>
-        <button
-          type="button"
-          onClick={() => onShuffleAll(tracks)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#120F0E] px-3.5 py-1.5 text-xs font-medium text-[#A39891] transition hover:border-[#F0B994]/35 hover:text-[#F5EDE7]"
-        >
-          <Shuffle className="h-3.5 w-3.5" />
-          Shuffle
-        </button>
-        <span className="font-mono-tech ml-auto text-[11px] text-[#6F6661]">
-          {tracks.length} {tracks.length === 1 ? "track" : "tracks"}
-        </span>
-      </div>
+      {!hideTopActions && (
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onPlayTrack(tracks[0], tracks)}
+            className="inline-flex items-center gap-2 rounded-full bg-[#F0B994] px-4 py-1.5 text-xs font-semibold text-[#1A120D] transition hover:bg-[#F7C9A6]"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            Play All
+          </button>
+          <button
+            type="button"
+            onClick={() => onShuffleAll(tracks)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#120F0E] px-3.5 py-1.5 text-xs font-medium text-[#A39891] transition hover:border-[#F0B994]/35 hover:text-[#F5EDE7]"
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+            Shuffle
+          </button>
+          <span className="font-mono-tech ml-auto text-[11px] text-[#6F6661]">
+            {tracks.length} {tracks.length === 1 ? "track" : "tracks"}
+          </span>
+        </div>
+      )}
 
       <div className="space-y-1">
         {tracks.map((track, idx) => (
