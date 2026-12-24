@@ -17,6 +17,7 @@ import (
 
 	"overtune/internal/audio"
 	"overtune/internal/catalog"
+	"overtune/internal/discovery"
 	"overtune/internal/library"
 	"overtune/internal/lyrics"
 	"overtune/internal/mediacore"
@@ -60,6 +61,7 @@ type Service struct {
 	mediaCore  *mediacore.MediaCore
 	recEngine  *recommendations.Engine
 	smartQueue *recommendations.SmartQueue
+	discovery  *discovery.Service
 
 	streamMu        sync.Mutex
 	streamCache     map[string]catalog.MediaSource
@@ -155,6 +157,11 @@ func newServiceWithDeps(
 		}
 	}
 
+	var discoverySvc *discovery.Service
+	if ytProv != nil {
+		discoverySvc = discovery.NewService(ytProv)
+	}
+
 	svc := &Service{
 		catalog:         catalogSvc,
 		yt:              ytProv,
@@ -167,6 +174,7 @@ func newServiceWithDeps(
 		artwork:         artCache,
 		lyrics:          lyricsSvc,
 		mediaCore:       mc,
+		discovery:       discoverySvc,
 		streamCache:     make(map[string]catalog.MediaSource),
 		fullStreamCache: make(map[string]catalog.MediaSource),
 	}
@@ -634,6 +642,20 @@ func (s *Service) GetExplore(ctx context.Context) (catalog.ExploreFeed, error) {
 		return catalog.ExploreFeed{}, errors.New("streaming adapter unavailable")
 	}
 	return s.catalog.GetExplore(ctx)
+}
+
+func (s *Service) GetDiscoveryTaxonomy() discovery.DiscoveryTaxonomy {
+	if s.discovery == nil {
+		return discovery.NewService(nil).Taxonomy()
+	}
+	return s.discovery.Taxonomy()
+}
+
+func (s *Service) DiscoverGlobal(ctx context.Context, language, mood, genre string) (discovery.DiscoveryResponse, error) {
+	if s.discovery == nil {
+		return discovery.DiscoveryResponse{}, errors.New("streaming adapter unavailable")
+	}
+	return s.discovery.Discover(ctx, language, mood, genre)
 }
 
 func (s *Service) Search(ctx context.Context, query string) (catalog.SearchResults, error) {

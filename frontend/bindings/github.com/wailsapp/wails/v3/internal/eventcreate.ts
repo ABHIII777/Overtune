@@ -6,4 +6,22 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
-Object.freeze($Create.Events);
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as audio$0 from "../../../../../overtune/internal/audio/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as playback$0 from "../../../../../overtune/internal/playback/models.js";
+
+function configure() {
+    Object.freeze(Object.assign($Create.Events, {
+        "audio:levels": $$createType0,
+        "playback:state": $$createType1,
+    }));
+}
+
+// Private type creation functions
+const $$createType0 = audio$0.AudioLevels.createFrom;
+const $$createType1 = playback$0.State.createFrom;
+
+configure();

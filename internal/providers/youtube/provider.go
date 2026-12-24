@@ -92,6 +92,15 @@ func (p *Provider) SearchSuggestions(ctx context.Context, query string) ([]strin
 	return out, err
 }
 
+func (p *Provider) SearchPlaylists(ctx context.Context, query string) ([]catalog.Playlist, error) {
+	var out []catalog.Playlist
+	err := p.callWithRetry(ctx, "searchPlaylists", map[string]any{"query": query}, &out)
+	if out == nil {
+		out = []catalog.Playlist{}
+	}
+	return out, err
+}
+
 func (p *Provider) GetRadio(ctx context.Context, trackID string) ([]catalog.Track, error) {
 	var out []catalog.Track
 	err := p.callWithRetry(ctx, "getRadio", map[string]any{"id": trackID}, &out)

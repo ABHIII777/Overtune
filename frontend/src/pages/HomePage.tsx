@@ -13,6 +13,7 @@ import { overtuneClient, type Track } from "../services/overtuneClient";
 import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
 import { ArtistCredits } from "../components/ui/ArtistCredits";
+import { GlobalDiscoverySection } from "../components/home/GlobalDiscoverySection";
 import { formatTrackDuration, highResArtwork } from "../utils/format";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 import {
@@ -437,6 +438,14 @@ export function HomePage() {
             })}
           </div>
         </section>
+
+        <GlobalDiscoverySection
+          onPlayPlaylistTracks={(tracks) => {
+            if (tracks.length > 0) {
+              playFromList(tracks[0], tracks);
+            }
+          }}
+        />
 
         {/* ---------------------------------------------------------------- */}
         {/*  Recently played  |  Popular tracks                               */}
