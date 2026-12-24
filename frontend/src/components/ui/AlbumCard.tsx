@@ -6,6 +6,7 @@ import { highResArtwork } from "../../utils/format";
 interface AlbumCardProps {
   title: string;
   subtitle: string;
+  subtitleNode?: React.ReactNode;
   artworkUrl: string;
   onOpen: () => void;
   onPlay?: () => void;
@@ -14,6 +15,7 @@ interface AlbumCardProps {
 export function AlbumCard({
   title,
   subtitle,
+  subtitleNode,
   artworkUrl,
   onOpen,
   onPlay,
@@ -62,14 +64,22 @@ export function AlbumCard({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onOpen}
-        className="mt-3 text-left"
-      >
-        <p className="truncate text-sm font-medium text-zinc-100">{title}</p>
-        <p className="mt-0.5 truncate text-xs text-zinc-400">{subtitle}</p>
-      </button>
+      <div className="mt-3 text-left">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="block w-full truncate text-left text-sm font-medium text-zinc-100 hover:underline"
+        >
+          {title}
+        </button>
+        {subtitleNode ? (
+          <div className="mt-0.5 truncate text-xs text-zinc-400">
+            {subtitleNode}
+          </div>
+        ) : (
+          <p className="mt-0.5 truncate text-xs text-zinc-400">{subtitle}</p>
+        )}
+      </div>
     </motion.div>
   );
 }

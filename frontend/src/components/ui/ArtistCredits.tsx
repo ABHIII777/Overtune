@@ -3,7 +3,7 @@ import type { ArtistCredit } from "../../services/overtuneClient";
 import { openArtistPage } from "../../utils/artistNav";
 
 interface ArtistCreditsProps {
-  artists?: ArtistCredit[];
+  artists?: ArtistCredit[] | null;
   fallbackName: string;
   fallbackId?: string;
   separator?: string;
@@ -74,16 +74,24 @@ export function ArtistCredits({
 
   return (
     <span className={`inline-flex max-w-full flex-wrap items-baseline ${className}`}>
-      {primaries.map((credit, idx) => (
-        <Fragment key={`${credit.id || credit.name}-p-${idx}`}>
-          {idx > 0 && (
-            <span aria-hidden="true" className="whitespace-pre opacity-75">
-              {separator}
-            </span>
-          )}
-          {renderCredit(credit, idx)}
-        </Fragment>
-      ))}
+      {primaries.map((credit, idx) => {
+        const sepText =
+          idx === 0
+            ? ""
+            : separator === " & " && primaries.length >= 3 && idx < primaries.length - 1
+              ? ", "
+              : separator;
+        return (
+          <Fragment key={`${credit.id || credit.name}-p-${idx}`}>
+            {idx > 0 && (
+              <span aria-hidden="true" className="whitespace-pre opacity-75">
+                {sepText}
+              </span>
+            )}
+            {renderCredit(credit, idx)}
+          </Fragment>
+        );
+      })}
       {featured.length > 0 && (
         <>
           <span aria-hidden="true" className="whitespace-pre opacity-75">

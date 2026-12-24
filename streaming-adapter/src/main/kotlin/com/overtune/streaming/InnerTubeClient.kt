@@ -136,15 +136,24 @@ class InnerTubeClient(
                     val vid = item["videoId"]?.jsonPrimitive?.contentOrNull
                     val title = extractText(item["title"])
                     if (!vid.isNullOrBlank() && !title.isNullOrBlank()) {
-                        val artist = extractText(item["longBylineText"])?.substringBefore(" •")
+                        val credits = extractArtistCreditsFromRuns(item["longBylineText"])
+                            .ifEmpty { extractArtistCreditsFromRuns(item["shortBylineText"]) }
+                        val rawArtist = extractText(item["longBylineText"])?.substringBefore(" •")
                             ?: extractText(item["shortBylineText"])
                             ?: "Unknown Artist"
+                        val artistName = if (credits.size > 1) {
+                            credits.joinToString(" & ") { it.name }
+                        } else {
+                            credits.firstOrNull()?.name ?: rawArtist
+                        }
                         val durText = extractText(item["lengthText"]).orEmpty()
                         out.add(
                             TrackDto(
                                 id = vid,
                                 title = title,
-                                artistName = artist,
+                                artistId = credits.firstOrNull()?.id.orEmpty(),
+                                artistName = artistName,
+                                artists = credits,
                                 durationMs = parseDurationMs(durText) ?: 0L,
                                 artworkUrl = extractThumbnail(item),
                                 sourceType = "youtube",
@@ -501,16 +510,36 @@ class InnerTubeClient(
         val header = findObjectByKey(root, "musicResponsiveHeaderRenderer")
             ?: findObjectByKey(root, "musicDetailHeaderRenderer")
         val title = extractText(header?.get("title")) ?: "Album"
-        val artistName = extractText(header?.get("subtitle")) ?: tracks.firstOrNull()?.artistName.orEmpty()
+        val headerCredits = extractArtistCreditsFromRuns(header?.get("straplineTextOne"))
+            .ifEmpty { extractArtistCreditsFromRuns(header?.get("subtitle")) }
+        val rawArtist = extractText(header?.get("straplineTextOne"))
+            ?: extractText(header?.get("subtitle"))
+            ?: tracks.firstOrNull()?.artistName.orEmpty()
+        val artistName = if (headerCredits.size > 1) {
+            headerCredits.joinToString(" & ") { it.name }
+        } else {
+            headerCredits.firstOrNull()?.name ?: rawArtist
+        }
         val artwork = extractThumbnail(header)
         val enrichedTracks = tracks.distinctBy { it.id }.map { t ->
-            if (t.artworkUrl.isBlank()) t.copy(artworkUrl = artwork, albumId = id, albumTitle = title)
+            val withArt = if (t.artworkUrl.isBlank()) t.copy(artworkUrl = artwork, albumId = id, albumTitle = title)
             else t.copy(albumId = id, albumTitle = title)
+            if (withArt.artists.isEmpty() && headerCredits.isNotEmpty()) {
+                withArt.copy(
+                    artistId = headerCredits.first().id,
+                    artistName = withArt.artistName.ifBlank { artistName },
+                    artists = headerCredits,
+                )
+            } else {
+                withArt
+            }
         }
         return AlbumDto(
             id = id,
             title = title,
+            artistId = headerCredits.firstOrNull()?.id.orEmpty(),
             artistName = artistName,
+            artists = headerCredits,
             artworkUrl = artwork,
             trackCount = enrichedTracks.size,
             tracks = enrichedTracks,

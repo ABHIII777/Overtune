@@ -5,6 +5,7 @@ import { usePlayback } from "../hooks/usePlayback";
 import { useUIStore } from "../stores/uiStore";
 import { TrackRow } from "../components/ui/TrackRow";
 import { AlbumCard } from "../components/ui/AlbumCard";
+import { ArtistCredits } from "../components/ui/ArtistCredits";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 
 export function ExplorePage() {
@@ -91,6 +92,17 @@ export function ExplorePage() {
               key={album.id}
               title={album.title}
               subtitle={`${album.artistName} · ${album.releaseYear}`}
+              subtitleNode={
+                <>
+                  <ArtistCredits
+                    artists={album.artists}
+                    fallbackName={album.artistName}
+                    fallbackId={album.artistId}
+                    artistClassName="font-artist"
+                  />
+                  {album.releaseYear ? ` · ${album.releaseYear}` : ""}
+                </>
+              }
               artworkUrl={album.artworkUrl}
               onOpen={() => navigate("album", album.id)}
               onPlay={() => {

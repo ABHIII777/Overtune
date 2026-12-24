@@ -6,6 +6,7 @@ import { highResArtwork } from "../utils/format";
 import { useUIStore } from "../stores/uiStore";
 import { usePlayback } from "../hooks/usePlayback";
 import { TrackRow } from "../components/ui/TrackRow";
+import { ArtistCredits } from "../components/ui/ArtistCredits";
 import { Status } from "../../bindings/overtune/internal/playback/models";
 
 interface CollectionPageProps {
@@ -153,7 +154,19 @@ export function CollectionPage({ kind, id }: CollectionPageProps) {
               <h1 className="text-3xl font-semibold tracking-tight text-white">
                 {data.title}
               </h1>
-              <p className="max-w-xl text-sm text-zinc-400">{subtitle}</p>
+              {"artistName" in data ? (
+                <p className="max-w-xl text-sm text-zinc-400">
+                  <ArtistCredits
+                    artists={data.artists}
+                    fallbackName={data.artistName}
+                    fallbackId={data.artistId}
+                    artistClassName="font-artist text-zinc-200"
+                  />
+                  {data.releaseYear ? ` · ${data.releaseYear}` : ""}
+                </p>
+              ) : (
+                <p className="max-w-xl text-sm text-zinc-400">{subtitle}</p>
+              )}
             </>
           )}
 

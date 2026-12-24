@@ -342,6 +342,17 @@ export function SearchResultsView({
                     ? `${album.artistName} · ${album.releaseYear}`
                     : album.artistName
                 }
+                subtitleNode={
+                  <>
+                    <ArtistCredits
+                      artists={album.artists}
+                      fallbackName={album.artistName}
+                      fallbackId={album.artistId}
+                      artistClassName="font-artist"
+                    />
+                    {album.releaseYear ? ` · ${album.releaseYear}` : ""}
+                  </>
+                }
                 artworkUrl={album.artworkUrl}
                 onOpen={() => onOpenAlbum(album.id)}
               />
