@@ -24,21 +24,8 @@ import {
   Status,
   TransitionMode,
 } from "../../../bindings/overtune/internal/playback/models";
+import { getNextTransitionMode, TRANSITION_LABELS } from "../../utils/transition";
 import { useQueryClient } from "@tanstack/react-query";
-
-const TRANSITION_ORDER: TransitionMode[] = [
-  TransitionMode.TransitionFlow,
-  TransitionMode.TransitionCrossfade,
-  TransitionMode.TransitionGapless,
-  TransitionMode.TransitionOff,
-];
-
-const TRANSITION_LABELS: Record<string, string> = {
-  flow: "Flow",
-  crossfade: "Crossfade",
-  gapless: "Gapless",
-  off: "Off",
-};
 
 export function PlayerBar() {
   const {
@@ -92,9 +79,7 @@ export function PlayerBar() {
     duration > 0 ? Math.min(100, Math.max(0, (elapsedMs / duration) * 100)) : 0;
 
   const cycleTransition = () => {
-    const idx = TRANSITION_ORDER.indexOf(state.transition);
-    const next = TRANSITION_ORDER[(idx + 1) % TRANSITION_ORDER.length];
-    void setTransitionMode(next);
+    void setTransitionMode(getNextTransitionMode(state.transition));
   };
 
   const handleToggleLike = async () => {

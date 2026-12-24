@@ -7,6 +7,7 @@ import { TrackActions } from "./TrackActions";
 import { overtuneClient } from "../../../services/overtuneClient";
 import { usePlayback } from "../../../hooks/usePlayback";
 import { Status } from "../../../../bindings/overtune/internal/playback/models";
+import { getNextTransitionMode } from "../../../utils/transition";
 
 const EMPTY_BANDS = Array.from({ length: 12 }, () => 0.08);
 
@@ -25,6 +26,7 @@ export function PlayerView({ ambientGlow }: PlayerViewProps) {
     cycleRepeat,
     setVolume,
     toggleMute,
+    setTransitionMode,
   } = usePlayback();
 
   const [bands, setBands] = useState<number[]>(EMPTY_BANDS);
@@ -102,6 +104,9 @@ export function PlayerView({ ambientGlow }: PlayerViewProps) {
           track={track}
           transition={state.transition}
           flowStatus={state.flowStatus}
+          onCycleTransition={() =>
+            void setTransitionMode(getNextTransitionMode(state.transition))
+          }
         />
       </div>
     </div>
