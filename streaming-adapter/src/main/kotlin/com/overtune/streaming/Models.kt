@@ -69,6 +69,8 @@ data class ArtistDto(
     val description: String = "",
     val topTracks: List<TrackDto> = emptyList(),
     val albums: List<AlbumDto> = emptyList(),
+    val relatedArtists: List<ArtistDto> = emptyList(),
+    val playlists: List<PlaylistDto> = emptyList(),
 )
 
 @Serializable
@@ -79,6 +81,7 @@ data class AlbumDto(
     val artistName: String,
     val artists: List<ArtistCreditDto> = emptyList(),
     val releaseYear: Int = 0,
+    val albumType: String = "",
     val artworkUrl: String = "",
     val trackCount: Int = 0,
     val accentColor: String = "#38bdf8",

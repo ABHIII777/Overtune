@@ -608,7 +608,9 @@ class InnerTubeClient(
 
         val tracks = mutableListOf<TrackDto>()
         val albums = mutableListOf<AlbumDto>()
-        collectMusicItems(root, tracks, albums, mutableListOf(), mutableListOf())
+        val related = mutableListOf<ArtistDto>()
+        val playlists = mutableListOf<PlaylistDto>()
+        collectMusicItems(root, tracks, albums, related, playlists)
 
         return ArtistDto(
             id = id,
@@ -618,6 +620,8 @@ class InnerTubeClient(
             description = desc,
             topTracks = tracks.distinctBy { it.id }.take(15),
             albums = albums.distinctBy { it.id },
+            relatedArtists = related.distinctBy { it.id }.filter { it.id != id }.take(12),
+            playlists = playlists.distinctBy { it.id }.take(10),
         )
     }
 
@@ -1042,6 +1046,8 @@ class InnerTubeClient(
                     artistId = primaryId,
                     artistName = displayArtist,
                     artists = credits,
+                    releaseYear = extractYearFromRuns(item["subtitle"]),
+                    albumType = extractAlbumTypeFromSubtitle(subtitle),
                     artworkUrl = artwork,
                 )
             )
@@ -1085,6 +1091,17 @@ class InnerTubeClient(
     internal fun parseDurationFromSeconds(seconds: Long?): Long? {
         if (seconds == null || seconds <= 0L) return null
         return seconds * 1000L
+    }
+
+    private fun extractAlbumTypeFromSubtitle(subtitle: String): String {
+        val lower = subtitle.lowercase()
+        return when {
+            lower.contains("single") -> "Single"
+            lower.contains("ep") -> "EP"
+            lower.contains("compilation") -> "Compilation"
+            lower.contains("album") -> "Album"
+            else -> ""
+        }
     }
 
     internal fun parseDurationMs(text: String?): Long? {

@@ -28,13 +28,15 @@ type Track struct {
 
 // Artist represents a musical artist in the unified catalog.
 type Artist struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	ImageURL    string  `json:"imageUrl"`
-	Subscribers string  `json:"subscribers"`
-	Description string  `json:"description"`
-	TopTracks   []Track `json:"topTracks,omitempty"`
-	Albums      []Album `json:"albums,omitempty"`
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	ImageURL       string     `json:"imageUrl"`
+	Subscribers    string     `json:"subscribers"`
+	Description    string     `json:"description"`
+	TopTracks      []Track    `json:"topTracks,omitempty"`
+	Albums         []Album    `json:"albums,omitempty"`
+	RelatedArtists []Artist   `json:"relatedArtists,omitempty"`
+	Playlists      []Playlist `json:"playlists,omitempty"`
 }
 
 // Album represents a music album and its ordered tracks.
@@ -45,7 +47,8 @@ type Album struct {
 	ArtistName  string         `json:"artistName"`
 	Artists     []ArtistCredit `json:"artists,omitempty"`
 	ReleaseYear int            `json:"releaseYear"`
-	ArtworkURL  string  `json:"artworkUrl"`
+	AlbumType   string         `json:"albumType,omitempty"`
+	ArtworkURL  string         `json:"artworkUrl"`
 	TrackCount  int     `json:"trackCount"`
 	AccentColor string  `json:"accentColor"`
 	Tracks      []Track `json:"tracks"`
