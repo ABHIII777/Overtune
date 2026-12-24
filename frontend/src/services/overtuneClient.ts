@@ -23,6 +23,14 @@ import type {
   DiscoveryResponse,
   DiscoveryTaxonomy,
 } from "../../bindings/overtune/internal/discovery/models";
+import type {
+  FeedItem,
+  FeedSection,
+  PersonalizedHomeFeed,
+  RecommendationFeedbackRequest,
+  TasteDimensionScore,
+  TasteProfile,
+} from "../../bindings/overtune/internal/recommendations/models";
 import { getDemoBackend, isWailsRuntime } from "./demoBackend";
 
 export type {
@@ -37,12 +45,18 @@ export type {
   DiscoveryResponse,
   DiscoveryTaxonomy,
   ExploreFeed,
+  FeedItem,
+  FeedSection,
   FlowSettings,
   HomeFeed,
   LyricsResult,
+  PersonalizedHomeFeed,
   Playlist,
+  RecommendationFeedbackRequest,
   StreamingTelemetry,
   ScanSummary,
+  TasteDimensionScore,
+  TasteProfile,
   SearchResults,
   Track,
   PlaybackState,
@@ -294,6 +308,44 @@ export const overtuneClient = {
     isDemo()
       ? demo().getStreamingAuthStatus()
       : AppBindings.GetStreamingAuthStatus(),
+  getHomeFeed: () =>
+    isDemo() ? demo().getHomeFeed() : AppBindings.GetHomeFeed(),
+  refreshHomeFeed: () =>
+    isDemo() ? demo().getHomeFeed() : AppBindings.RefreshHomeFeed(),
+  getTasteProfile: () =>
+    isDemo() ? demo().getTasteProfile() : AppBindings.GetTasteProfile(),
+  submitRecommendationFeedback: (req: RecommendationFeedbackRequest) =>
+    isDemo()
+      ? demo().submitRecommendationFeedback(req)
+      : AppBindings.SubmitRecommendationFeedback(req),
+  recordSearchSelection: (
+    query: string,
+    selectedId: string,
+    selectedType: string,
+    artistId: string,
+    artistName: string,
+    albumId: string,
+    albumTitle: string
+  ) =>
+    isDemo()
+      ? Promise.resolve()
+      : AppBindings.RecordSearchSelection(
+          query,
+          selectedId,
+          selectedType,
+          artistId,
+          artistName,
+          albumId,
+          albumTitle
+        ),
+  clearListeningHistory: () =>
+    isDemo() ? Promise.resolve() : AppBindings.ClearListeningHistory(),
+  resetTasteProfile: () =>
+    isDemo() ? Promise.resolve() : AppBindings.ResetTasteProfile(),
+  refreshRecommendationProfile: () =>
+    isDemo()
+      ? demo().getHomeFeed()
+      : AppBindings.RefreshRecommendationProfile(),
   subscribePlaybackState: (handler: (state: PlaybackState) => void) => {
     if (isDemo()) {
       return demo().subscribePlaybackState(handler);

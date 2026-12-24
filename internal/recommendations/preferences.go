@@ -49,15 +49,21 @@ func (f *FeedbackProcessor) RecordFeedback(
 	case FeedbackPlay:
 		trackDelta, artistDelta, genreDelta = 0.20, 0.12, 0.08
 		isPlay = true
+	case FeedbackReplay:
+		trackDelta, artistDelta, genreDelta = 0.55, 0.30, 0.18
+		isPlay = true
 	case FeedbackComplete:
 		trackDelta, artistDelta, genreDelta = 0.45, 0.25, 0.15
 		isPlay = true
 	case FeedbackLike:
 		trackDelta, artistDelta, genreDelta = 0.85, 0.40, 0.20
 		_ = f.repo.ClearDislike(ctx, track.ID)
+	case FeedbackMoreLikeThis:
+		trackDelta, artistDelta, genreDelta = 0.90, 0.45, 0.25
+		_ = f.repo.ClearDislike(ctx, track.ID)
 	case FeedbackAddPlaylist:
 		trackDelta, artistDelta, genreDelta = 0.55, 0.25, 0.15
-	case FeedbackDislike:
+	case FeedbackDislike, FeedbackNotInterested:
 		trackDelta, artistDelta, genreDelta = -1.80, -0.35, -0.10
 		isDislike = true
 	case FeedbackHide:
