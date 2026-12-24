@@ -147,9 +147,8 @@
 /* Artist names in dense lists stay in the UI sans; the flowing signature
    script is reserved for the editorial hero treatment. */
 .font-artist {
-  font-family: var(--font-script);
-  font-weight: 400;
-  letter-spacing: 0.015em;
+  font-family: var(--font-sans);
+  letter-spacing: 0;
   font-style: normal;
 }
 
