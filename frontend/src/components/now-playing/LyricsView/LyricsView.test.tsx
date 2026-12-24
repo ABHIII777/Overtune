@@ -25,10 +25,14 @@ const TRACK: Track = {
   accentColor: "#F0B994",
 };
 
-function mockPlayback(positionMs: number, seek = vi.fn().mockResolvedValue({})) {
+function mockPlayback(
+  positionMs: number,
+  seek = vi.fn().mockResolvedValue({}),
+  status: Status = Status.StatusPlaying
+) {
   vi.spyOn(usePlaybackMod, "usePlayback").mockReturnValue({
     state: {
-      status: Status.StatusPlaying,
+      status,
       currentTrack: TRACK,
       positionMs,
       durationMs: 240000,
@@ -161,5 +165,40 @@ describe("LyricsView", () => {
       expect(screen.getByText(/Unsynced line one/)).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: /Unsynced line one/ })).not.toBeInTheDocument();
+  });
+
+  it("tracks line-level progressive sweep when paused at exact positionMs", async () => {
+    mockPlayback(12000, vi.fn().mockResolvedValue({}), Status.StatusPaused);
+    vi.spyOn(overtuneClient, "getLyrics").mockResolvedValue({
+      trackId: TRACK.id,
+      plainLyrics: "First line\nActive line\nNext line",
+      isSynced: true,
+      source: "youtube-music-synced",
+      available: true,
+      lines: [
+        { timeMs: 5000, endTimeMs: 10000, text: "First line" },
+        { timeMs: 10000, endTimeMs: 14000, text: "Active line" },
+        { timeMs: 14000, endTimeMs: 18000, text: "Next line" },
+      ],
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LyricsView />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Active line" })).toBeInTheDocument();
+    });
+
+    const activeBtn = screen.getByRole("button", { name: "Active line" });
+    expect(activeBtn).toHaveAttribute("data-status", "active");
+    expect(activeBtn).toHaveAttribute("data-synced-mode", "line");
+    expect(activeBtn).toHaveAttribute("data-line-progress", "50");
   });
 });

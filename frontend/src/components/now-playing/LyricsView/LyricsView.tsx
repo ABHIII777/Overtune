@@ -9,6 +9,55 @@ import { LyricsEmptyState } from "./LyricsEmptyState";
 import { Status } from "../../../../bindings/overtune/internal/playback/models";
 import type { LyricLine } from "../../../../bindings/overtune/internal/lyrics/models";
 
+/** Maximum milliseconds to interpolate ahead of the last backend tick. */
+const MAX_CLOCK_INTERPOLATION_MS = 650;
+
+/**
+ * Interpolates playback position at 60fps between backend 500ms ticks while
+ * playing, freezing immediately on pause/buffering and snapping on seek/track change.
+ */
+function useSmoothPlaybackPosition(
+  positionMs: number,
+  isPlaying: boolean,
+  buffering: boolean,
+  trackId: string | undefined,
+  reducedMotion: boolean
+): number {
+  const [livePosMs, setLivePosMs] = useState(positionMs);
+  const anchorRef = useRef({
+    basePosMs: positionMs,
+    anchorTimeMs: typeof performance !== "undefined" ? performance.now() : 0,
+    trackId,
+  });
+
+  useEffect(() => {
+    anchorRef.current = {
+      basePosMs: positionMs,
+      anchorTimeMs: typeof performance !== "undefined" ? performance.now() : 0,
+      trackId,
+    };
+    setLivePosMs(positionMs);
+  }, [positionMs, trackId, isPlaying, buffering]);
+
+  useEffect(() => {
+    if (!isPlaying || buffering || reducedMotion) {
+      return;
+    }
+    let rafId = 0;
+    const tick = () => {
+      const { basePosMs, anchorTimeMs } = anchorRef.current;
+      const elapsed = Math.max(0, performance.now() - anchorTimeMs);
+      const interpolated = basePosMs + Math.min(elapsed, MAX_CLOCK_INTERPOLATION_MS);
+      setLivePosMs(interpolated);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, buffering, reducedMotion, positionMs, trackId]);
+
+  return isPlaying && !buffering && !reducedMotion ? livePosMs : positionMs;
+}
+
 /** Binary search for the active lyric line index at positionMs. */
 export function findActiveLineIndex(
   lines: LyricLine[],
@@ -66,10 +115,19 @@ export function LyricsView() {
     return () => mq.removeEventListener?.("change", onChange);
   }, []);
 
+  const isPlaying = state.status === Status.StatusPlaying;
+  const livePositionMs = useSmoothPlaybackPosition(
+    state.positionMs,
+    isPlaying,
+    state.buffering,
+    track?.id,
+    reducedMotion
+  );
+
   const lines = useMemo(() => lyrics?.lines ?? [], [lyrics?.lines]);
   const isSynced = Boolean(lyrics?.isSynced && lines.length > 0);
   const activeLineIdx = isSynced
-    ? findActiveLineIndex(lines, state.positionMs)
+    ? findActiveLineIndex(lines, livePositionMs)
     : -1;
 
   // Reset manual scroll pause when track changes.
@@ -90,8 +148,6 @@ export function LyricsView() {
   }, [activeLineIdx, isSynced, manualScroll, reducedMotion]);
 
   if (!track) return null;
-
-  const isPlaying = state.status === Status.StatusPlaying;
 
   return (
     <div
@@ -134,10 +190,16 @@ export function LyricsView() {
                 ref={status === "active" ? activeLineRef : undefined}
                 text={line.text}
                 timeMs={line.timeMs}
-                endTimeMs={line.endTimeMs}
-                words={line.words}
+                endTimeMs={
+                  line.endTimeMs && line.endTimeMs > line.timeMs
+                    ? line.endTimeMs
+                    : idx === lines.length - 1 && state.durationMs > line.timeMs
+                      ? state.durationMs
+                      : undefined
+                }
+                words={line.words ?? undefined}
                 status={status}
-                positionMs={status === "active" ? state.positionMs : undefined}
+                positionMs={status === "active" ? livePositionMs : undefined}
                 reducedMotion={reducedMotion}
                 onSeek={(ms) => {
                   setManualScroll(false);
