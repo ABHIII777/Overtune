@@ -189,44 +189,54 @@ export function HomePage() {
             )}
           </button>
 
-          <div className="relative z-10 min-w-0 flex-1 pt-[25px]">
-            <p className="m-hero-eyebrow mt-[2px]">Now Playing</p>
-            <h1 className="m-hero-title mt-[1px] max-w-[620px] break-words">
-              {heroTrack.title}
-            </h1>
-
-            <button
-              type="button"
-              onClick={() =>
-                void openArtistPage(heroTrack.artistId, heroTrack.artistName)
-              }
-              className="m-hero-artist mt-[11px] max-w-none text-left whitespace-nowrap transition hover:text-[var(--accent-primary)] hover:underline"
-            >
-              {heroTrack.artistName}
-            </button>
-
-            <div className="-mt-[6px] flex items-center gap-[10px] text-[13px] text-[#948B86]">
-              <Heart
-                strokeWidth={1.5}
-                className={`h-4 w-4 shrink-0 ${
-                  heroTrack.isLiked
-                    ? "fill-[var(--accent-primary)] text-[var(--accent-primary)]"
-                    : "text-[#948B86]"
-                }`}
-              />
-              <span className="font-medium">{heroMeta.likes}</span>
-              <span
-                aria-hidden="true"
-                className="mx-[1px] inline-block h-[3px] w-[3px] rounded-full bg-[#7E7671]"
-              />
-              <span>{heroMeta.genre}</span>
+          <div className="m-hero-content relative z-10 flex min-w-0 flex-1 flex-col justify-between overflow-hidden pt-2 pb-0.5">
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <p className="m-hero-eyebrow">Now Playing</p>
+              <h1 className="m-hero-title mt-[2px] max-w-[680px]">
+                {heroTrack.title}
+              </h1>
             </div>
 
-            <p className="mt-[13px] max-w-[460px] text-[14px] leading-[1.4] text-[#A09690]">
-              {heroMeta.tagline}
-            </p>
+            <div className="shrink-0 space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void openArtistPage(heroTrack.artistId, heroTrack.artistName)
+                }
+                className="m-hero-artist block max-w-full text-left transition hover:text-[var(--accent-primary)] hover:underline"
+              >
+                {heroTrack.artistName}
+              </button>
 
-            <div className="mt-[24px] flex items-center gap-[10px]">
+              <div className="-mt-[6px] flex min-w-0 items-center gap-[10px] text-[13px] text-[#948B86]">
+                <Heart
+                  strokeWidth={1.5}
+                  className={`h-4 w-4 shrink-0 ${
+                    heroTrack.isLiked
+                      ? "fill-[var(--accent-primary)] text-[var(--accent-primary)]"
+                      : "text-[#948B86]"
+                  }`}
+                />
+                <span className="shrink-0 font-medium">{heroMeta.likes}</span>
+                <span
+                  aria-hidden="true"
+                  className="mx-[1px] inline-block h-[3px] w-[3px] shrink-0 rounded-full bg-[#7E7671]"
+                />
+                <span className="shrink-0">{heroMeta.genre}</span>
+                {heroMeta.tagline && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-[3px] w-[3px] shrink-0 rounded-full bg-[#7E7671] sm:inline-block"
+                    />
+                    <span className="hidden truncate text-[#A09690] sm:inline">
+                      {heroMeta.tagline}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-[10px] pt-1">
               <button
                 type="button"
                 onClick={handleHeroPlay}
@@ -277,7 +287,7 @@ export function HomePage() {
                 {moreOpen && (
                   <div
                     role="menu"
-                    className="m-anim-in absolute top-[55px] left-0 z-40 w-[186px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)]"
+                    className="m-anim-in absolute bottom-[55px] left-0 z-40 w-[186px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)]"
                   >
                     <button
                       type="button"
@@ -318,6 +328,7 @@ export function HomePage() {
                   </div>
                 )}
               </div>
+            </div>
             </div>
           </div>
 
