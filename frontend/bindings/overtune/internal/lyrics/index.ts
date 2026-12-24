@@ -3,5 +3,6 @@
 
 export {
     LyricLine,
+    LyricWord,
     LyricsResult
 } from "./models.js";

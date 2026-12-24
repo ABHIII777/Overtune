@@ -52,3 +52,23 @@ func TestParseLRCAndSidecarCache(t *testing.T) {
 		t.Fatal("expected Available=false for missing track")
 	}
 }
+
+func TestParseEnhancedLRCWordTimestamps(t *testing.T) {
+	raw := "[00:10.00]<00:10.00>Hello <00:10.50>world <00:11.20>tonight\n[00:14.00]Plain line without words"
+	lines := ParseLRC(raw)
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 lines, got %d", len(lines))
+	}
+	if lines[0].Text != "Hello world tonight" || len(lines[0].Words) != 3 {
+		t.Fatalf("expected 3 word timestamps on line 0, got %+v", lines[0])
+	}
+	if lines[0].Words[0].TimeMs != 10000 || lines[0].Words[0].EndTimeMs != 10500 {
+		t.Fatalf("unexpected word 0 timing: %+v", lines[0].Words[0])
+	}
+	if lines[0].Words[2].EndTimeMs != 14000 {
+		t.Fatalf("expected last word end time to match next line (14000), got %+v", lines[0].Words[2])
+	}
+	if len(lines[1].Words) != 0 {
+		t.Fatalf("expected no fabricated word timestamps on plain synced line, got %+v", lines[1].Words)
+	}
+}

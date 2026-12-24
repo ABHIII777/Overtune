@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownCircle } from "lucide-react";
 import { usePlayback } from "../../../hooks/usePlayback";
@@ -7,6 +7,28 @@ import { LyricsHeader } from "./LyricsHeader";
 import { LyricsLine } from "./LyricsLine";
 import { LyricsEmptyState } from "./LyricsEmptyState";
 import { Status } from "../../../../bindings/overtune/internal/playback/models";
+import type { LyricLine } from "../../../../bindings/overtune/internal/lyrics/models";
+
+/** Binary search for the active lyric line index at positionMs. */
+export function findActiveLineIndex(
+  lines: LyricLine[],
+  positionMs: number
+): number {
+  if (lines.length === 0) return -1;
+  let lo = 0;
+  let hi = lines.length - 1;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].timeMs <= positionMs) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
 
 export function LyricsView() {
   const { state, seek } = usePlayback();
@@ -24,15 +46,30 @@ export function LyricsView() {
   });
 
   const [manualScroll, setManualScroll] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false;
+    }
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  });
+
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const lines = lyrics?.lines ?? [];
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  const lines = useMemo(() => lyrics?.lines ?? [], [lyrics?.lines]);
   const isSynced = Boolean(lyrics?.isSynced && lines.length > 0);
   const activeLineIdx = isSynced
-    ? lines.reduce((acc, line, idx) => {
-        return state.positionMs >= line.timeMs ? idx : acc;
-      }, 0)
+    ? findActiveLineIndex(lines, state.positionMs)
     : -1;
 
   // Reset manual scroll pause when track changes.
@@ -42,12 +79,15 @@ export function LyricsView() {
 
   // Auto-scroll to the active synchronized lyric line unless user is manually browsing.
   useEffect(() => {
-    if (!isSynced || manualScroll) return;
+    if (!isSynced || manualScroll || activeLineIdx < 0) return;
     const el = activeLineRef.current;
     if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "center",
+      });
     }
-  }, [activeLineIdx, isSynced, manualScroll]);
+  }, [activeLineIdx, isSynced, manualScroll, reducedMotion]);
 
   if (!track) return null;
 
@@ -62,7 +102,7 @@ export function LyricsView() {
       onTouchStart={() => {
         if (isSynced && !manualScroll) setManualScroll(true);
       }}
-      className="relative mx-auto flex h-full w-full max-w-3xl flex-col px-6 py-6 pb-16"
+      className="relative mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-6 pb-28 sm:px-10"
     >
       <LyricsHeader
         track={track}
@@ -80,7 +120,7 @@ export function LyricsView() {
       ) : !lyrics?.available ? (
         <LyricsEmptyState />
       ) : isSynced ? (
-        <div className="space-y-4 py-8">
+        <div className="space-y-4 py-10">
           {lines.map((line, idx) => {
             const status =
               idx === activeLineIdx
@@ -94,7 +134,11 @@ export function LyricsView() {
                 ref={status === "active" ? activeLineRef : undefined}
                 text={line.text}
                 timeMs={line.timeMs}
+                endTimeMs={line.endTimeMs}
+                words={line.words}
                 status={status}
+                positionMs={status === "active" ? state.positionMs : undefined}
+                reducedMotion={reducedMotion}
                 onSeek={(ms) => {
                   setManualScroll(false);
                   void seek(ms);
@@ -104,27 +148,27 @@ export function LyricsView() {
           })}
         </div>
       ) : (
-        <div className="py-6">
-          <pre className="whitespace-pre-wrap font-sans text-lg leading-relaxed text-zinc-200">
+        <div className="py-8">
+          <pre className="whitespace-pre-wrap font-sans text-xl leading-[1.75] text-[#F5EDE7]/85">
             {lyrics.plainLyrics}
           </pre>
         </div>
       )}
 
       {isSynced && manualScroll && (
-        <div className="sticky bottom-6 mt-auto flex justify-center pt-4">
+        <div className="sticky bottom-8 mt-auto flex justify-center pt-4">
           <button
             type="button"
             onClick={() => {
               setManualScroll(false);
               activeLineRef.current?.scrollIntoView({
-                behavior: "smooth",
+                behavior: reducedMotion ? "auto" : "smooth",
                 block: "center",
               });
             }}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-zinc-900/90 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex items-center gap-2 rounded-full border border-[#F0B994]/35 bg-[#151110]/90 px-4 py-2 text-xs font-medium text-[#F0B994] shadow-xl backdrop-blur-md transition hover:bg-[#1E1714] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
           >
-            <ArrowDownCircle className="h-4 w-4 text-sky-400" />
+            <ArrowDownCircle className="h-4 w-4 text-[#F0B994]" />
             Sync to Active Line
           </button>
         </div>
