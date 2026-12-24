@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
 import { Disc3 } from "lucide-react";
 import { NowPlayingNavigation, type NowPlayingTab } from "./NowPlayingNavigation";
 import { PlayerView } from "./PlayerView/PlayerView";
@@ -9,6 +10,7 @@ import { usePlayback } from "../../hooks/usePlayback";
 import { useUIStore } from "../../stores/uiStore";
 import { overtuneClient } from "../../services/overtuneClient";
 import { highResArtwork } from "../../utils/format";
+import { extractArtworkPalette, type ArtworkPalette } from "../../utils/artworkPalette";
 
 interface NowPlayingLayoutProps {
   activeTab: NowPlayingTab;
@@ -91,23 +93,64 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
   }
 
   const art = track ? highResArtwork(track.artworkUrl) : "";
+  const [palette, setPalette] = useState<ArtworkPalette>({
+    primary: "rgba(240, 185, 148, 0.24)",
+    secondary: "rgba(92, 54, 38, 0.28)",
+    glow: "rgba(240, 185, 148, 0.18)",
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void extractArtworkPalette(art, track?.accentColor).then((next) => {
+      if (!cancelled) {
+        setPalette(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [art, track?.accentColor]);
 
   return (
-    <div className="relative flex min-h-full flex-col overflow-hidden">
-      {/* Subtle Apple Music-inspired artwork ambient backdrop */}
-      {art && (
+    <div className="relative flex min-h-full flex-col overflow-hidden bg-[var(--surface-base)]">
+      {/* Artwork-driven cinematic environment */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <AnimatePresence mode="sync">
+          {art && (
+            <motion.img
+              key={art}
+              src={art}
+              alt=""
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.34 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.85, ease: "easeOut" }}
+              className="absolute inset-0 h-full w-full scale-125 object-cover blur-[90px] saturate-150"
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Extracted dominant & secondary ambient lighting pools */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          <img
-            src={art}
-            alt=""
-            className="h-full w-full object-contain opacity-[0.12] blur-3xl transition-opacity duration-700"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[var(--surface-base)]/60 via-[var(--surface-base)]/75 to-[var(--surface-base)]" />
-        </div>
-      )}
+          className="absolute inset-0 transition-all duration-1000 ease-out"
+          style={{
+            background: `radial-gradient(circle at 28% 45%, ${palette.primary} 0%, transparent 56%), radial-gradient(circle at 76% 62%, ${palette.secondary} 0%, transparent 60%)`,
+          }}
+        />
+
+        {/* Dark atmospheric vignette for guaranteed legibility */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 42%, rgba(11, 9, 8, 0.38) 0%, rgba(11, 9, 8, 0.78) 68%, rgba(11, 9, 8, 0.96) 100%)",
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0B0908]/55 via-transparent to-[#0B0908]/95" />
+      </div>
 
       {/* Unified Top Segmented Switcher */}
       <div className="relative z-10 flex items-center justify-center pt-4 pb-2">
@@ -121,9 +164,20 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
 
       {/* Active View */}
       <div className="relative z-10 flex-1 overflow-y-auto">
-        {activeTab === "player" && <PlayerView />}
-        {activeTab === "queue" && <QueueView />}
-        {activeTab === "lyrics" && <LyricsView />}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="h-full"
+          >
+            {activeTab === "player" && <PlayerView ambientGlow={palette.glow} />}
+            {activeTab === "queue" && <QueueView />}
+            {activeTab === "lyrics" && <LyricsView />}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

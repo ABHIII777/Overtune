@@ -70,20 +70,20 @@ export function ProgressBar({
             onSeek(next);
           }}
           style={{
-            background: `linear-gradient(to right, #E9B995 ${pct}%, rgba(242, 233, 223, 0.14) ${pct}%)`,
+            background: `linear-gradient(to right, #F0B994 ${pct}%, rgba(245, 237, 231, 0.14) ${pct}%)`,
           }}
-          className="overtune-range h-1.5 w-full cursor-pointer appearance-none rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B995] disabled:cursor-default disabled:opacity-40"
+          className="overtune-range h-1.5 w-full cursor-pointer appearance-none rounded-full transition-all hover:h-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994] disabled:cursor-default disabled:opacity-40"
         />
       </div>
 
-      <div className="font-mono-tech flex items-center justify-between text-[11px] font-normal text-zinc-400">
+      <div className="font-mono-tech flex items-center justify-between text-[11px] font-normal text-[#A39891]">
         <span>{formatDuration(elapsedMs)}</span>
-        <span className="text-zinc-500">
+        <span className="text-[#6F6661]">
           {isBuffering
             ? "Buffering..."
             : durationMs > 0
               ? `-${formatDuration(Math.max(0, durationMs - elapsedMs))}`
-              : "--:--"}
+              : "—"}
         </span>
       </div>
     </div>
