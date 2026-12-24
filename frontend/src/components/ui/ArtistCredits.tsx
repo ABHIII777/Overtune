@@ -73,7 +73,7 @@ export function ArtistCredits({
   }
 
   return (
-    <span className={`inline-flex max-w-full flex-wrap items-baseline ${className}`}>
+    <span className={`inline ${className}`}>
       {primaries.map((credit, idx) => {
         const sepText =
           idx === 0

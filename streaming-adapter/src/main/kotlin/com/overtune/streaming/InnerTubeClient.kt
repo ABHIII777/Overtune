@@ -694,8 +694,8 @@ class InnerTubeClient(
         val subtitle = extractText(subtitleObj).orEmpty()
 
         val runs = subtitleObj?.get("runs")?.jsonArray
-        val artistCredits = mutableListOf<ArtistCreditDto>()
-        var artistId = ""
+        val artistCredits = extractArtistCreditsFromRuns(subtitleObj).toMutableList()
+        var artistId = artistCredits.firstOrNull { it.id.isNotBlank() }?.id.orEmpty()
         var artistName = ""
         var albumId = ""
         var albumTitle = ""
@@ -707,22 +707,7 @@ class InnerTubeClient(
             val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
             val browseId = obj["navigationEndpoint"]?.jsonObject?.get("browseEndpoint")?.jsonObject?.get("browseId")?.jsonPrimitive?.contentOrNull
             if (browseId != null) {
-                if (browseId.startsWith("UC")) {
-                    if (artistCredits.none { it.id == browseId }) {
-                        artistCredits.add(
-                            ArtistCreditDto(
-                                id = browseId,
-                                name = text,
-                                role = "primary",
-                                providerId = browseId,
-                            )
-                        )
-                    }
-                    if (artistId.isBlank()) {
-                        artistId = browseId
-                        artistName = text
-                    }
-                } else if (browseId.startsWith("MPREb_") && albumId.isBlank()) {
+                if (browseId.startsWith("MPREb_") && albumId.isBlank()) {
                     albumId = browseId
                     albumTitle = text
                 }
@@ -732,7 +717,7 @@ class InnerTubeClient(
             parseDurationMs(text)?.let { durationMs = it }
         }
 
-        if (artistCredits.size > 1) {
+        if (artistCredits.isNotEmpty()) {
             artistName = artistCredits.joinToString(" & ") { it.name }
         }
 
@@ -763,16 +748,54 @@ class InnerTubeClient(
     private fun extractArtistCreditsFromRuns(textObj: JsonElement?): List<ArtistCreditDto> {
         val runs = (textObj as? JsonObject)?.get("runs")?.jsonArray ?: return emptyList()
         val credits = mutableListOf<ArtistCreditDto>()
+        val typeLabels = setOf("Song", "Video", "Single", "EP", "Album", "Playlist", "Artist")
+        val sepTokens = setOf("&", ",", "x", "feat.", "ft.", "featuring", "with")
+        var currentRole = "primary"
+        var expectArtist = true
+        val yearRegex = Regex("""^\d{4}$""")
         for (r in runs) {
             val obj = r.jsonObject
             val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            if (text.isBlank()) continue
+            val lower = text.lowercase()
+            if (text == "•") {
+                expectArtist = credits.isEmpty()
+                continue
+            }
+            if (lower in sepTokens || lower.startsWith("feat.") || lower.startsWith("ft.") || lower.startsWith("featuring")) {
+                if (lower.contains("feat") || lower.startsWith("ft.")) {
+                    currentRole = "featured"
+                }
+                if (credits.isNotEmpty()) {
+                    expectArtist = true
+                }
+                continue
+            }
             val browseId = obj["navigationEndpoint"]?.jsonObject
                 ?.get("browseEndpoint")?.jsonObject
                 ?.get("browseId")?.jsonPrimitive?.contentOrNull
-            if (browseId != null && browseId.startsWith("UC") && text.isNotBlank()) {
+            if (browseId != null && browseId.startsWith("UC")) {
                 if (credits.none { it.id == browseId }) {
-                    credits.add(ArtistCreditDto(id = browseId, name = text, role = "primary", providerId = browseId))
+                    credits.add(ArtistCreditDto(id = browseId, name = text, role = currentRole, providerId = browseId))
                 }
+                expectArtist = false
+            } else if (browseId != null && browseId.startsWith("MPREb_")) {
+                // Reached album run; stop collecting artist credits.
+                break
+            } else if (
+                expectArtist &&
+                text !in typeLabels &&
+                !yearRegex.matches(text) &&
+                parseDurationMs(text) == null &&
+                !lower.endsWith("plays") &&
+                !lower.endsWith("views") &&
+                !lower.endsWith("tracks") &&
+                !lower.endsWith("songs")
+            ) {
+                if (credits.none { it.name.equals(text, ignoreCase = true) }) {
+                    credits.add(ArtistCreditDto(id = "", name = text, role = currentRole, providerId = ""))
+                }
+                expectArtist = false
             }
         }
         return credits

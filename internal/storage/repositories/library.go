@@ -25,6 +25,7 @@ func NewLibraryRepository(db *sql.DB) *LibraryRepository {
 }
 
 func (r *LibraryRepository) UpsertTrack(ctx context.Context, t catalog.Track) error {
+	hadStructuredCredits := len(t.Artists) > 0
 	catalog.NormalizeTrackArtists(&t)
 	now := time.Now().Unix()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -54,15 +55,21 @@ func (r *LibraryRepository) UpsertTrack(ctx context.Context, t catalog.Track) er
 	}
 
 	if len(t.Artists) > 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM track_artists WHERE track_id = ?`, t.ID); err != nil {
-			return err
+		existingCount := 0
+		if !hadStructuredCredits {
+			_ = tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM track_artists WHERE track_id = ?`, t.ID).Scan(&existingCount)
 		}
-		for pos, c := range t.Artists {
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO track_artists (track_id, artist_id, artist_name, role, position)
-				VALUES (?, ?, ?, ?, ?)
-			`, t.ID, c.ID, c.Name, c.Role, pos); err != nil {
+		if hadStructuredCredits || existingCount == 0 {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM track_artists WHERE track_id = ?`, t.ID); err != nil {
 				return err
+			}
+			for pos, c := range t.Artists {
+				if _, err := tx.ExecContext(ctx, `
+					INSERT INTO track_artists (track_id, artist_id, artist_name, role, position)
+					VALUES (?, ?, ?, ?, ?)
+				`, t.ID, c.ID, c.Name, c.Role, pos); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -538,7 +545,11 @@ func (r *LibraryRepository) ListRecentHistory(ctx context.Context, limit int) ([
 		t.IsLiked = likedInt == 1
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = r.hydrateTracksArtists(ctx, out)
+	return out, nil
 }
 
 func (r *LibraryRepository) AddLocalFolder(ctx context.Context, path string) error {
@@ -695,8 +706,12 @@ func (r *LibraryRepository) GetPlaylistWithTracks(ctx context.Context, playlistI
 		t.IsLiked = likedInt == 1
 		p.Tracks = append(p.Tracks, t)
 	}
+	if err := rows.Err(); err != nil {
+		return catalog.Playlist{}, err
+	}
+	_ = r.hydrateTracksArtists(ctx, p.Tracks)
 	p.TrackCount = len(p.Tracks)
-	return p, rows.Err()
+	return p, nil
 }
 
 func (r *LibraryRepository) SaveQueue(ctx context.Context, tracks []catalog.Track, queueIndex int) error {
@@ -896,6 +911,7 @@ func (r *LibraryRepository) ListSavedAlbums(ctx context.Context) ([]catalog.Albu
 			return nil, err
 		}
 		a.Tracks = []catalog.Track{}
+		catalog.NormalizeAlbumArtists(&a)
 		out = append(out, a)
 	}
 	return out, rows.Err()
