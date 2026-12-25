@@ -20,6 +20,13 @@ export function SearchPage() {
   const { state, playTrackData, addTrackDataToQueue } = usePlayback();
   const queryClient = useQueryClient();
 
+  useEffect(() => {
+    console.debug("[overtune:search] SearchPage mounted");
+    return () => {
+      console.debug("[overtune:search] SearchPage unmounted");
+    };
+  }, []);
+
   const [extraTracks, setExtraTracks] = useState<Track[]>([]);
   const [continuation, setContinuation] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState(searchQuery.trim());
@@ -191,16 +198,32 @@ export function SearchPage() {
               onRetry={() => void refetch()}
               onLoadMore={() => void handleLoadMore()}
               onPlayTrack={(t) => {
-                void overtuneClient.recordSearchSelection(
-                  debouncedQuery,
-                  t.id,
-                  "track",
-                  t.artistId,
-                  t.artistName,
-                  t.albumId,
-                  t.albumTitle
-                );
-                void playTrackData(t, [t]);
+                console.debug("[overtune:search] search result clicked", {
+                  trackId: t.id,
+                  title: t.title,
+                  query: debouncedQuery,
+                  currentTrackId: state.currentTrack?.id ?? null,
+                  playbackStatus: state.status,
+                });
+                void overtuneClient
+                  .recordSearchSelection(
+                    debouncedQuery,
+                    t.id,
+                    "track",
+                    t.artistId,
+                    t.artistName,
+                    t.albumId,
+                    t.albumTitle
+                  )
+                  .catch((err) => {
+                    console.warn("[overtune:search] recordSearchSelection failed", err);
+                  });
+                void playTrackData(t, [t]).catch((err) => {
+                  console.error("[overtune:search] playTrackData failed", {
+                    trackId: t.id,
+                    err,
+                  });
+                });
               }}
               onAddToQueue={(t) => void addTrackDataToQueue(t)}
               onToggleLike={(t) => void handleToggleLike(t)}

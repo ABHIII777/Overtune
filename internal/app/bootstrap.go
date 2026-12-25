@@ -848,6 +848,7 @@ func (s *Service) GetPlaybackState() playback.State {
 }
 
 func (s *Service) PlayTrackData(ctx context.Context, track catalog.Track, queue []catalog.Track) playback.State {
+	fmt.Fprintf(os.Stderr, "[overtune:playback] PlayTrackData track=%s title=%q queueLen=%d\n", track.ID, track.Title, len(queue))
 	if s.repo != nil {
 		_ = s.repo.UpsertTrack(ctx, track)
 		for _, qt := range queue {

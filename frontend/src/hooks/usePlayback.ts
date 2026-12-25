@@ -9,6 +9,15 @@ import {
 
 const PLAYBACK_QUERY_KEY = ["playback", "state"] as const;
 
+let nextPlaybackRequestId = 0;
+let latestPlaybackRequestId = 0;
+
+function allocatePlaybackRequestId(): number {
+  nextPlaybackRequestId += 1;
+  latestPlaybackRequestId = nextPlaybackRequestId;
+  return nextPlaybackRequestId;
+}
+
 const FALLBACK_STATE: PlaybackState = {
   status: Status.StatusStopped,
   currentTrack: null,
@@ -45,17 +54,51 @@ export function usePlayback() {
     });
   }, [queryClient]);
 
-  const sync = (nextState: PlaybackState) => {
+  const sync = (nextState: PlaybackState, requestId?: number) => {
+    if (requestId !== undefined && requestId !== latestPlaybackRequestId) {
+      return nextState;
+    }
     queryClient.setQueryData(PLAYBACK_QUERY_KEY, nextState);
     return nextState;
   };
 
   return {
     state,
-    playTrack: async (trackId: string, queueIds: string[] = []) =>
-      sync(await overtuneClient.playTrack(trackId, queueIds)),
-    playTrackData: async (track: Track, queue: Track[] = []) =>
-      sync(await overtuneClient.playTrackData(track, queue)),
+    playTrack: async (trackId: string, queueIds: string[] = []) => {
+      const reqId = allocatePlaybackRequestId();
+      try {
+        return sync(await overtuneClient.playTrack(trackId, queueIds), reqId);
+      } catch (err) {
+        console.error("[overtune:playback] playTrack failed", { reqId, trackId, err });
+        throw err;
+      }
+    },
+    playTrackData: async (track: Track, queue: Track[] = []) => {
+      const reqId = allocatePlaybackRequestId();
+      console.debug("[overtune:playback] playTrackData start", {
+        reqId,
+        trackId: track.id,
+        title: track.title,
+      });
+      try {
+        const next = await overtuneClient.playTrackData(track, queue);
+        console.debug("[overtune:playback] playTrackData resolved", {
+          reqId,
+          trackId: track.id,
+          status: next.status,
+          buffering: next.buffering,
+          lastError: next.lastError,
+        });
+        return sync(next, reqId);
+      } catch (err) {
+        console.error("[overtune:playback] playTrackData failed", {
+          reqId,
+          trackId: track.id,
+          err,
+        });
+        throw err;
+      }
+    },
     playQueueIndex: async (index: number) =>
       sync(await overtuneClient.playQueueIndex(index)),
     reorderQueue: async (fromIndex: number, toIndex: number) =>
