@@ -77,6 +77,13 @@ func ResolveGoogleClientID() string {
 	return strings.TrimSpace(DefaultGoogleClientID)
 }
 
+// ResolveGoogleClientSecret returns an optional runtime-only client secret from
+// OVERTUNE_GOOGLE_CLIENT_SECRET (never hardcoded in source). Google's Desktop/Web
+// token endpoint requires this parameter when a client secret is attached to the client.
+func ResolveGoogleClientSecret() string {
+	return strings.TrimSpace(os.Getenv("OVERTUNE_GOOGLE_CLIENT_SECRET"))
+}
+
 // BuildGoogleAuthURL constructs the PKCE + OIDC authorization URL.
 // Only minimal OIDC scopes (openid profile email) are requested.
 func BuildGoogleAuthURL(clientID, redirectURI, state, nonce, codeChallenge string) string {
@@ -172,6 +179,9 @@ func (c *OIDCClient) httpClient() *http.Client {
 func (c *OIDCClient) ExchangeCode(ctx context.Context, clientID, code, redirectURI, codeVerifier string) (OIDCTokenResponse, error) {
 	form := url.Values{}
 	form.Set("client_id", clientID)
+	if secret := ResolveGoogleClientSecret(); secret != "" {
+		form.Set("client_secret", secret)
+	}
 	form.Set("code", code)
 	form.Set("code_verifier", codeVerifier)
 	form.Set("grant_type", "authorization_code")
@@ -211,6 +221,9 @@ func (c *OIDCClient) ExchangeCode(ctx context.Context, clientID, code, redirectU
 func (c *OIDCClient) RefreshToken(ctx context.Context, clientID, refreshToken string) (OIDCTokenResponse, error) {
 	form := url.Values{}
 	form.Set("client_id", clientID)
+	if secret := ResolveGoogleClientSecret(); secret != "" {
+		form.Set("client_secret", secret)
+	}
 	form.Set("refresh_token", refreshToken)
 	form.Set("grant_type", "refresh_token")
 
