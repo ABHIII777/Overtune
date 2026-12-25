@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="build/appicon.png" width="112" height="112" alt="Overtune app icon" />
+  <img src="logo.jpg" width="112" height="112" alt="Overtune logo" />
 
   <h1>Overtune</h1>
 
