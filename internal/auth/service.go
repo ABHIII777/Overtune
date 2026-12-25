@@ -17,9 +17,20 @@ import (
 	"github.com/google/uuid"
 )
 
+// SessionState distinguishes active, expired, offline-unverifiable, and signed-out sessions.
+type SessionState string
+
+const (
+	SessionStateSignedOut           SessionState = "signed_out"
+	SessionStateSignedIn            SessionState = "signed_in"
+	SessionStateExpired             SessionState = "expired"
+	SessionStateUnverifiableOffline SessionState = "unverifiable_offline"
+)
+
 // AccountStatus is the Wails-serializable snapshot of the active Overtune account & device.
 type AccountStatus struct {
 	SignedIn        bool         `json:"signedIn"`
+	SessionState    SessionState `json:"sessionState"`
 	OAuthConfigured bool         `json:"oauthConfigured"`
 	AuthInProgress  bool         `json:"authInProgress"`
 	User            *UserProfile `json:"user,omitempty"`
@@ -37,12 +48,15 @@ type Service struct {
 	nowFn       func() time.Time
 
 	mu             sync.RWMutex
+	refreshMu      sync.Mutex
 	activeUserID   string
 	activeUser     *UserProfile
 	activeSession  *StoredSession
+	sessionState   SessionState
 	device         DeviceInfo
 	authInProgress bool
 	cancelLoginFn  context.CancelFunc
+	heartbeatStop  chan struct{}
 	lastError      string
 	onUserChanged  func(userID string)
 }
@@ -53,6 +67,7 @@ func NewService(db *sql.DB, secrets SecretStore, onUserChanged func(userID strin
 		store:         NewStore(db, secrets),
 		oidc:          NewOIDCClient(),
 		activeUserID:  "local",
+		sessionState:  SessionStateSignedOut,
 		nowFn:         time.Now,
 		onUserChanged: onUserChanged,
 		openBrowser: func(rawURL string) error {
@@ -108,10 +123,21 @@ func (s *Service) GetAccountStatus(ctx context.Context) AccountStatus {
 	dev := s.device
 	inProg := s.authInProgress
 	lastErr := s.lastError
+	sessState := s.sessionState
 	s.mu.RUnlock()
 
+	signedIn := uid != "" && uid != "local" && userCopy != nil
+	if sessState == "" {
+		if signedIn {
+			sessState = SessionStateSignedIn
+		} else {
+			sessState = SessionStateSignedOut
+		}
+	}
+
 	return AccountStatus{
-		SignedIn:        uid != "" && uid != "local" && userCopy != nil,
+		SignedIn:        signedIn,
+		SessionState:    sessState,
 		OAuthConfigured: ResolveGoogleClientID() != "",
 		AuthInProgress:  inProg,
 		User:            userCopy,
@@ -121,8 +147,9 @@ func (s *Service) GetAccountStatus(ctx context.Context) AccountStatus {
 	}
 }
 
-// RestoreSession loads any saved session from macOS Keychain, validates it against
-// SQLite, refreshes expired tokens when online, and falls back gracefully offline.
+// RestoreSession loads any saved session from macOS Keychain, enforces the 7-day
+// application-closure expiration policy (with conservative crash recovery),
+// silently refreshes expired access tokens when online, and falls back gracefully offline.
 func (s *Service) RestoreSession(ctx context.Context) AccountStatus {
 	if s == nil {
 		return AccountStatus{}
@@ -136,40 +163,127 @@ func (s *Service) RestoreSession(ctx context.Context) AccountStatus {
 		return s.GetAccountStatus(ctx)
 	}
 
+	rec, foundRec, err := s.store.GetSessionRecord(ctx, sess.SessionID, sess.UserID)
+	if err != nil || !foundRec || rec.RevokedAt > 0 {
+		_ = s.store.RevokeSession(ctx, sess.SessionID, s.nowFn().Unix())
+		return s.GetAccountStatus(ctx)
+	}
+
+	now := s.nowFn()
+	// Enforce 7-day (168h) closure-based expiration.
+	// If the app exited cleanly, measure from last_application_closed_at.
+	// If the app crashed / was force-quit (is_running == true), conservatively measure
+	// from the last recorded heartbeat (or launch timestamp).
+	var closedAt int64
+	if !rec.IsRunning && rec.LastApplicationClosedAt > 0 {
+		closedAt = rec.LastApplicationClosedAt
+	} else if rec.IsRunning {
+		if rec.LastHeartbeatAt > 0 {
+			closedAt = rec.LastHeartbeatAt
+		} else {
+			closedAt = rec.LastSuccessfulLaunchAt
+		}
+	}
+
+	if closedAt > 0 && now.Unix()-closedAt >= ClosureExpirationSeconds {
+		_ = s.expireSession(ctx, sess, now.Unix())
+		return s.GetAccountStatus(ctx)
+	}
+
 	profile, found, err := s.store.GetAccountByID(ctx, sess.UserID)
 	if err != nil || !found {
 		return s.GetAccountStatus(ctx)
 	}
 
-	now := s.nowFn()
+	// Mark the session actively running and clear the closure timer.
+	_ = s.store.RecordLaunch(ctx, sess.SessionID, now.Unix())
+
+	nextState := SessionStateSignedIn
 	clientID := ResolveGoogleClientID()
 	if clientID != "" && sess.RefreshToken != "" && sess.IDTokenExpiresAt <= now.Unix()+60 {
-		if refreshed, rErr := s.oidc.RefreshToken(ctx, clientID, sess.RefreshToken); rErr == nil {
-			if refreshed.IDToken != "" {
-				if claims, vErr := s.oidc.VerifyIDToken(ctx, refreshed.IDToken, clientID, "", now); vErr == nil {
-					if claims.Subject != "" {
-						if updated, uErr := s.store.UpsertGoogleAccount(ctx, claims, now.Unix()); uErr == nil {
-							profile = updated
-						}
-					}
-					sess.IDTokenExpiresAt = claims.ExpiresAt
-				}
+		refreshedSess, updatedProfile, rErr := s.refreshSessionTokens(ctx, clientID, sess, profile)
+		if rErr != nil {
+			if errors.Is(rErr, ErrRefreshTokenReused) {
+				s.setExpiredOrRevokedState("Session revoked for security; please sign in again.")
+				return s.GetAccountStatus(ctx)
 			}
-			if refreshed.AccessToken != "" {
-				sess.AccessToken = refreshed.AccessToken
+			// Network or temporary provider error: restore offline gracefully without
+			// falsely expiring the 7-day session.
+			nextState = SessionStateUnverifiableOffline
+		} else {
+			sess = refreshedSess
+			if updatedProfile != nil {
+				profile = *updatedProfile
 			}
-			if refreshed.RefreshToken != "" {
-				sess.RefreshToken = refreshed.RefreshToken
-			}
-			if sess.IDTokenExpiresAt <= now.Unix() && refreshed.ExpiresIn > 0 {
-				sess.IDTokenExpiresAt = now.Unix() + refreshed.ExpiresIn
-			}
-			_ = s.store.UpdateSessionTokens(ctx, sess, now.Unix())
 		}
 	}
 
-	s.applySignedInState(ctx, profile, sess)
+	s.applySignedInStateWithSessionState(ctx, profile, sess, nextState)
 	return s.GetAccountStatus(ctx)
+}
+
+func (s *Service) expireSession(ctx context.Context, sess StoredSession, nowUnix int64) error {
+	if revToken := firstNonEmpty(sess.RefreshToken, sess.AccessToken); revToken != "" {
+		revCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		_ = s.oidc.RevokeToken(revCtx, revToken)
+		cancel()
+	}
+	_ = s.store.RevokeSession(ctx, sess.SessionID, nowUnix)
+	s.setExpiredOrRevokedState("Session expired after 7 days with Overtune closed. Please sign in again.")
+	return nil
+}
+
+func (s *Service) setExpiredOrRevokedState(msg string) {
+	s.stopHeartbeat()
+	s.mu.Lock()
+	s.activeUserID = "local"
+	s.activeUser = nil
+	s.activeSession = nil
+	s.sessionState = SessionStateExpired
+	s.lastError = msg
+	onChange := s.onUserChanged
+	s.mu.Unlock()
+	if onChange != nil {
+		onChange("local")
+	}
+}
+
+func (s *Service) refreshSessionTokens(ctx context.Context, clientID string, sess StoredSession, profile UserProfile) (StoredSession, *UserProfile, error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	now := s.nowFn()
+	presentedRefresh := sess.RefreshToken
+	refreshed, rErr := s.oidc.RefreshToken(ctx, clientID, presentedRefresh)
+	if rErr != nil {
+		return sess, nil, rErr
+	}
+
+	var updatedProfile *UserProfile
+	if refreshed.IDToken != "" {
+		if claims, vErr := s.oidc.VerifyIDToken(ctx, refreshed.IDToken, clientID, "", now); vErr == nil {
+			if claims.Subject != "" {
+				if updated, uErr := s.store.UpsertGoogleAccount(ctx, claims, now.Unix()); uErr == nil {
+					updatedProfile = &updated
+				}
+			}
+			sess.IDTokenExpiresAt = claims.ExpiresAt
+		}
+	}
+	if refreshed.AccessToken != "" {
+		sess.AccessToken = refreshed.AccessToken
+	}
+	if refreshed.RefreshToken != "" {
+		sess.RefreshToken = refreshed.RefreshToken
+	}
+	if sess.IDTokenExpiresAt <= now.Unix() && refreshed.ExpiresIn > 0 {
+		sess.IDTokenExpiresAt = now.Unix() + refreshed.ExpiresIn
+	}
+
+	if err := s.store.RotateSessionTokens(ctx, presentedRefresh, sess, now.Unix()); err != nil {
+		return sess, nil, err
+	}
+	return sess, updatedProfile, nil
 }
 
 // StartGoogleLogin runs the full Authorization Code Flow with PKCE via system browser
@@ -370,20 +484,19 @@ func (s *Service) SignOut(ctx context.Context) (AccountStatus, error) {
 	if s == nil {
 		return AccountStatus{}, nil
 	}
+	s.stopHeartbeat()
 	s.mu.Lock()
 	sess := s.activeSession
 	s.activeUserID = "local"
 	s.activeUser = nil
 	s.activeSession = nil
+	s.sessionState = SessionStateSignedOut
 	s.lastError = ""
 	onChange := s.onUserChanged
 	s.mu.Unlock()
 
 	if sess != nil {
-		revToken := sess.RefreshToken
-		if revToken == "" {
-			revToken = sess.AccessToken
-		}
+		revToken := firstNonEmpty(sess.RefreshToken, sess.AccessToken)
 		if revToken != "" {
 			revCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 			_ = s.oidc.RevokeToken(revCtx, revToken)
@@ -402,6 +515,23 @@ func (s *Service) SignOut(ctx context.Context) (AccountStatus, error) {
 		onChange("local")
 	}
 	return s.GetAccountStatus(ctx), nil
+}
+
+// Shutdown records the exact application closure timestamp to start the 7-day
+// closure expiration countdown and stops the crash-recovery heartbeat.
+func (s *Service) Shutdown() {
+	if s == nil {
+		return
+	}
+	s.stopHeartbeat()
+	s.mu.RLock()
+	sess := s.activeSession
+	s.mu.RUnlock()
+	if sess != nil && sess.SessionID != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = s.store.RecordApplicationClose(ctx, sess.SessionID, s.nowFn().Unix())
+		cancel()
+	}
 }
 
 // RecordSyncMutation queues a personalization change for cross-device sync when signed in.
@@ -430,11 +560,20 @@ func (s *Service) SyncNow(ctx context.Context) SyncStatus {
 }
 
 func (s *Service) applySignedInState(ctx context.Context, profile UserProfile, sess StoredSession) {
+	s.applySignedInStateWithSessionState(ctx, profile, sess, SessionStateSignedIn)
+}
+
+func (s *Service) applySignedInStateWithSessionState(ctx context.Context, profile UserProfile, sess StoredSession, st SessionState) {
 	dev, err := s.store.EnsureDevice(ctx, profile.ID)
+	s.stopHeartbeat()
+	stopCh := make(chan struct{})
+
 	s.mu.Lock()
 	s.activeUserID = profile.ID
 	s.activeUser = &profile
 	s.activeSession = &sess
+	s.sessionState = st
+	s.heartbeatStop = stopCh
 	if err == nil {
 		s.device = dev
 	}
@@ -442,9 +581,46 @@ func (s *Service) applySignedInState(ctx context.Context, profile UserProfile, s
 	onChange := s.onUserChanged
 	s.mu.Unlock()
 
+	if sess.SessionID != "" {
+		go s.runHeartbeatLoop(sess.SessionID, stopCh)
+	}
 	if onChange != nil {
 		onChange(profile.ID)
 	}
+}
+
+func (s *Service) runHeartbeatLoop(sessionID string, stopCh <-chan struct{}) {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stopCh:
+			return
+		case <-ticker.C:
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = s.store.RecordHeartbeat(ctx, sessionID, s.nowFn().Unix())
+			cancel()
+		}
+	}
+}
+
+func (s *Service) stopHeartbeat() {
+	s.mu.Lock()
+	ch := s.heartbeatStop
+	s.heartbeatStop = nil
+	s.mu.Unlock()
+	if ch != nil {
+		close(ch)
+	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func (s *Service) setLastError(msg string) {

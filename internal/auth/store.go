@@ -2,9 +2,12 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -16,7 +19,39 @@ import (
 	darwinsecurity "overtune/internal/platform/darwin/security"
 )
 
-const keychainSessionAccount = "overtune_google_session"
+const (
+	keychainSessionAccount   = "overtune_google_session"
+	ClosureExpirationSeconds = int64(168 * 3600) // 7 days from application closure
+)
+
+var ErrRefreshTokenReused = errors.New("refresh token reuse detected; session revoked")
+
+// HashToken produces a non-reversible SHA-256 hex digest for backend validation.
+func HashToken(token string) string {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// SessionRecord models persisted session lifecycle state in SQLite (no raw tokens).
+type SessionRecord struct {
+	ID                      string
+	UserID                  string
+	DeviceID                string
+	RefreshTokenHash        string
+	ExpiresAt               int64
+	RevokedAt               int64
+	CreatedAt               int64
+	LastRefreshedAt         int64
+	LastSuccessfulLaunchAt  int64
+	LastApplicationClosedAt int64
+	IsRunning               bool
+	LastHeartbeatAt         int64
+	SessionExpiresAt        int64
+}
 
 // SecretStore abstracts secure credential persistence (macOS Keychain in production).
 type SecretStore interface {
@@ -281,10 +316,15 @@ func (s *Store) CreateSession(ctx context.Context, sess StoredSession, now int64
 	if s == nil || s.db == nil {
 		return nil
 	}
+	hash := HashToken(sess.RefreshToken)
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO account_sessions (id, user_id, device_id, expires_at, revoked_at, created_at, last_refreshed_at)
-		VALUES (?, ?, ?, ?, 0, ?, ?)`,
-		sess.SessionID, sess.UserID, sess.DeviceID, sess.IDTokenExpiresAt, now, now,
+		INSERT INTO account_sessions (
+			id, user_id, device_id, refresh_token_hash, expires_at, revoked_at,
+			created_at, last_refreshed_at, last_successful_launch_at,
+			last_application_closed_at, is_running, last_heartbeat_at, session_expires_at
+		) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 1, ?, 0)`,
+		sess.SessionID, sess.UserID, sess.DeviceID, hash, sess.IDTokenExpiresAt,
+		now, now, now, now,
 	); err != nil {
 		return err
 	}
@@ -293,6 +333,93 @@ func (s *Store) CreateSession(ctx context.Context, sess StoredSession, now int64
 		return err
 	}
 	return s.secrets.Save(keychainSessionAccount, string(raw))
+}
+
+// GetSessionRecord loads lifecycle state for an existing session from SQLite.
+func (s *Store) GetSessionRecord(ctx context.Context, sessionID, userID string) (SessionRecord, bool, error) {
+	if s == nil || s.db == nil || sessionID == "" {
+		return SessionRecord{}, false, nil
+	}
+	var rec SessionRecord
+	var isRun int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, user_id, device_id, refresh_token_hash, expires_at, revoked_at,
+		       created_at, last_refreshed_at, last_successful_launch_at,
+		       last_application_closed_at, is_running, last_heartbeat_at, session_expires_at
+		FROM account_sessions
+		WHERE id = ? AND user_id = ?`, sessionID, userID,
+	).Scan(
+		&rec.ID, &rec.UserID, &rec.DeviceID, &rec.RefreshTokenHash, &rec.ExpiresAt, &rec.RevokedAt,
+		&rec.CreatedAt, &rec.LastRefreshedAt, &rec.LastSuccessfulLaunchAt,
+		&rec.LastApplicationClosedAt, &isRun, &rec.LastHeartbeatAt, &rec.SessionExpiresAt,
+	)
+	if err == sql.ErrNoRows {
+		return SessionRecord{}, false, nil
+	}
+	if err != nil {
+		return SessionRecord{}, false, err
+	}
+	rec.IsRunning = isRun == 1
+	return rec, true, nil
+}
+
+// RecordLaunch marks the session as actively running and clears the closure timer.
+func (s *Store) RecordLaunch(ctx context.Context, sessionID string, now int64) error {
+	if s == nil || s.db == nil || sessionID == "" {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE account_sessions
+		SET is_running = 1,
+		    last_successful_launch_at = ?,
+		    last_heartbeat_at = ?,
+		    last_application_closed_at = 0,
+		    session_expires_at = 0
+		WHERE id = ? AND revoked_at = 0`,
+		now, now, sessionID,
+	)
+	return err
+}
+
+// RecordHeartbeat updates the crash-recovery marker while the app is running.
+// It does NOT extend or reset any closure deadline.
+func (s *Store) RecordHeartbeat(ctx context.Context, sessionID string, now int64) error {
+	if s == nil || s.db == nil || sessionID == "" {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE account_sessions
+		SET last_heartbeat_at = ?
+		WHERE id = ? AND is_running = 1 AND revoked_at = 0`,
+		now, sessionID,
+	)
+	return err
+}
+
+// RecordApplicationClose records the exact application closure timestamp and sets
+// the 7-day (168h) expiration deadline inside a durable SQLite transaction.
+func (s *Store) RecordApplicationClose(ctx context.Context, sessionID string, now int64) error {
+	if s == nil || s.db == nil || sessionID == "" {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	deadline := now + ClosureExpirationSeconds
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE account_sessions
+		SET is_running = 0,
+		    last_application_closed_at = ?,
+		    session_expires_at = ?
+		WHERE id = ? AND revoked_at = 0`,
+		now, deadline, sessionID,
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // LoadKeychainSession restores the StoredSession from Keychain and checks it is not revoked in SQLite.
@@ -319,15 +446,49 @@ func (s *Store) LoadKeychainSession(ctx context.Context) (StoredSession, bool, e
 	return sess, true, nil
 }
 
-// UpdateSessionTokens updates Keychain tokens and refreshes session timestamps.
-func (s *Store) UpdateSessionTokens(ctx context.Context, sess StoredSession, now int64) error {
-	if s.db != nil && sess.SessionID != "" {
-		_, _ = s.db.ExecContext(ctx, `
-			UPDATE account_sessions SET expires_at = ?, last_refreshed_at = ? WHERE id = ?`,
-			sess.IDTokenExpiresAt, now, sess.SessionID,
-		)
+// RotateSessionTokens validates the presented refresh token hash (detecting reuse),
+// updates the rotated hash and expiration in SQLite, and persists new tokens to Keychain.
+func (s *Store) RotateSessionTokens(ctx context.Context, presentedRefreshToken string, next StoredSession, now int64) error {
+	if s.db != nil && next.SessionID != "" {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		var storedHash string
+		var revokedAt int64
+		err = tx.QueryRowContext(ctx, `SELECT refresh_token_hash, revoked_at FROM account_sessions WHERE id = ?`, next.SessionID).Scan(&storedHash, &revokedAt)
+		if err != nil {
+			return err
+		}
+		if revokedAt > 0 {
+			return ErrRefreshTokenReused
+		}
+		if storedHash != "" && presentedRefreshToken != "" && HashToken(presentedRefreshToken) != storedHash {
+			_, _ = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked_at = ?, is_running = 0 WHERE id = ?`, now, next.SessionID)
+			_ = tx.Commit()
+			_ = s.secrets.Delete(keychainSessionAccount)
+			return ErrRefreshTokenReused
+		}
+
+		nextHash := storedHash
+		if next.RefreshToken != "" {
+			nextHash = HashToken(next.RefreshToken)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE account_sessions
+			SET refresh_token_hash = ?, expires_at = ?, last_refreshed_at = ?
+			WHERE id = ?`,
+			nextHash, next.IDTokenExpiresAt, now, next.SessionID,
+		); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
 	}
-	raw, err := json.Marshal(sess)
+	raw, err := json.Marshal(next)
 	if err != nil {
 		return err
 	}

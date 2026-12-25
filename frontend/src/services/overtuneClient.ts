@@ -17,11 +17,12 @@ import type { LyricsResult } from "../../bindings/overtune/internal/lyrics/model
 import type { ScanSummary } from "../../bindings/overtune/internal/library/models";
 import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
 import type { AudioLevels, StreamingTelemetry } from "../../bindings/overtune/internal/audio/models";
-import type {
-  AccountStatus,
-  DeviceInfo,
-  SyncStatus,
-  UserProfile,
+import {
+  SessionState,
+  type AccountStatus,
+  type DeviceInfo,
+  type SyncStatus,
+  type UserProfile,
 } from "../../bindings/overtune/internal/auth/models";
 import type {
   DiscoveryCollection,
@@ -360,6 +361,7 @@ export const overtuneClient = {
     isDemo()
       ? Promise.resolve({
           signedIn: false,
+          sessionState: SessionState.SessionStateSignedOut,
           oauthConfigured: false,
           authInProgress: false,
           device: {
@@ -381,6 +383,7 @@ export const overtuneClient = {
     isDemo()
       ? Promise.resolve({
           signedIn: false,
+          sessionState: SessionState.SessionStateSignedOut,
           oauthConfigured: false,
           authInProgress: false,
           device: {

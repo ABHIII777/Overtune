@@ -168,7 +168,13 @@ export function SettingsPage() {
             </p>
           </div>
           <span className="rounded-full border border-[var(--ot-border)] bg-[var(--ot-surface-secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--ot-text-primary)]">
-            {accountStatus?.signedIn ? "Signed In" : "Local Mode"}
+            {accountStatus?.signedIn
+              ? accountStatus.sessionState === "unverifiable_offline"
+                ? "Signed In (Offline)"
+                : "Signed In"
+              : accountStatus?.sessionState === "expired"
+                ? "Session Expired"
+                : "Local Mode"}
           </span>
         </div>
 
@@ -198,7 +204,15 @@ export function SettingsPage() {
                   UUID: {accountStatus.user.id}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={googleAuthPending}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="ot-btn-surface rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--ot-text-primary)] disabled:opacity-60"
+                >
+                  {googleAuthPending ? "Switching…" : "Switch Account"}
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleSyncNow()}

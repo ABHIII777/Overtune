@@ -6,6 +6,7 @@
  */
 export interface AccountStatus {
     "signedIn": boolean;
+    "sessionState": SessionState;
     "oauthConfigured": boolean;
     "authInProgress": boolean;
     "user"?: UserProfile | null;
@@ -23,6 +24,21 @@ export interface DeviceInfo {
     "platform": string;
     "lastSeenAt": number;
 }
+
+/**
+ * SessionState distinguishes active, expired, offline-unverifiable, and signed-out sessions.
+ */
+export enum SessionState {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    SessionStateSignedOut = "signed_out",
+    SessionStateSignedIn = "signed_in",
+    SessionStateExpired = "expired",
+    SessionStateUnverifiableOffline = "unverifiable_offline",
+};
 
 /**
  * SyncStatus summarizes cross-device offline-first sync state for the active account.

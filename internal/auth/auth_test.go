@@ -278,3 +278,168 @@ func TestGooglePKCEFlowAccountIsolationAndSessionLifecycle(t *testing.T) {
 		t.Fatalf("expected same UUID %s on re-login, got %+v", user1ID, st1Again.User)
 	}
 }
+
+func TestSevenDayClosurePolicyCrashRecoveryAndRefreshRotation(t *testing.T) {
+	t.Setenv("OVERTUNE_GOOGLE_CLIENT_ID", "desktop-client-id")
+
+	db, err := storage.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("rsa key: %v", err)
+	}
+	const kid = "k-7day"
+
+	var simTime atomic.Int64
+	simTime.Store(1700000000)
+
+	var currentNonce atomic.Value
+	currentNonce.Store("")
+	var refreshCount atomic.Int32
+	var offlineMode atomic.Bool
+
+	oauthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if offlineMode.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		now := time.Unix(simTime.Load(), 0)
+		switch r.URL.Path {
+		case "/jwks":
+			nB64 := base64.RawURLEncoding.EncodeToString(priv.PublicKey.N.Bytes())
+			eB64 := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(priv.PublicKey.E)).Bytes())
+			_ = json.NewEncoder(w).Encode(jwksResponse{
+				Keys: []jwkKey{{Kty: "RSA", Alg: "RS256", Use: "sig", Kid: kid, N: nB64, E: eB64}},
+			})
+		case "/token":
+			_ = r.ParseForm()
+			grant := r.Form.Get("grant_type")
+			nonce := currentNonce.Load().(string)
+			if grant == "refresh_token" {
+				refreshCount.Add(1)
+				nonce = ""
+			}
+			idTok := signTestJWT(t, priv, kid, IDTokenClaims{
+				Issuer:        "https://accounts.google.com",
+				Subject:       "sub-7day-user",
+				Audience:      "desktop-client-id",
+				ExpiresAt:     now.Add(time.Hour).Unix(),
+				IssuedAt:      now.Unix(),
+				Nonce:         nonce,
+				Email:         "7day@example.com",
+				EmailVerified: true,
+				Name:          "Seven Day User",
+			})
+			_ = json.NewEncoder(w).Encode(OIDCTokenResponse{
+				AccessToken:  "acc-rotated",
+				RefreshToken: "ref-rotated-" + string(rune('a'+refreshCount.Load())),
+				IDToken:      idTok,
+				ExpiresIn:    3600,
+			})
+		case "/revoke":
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer oauthSrv.Close()
+
+	newTestSvc := func(secrets SecretStore) *Service {
+		svc := NewService(db, secrets, nil)
+		svc.nowFn = func() time.Time { return time.Unix(simTime.Load(), 0) }
+		svc.oidc = &OIDCClient{
+			HTTPClient:     oauthSrv.Client(),
+			TokenEndpoint:  oauthSrv.URL + "/token",
+			RevokeEndpoint: oauthSrv.URL + "/revoke",
+			JWKSEndpoint:   oauthSrv.URL + "/jwks",
+			cachedKeys:     make(map[string]*rsa.PublicKey),
+		}
+		svc.openBrowser = func(rawURL string) error {
+			u, _ := url.Parse(rawURL)
+			q := u.Query()
+			currentNonce.Store(q.Get("nonce"))
+			cb := q.Get("redirect_uri") + "?code=c1&state=" + url.QueryEscape(q.Get("state"))
+			go func() { _, _ = http.Get(cb) }()
+			return nil
+		}
+		return svc
+	}
+
+	secrets := NewMemorySecretStore()
+	svc := newTestSvc(secrets)
+	st, err := svc.StartGoogleLogin(context.Background())
+	if err != nil || !st.SignedIn {
+		t.Fatalf("initial sign-in failed: %v %+v", err, st)
+	}
+	userID := st.User.ID
+
+	// Keep running for 10 days (simulate heartbeat advancing, no closure):
+	// session must remain valid and closure timer must NOT expire it.
+	simTime.Add(10 * 24 * 3600)
+	_ = svc.store.RecordHeartbeat(context.Background(), svc.activeSession.SessionID, simTime.Load())
+	svc.Shutdown() // Clean close at day 10
+
+	// 1. Reopen after 2 days closed -> restored + silent access token refresh!
+	simTime.Add(2 * 24 * 3600)
+	svc2 := newTestSvc(secrets)
+	st2 := svc2.RestoreSession(context.Background())
+	if !st2.SignedIn || st2.User == nil || st2.User.ID != userID || st2.SessionState != SessionStateSignedIn {
+		t.Fatalf("expected restored session after 2d closure, got %+v", st2)
+	}
+	if refreshCount.Load() == 0 {
+		t.Fatalf("expected silent token refresh after 2d closure")
+	}
+	svc2.Shutdown()
+
+	// 2. Reopen after 6 days 23 hours closed -> restored!
+	simTime.Add(6*24*3600 + 23*3600)
+	svc3 := newTestSvc(secrets)
+	st3 := svc3.RestoreSession(context.Background())
+	if !st3.SignedIn || st3.User == nil || st3.User.ID != userID {
+		t.Fatalf("expected restored session after 6d23h closure, got %+v", st3)
+	}
+
+	// 3. Offline reopen within 7 days -> restored gracefully as unverifiable_offline
+	svc3.Shutdown()
+	simTime.Add(24 * 3600)
+	offlineMode.Store(true)
+	svc4 := newTestSvc(secrets)
+	st4 := svc4.RestoreSession(context.Background())
+	if !st4.SignedIn || st4.SessionState != SessionStateUnverifiableOffline {
+		t.Fatalf("expected unverifiable_offline restored session when offline within 7d, got %+v", st4)
+	}
+	offlineMode.Store(false)
+
+	// 4. Simulated crash / Force Quit (Shutdown NOT called) with stale heartbeat 2d ago -> restored!
+	simTime.Add(2 * 24 * 3600)
+	svc5 := newTestSvc(secrets)
+	st5 := svc5.RestoreSession(context.Background())
+	if !st5.SignedIn {
+		t.Fatalf("expected recovery after 2d post-crash gap, got %+v", st5)
+	}
+	svc5.Shutdown()
+
+	// 5. Reopen after exactly 7 days (168h) closed -> EXPIRED & REVOKED!
+	simTime.Add(168 * 3600)
+	svc6 := newTestSvc(secrets)
+	st6 := svc6.RestoreSession(context.Background())
+	if st6.SignedIn || st6.SessionState != SessionStateExpired {
+		t.Fatalf("expected expired session at 168h closure, got %+v", st6)
+	}
+	if _, err := secrets.Load(keychainSessionAccount); err == nil {
+		t.Fatalf("expected Keychain credentials to be cleared on 7-day expiration")
+	}
+
+	// 6. Refresh token reuse detection revokes session!
+	svc7 := newTestSvc(secrets)
+	st7, err := svc7.StartGoogleLogin(context.Background())
+	if err != nil || !st7.SignedIn {
+		t.Fatalf("re-login failed: %v", err)
+	}
+	err = svc7.store.RotateSessionTokens(context.Background(), "stale-reused-token", *svc7.activeSession, simTime.Load())
+	if err != ErrRefreshTokenReused {
+		t.Fatalf("expected ErrRefreshTokenReused, got %v", err)
+	}
+}
