@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownCircle } from "lucide-react";
 import { usePlayback } from "../../../hooks/usePlayback";
@@ -103,7 +103,8 @@ export function LyricsView() {
   });
 
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const lastScrolledLineRef = useRef<number>(-1);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -130,16 +131,32 @@ export function LyricsView() {
     ? findActiveLineIndex(lines, livePositionMs)
     : -1;
 
-  // Reset manual scroll pause when track changes.
+  // Reset manual scroll pause and scroll position when track changes.
   useEffect(() => {
     setManualScroll(false);
+    lastScrolledLineRef.current = -1;
+    if (viewportRef.current) {
+      viewportRef.current.scrollTop = 0;
+    }
   }, [track?.id]);
 
-  // Auto-scroll to the active synchronized lyric line unless user is manually browsing.
+  // Smoothly center the active line inside the 17-line fixed-height viewport
+  // only when activeLineIdx actually changes (never on every position tick).
   useEffect(() => {
     if (!isSynced || manualScroll || activeLineIdx < 0) return;
+    if (lastScrolledLineRef.current === activeLineIdx) return;
+    lastScrolledLineRef.current = activeLineIdx;
+
+    const viewport = viewportRef.current;
     const el = activeLineRef.current;
-    if (el && typeof el.scrollIntoView === "function") {
+    if (viewport && el && typeof viewport.scrollTo === "function") {
+      const targetTop =
+        el.offsetTop - viewport.clientHeight / 2 + el.offsetHeight / 2;
+      viewport.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+    } else if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({
         behavior: reducedMotion ? "auto" : "smooth",
         block: "center",
@@ -147,25 +164,26 @@ export function LyricsView() {
     }
   }, [activeLineIdx, isSynced, manualScroll, reducedMotion]);
 
+  const handleSeek = useCallback(
+    (ms: number) => {
+      setManualScroll(false);
+      void seek(ms);
+    },
+    [seek]
+  );
+
   if (!track) return null;
 
   return (
-    <div
-      ref={containerRef}
-      onWheel={() => {
-        if (isSynced && !manualScroll) setManualScroll(true);
-      }}
-      onTouchStart={() => {
-        if (isSynced && !manualScroll) setManualScroll(true);
-      }}
-      className="relative mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-6 pb-28 sm:px-10"
-    >
-      <LyricsHeader
-        track={track}
-        isPlaying={isPlaying}
-        isSynced={isSynced}
-        hasLyrics={Boolean(lyrics?.available)}
-      />
+    <div className="relative mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden px-6 pt-5 pb-4 sm:px-10">
+      <div className="shrink-0">
+        <LyricsHeader
+          track={track}
+          isPlaying={isPlaying}
+          isSynced={isSynced}
+          hasLyrics={Boolean(lyrics?.available)}
+        />
+      </div>
 
       {isLoading ? (
         <LyricsEmptyState loading />
@@ -176,59 +194,84 @@ export function LyricsView() {
       ) : !lyrics?.available ? (
         <LyricsEmptyState />
       ) : isSynced ? (
-        <div className="space-y-4 py-10">
-          {lines.map((line, idx) => {
-            const status =
-              idx === activeLineIdx
-                ? "active"
-                : idx < activeLineIdx
-                  ? "past"
-                  : "upcoming";
-            return (
-              <LyricsLine
-                key={`${line.timeMs}-${idx}`}
-                ref={status === "active" ? activeLineRef : undefined}
-                text={line.text}
-                timeMs={line.timeMs}
-                endTimeMs={
-                  line.endTimeMs && line.endTimeMs > line.timeMs
-                    ? line.endTimeMs
-                    : idx === lines.length - 1 && state.durationMs > line.timeMs
-                      ? state.durationMs
-                      : undefined
-                }
-                words={line.words ?? undefined}
-                status={status}
-                positionMs={status === "active" ? livePositionMs : undefined}
-                reducedMotion={reducedMotion}
-                onSeek={(ms) => {
-                  setManualScroll(false);
-                  void seek(ms);
-                }}
-              />
-            );
-          })}
+        <div
+          ref={viewportRef}
+          data-testid="lyrics-viewport"
+          data-max-visible-lines="17"
+          onWheel={() => {
+            if (!manualScroll) setManualScroll(true);
+          }}
+          onTouchStart={() => {
+            if (!manualScroll) setManualScroll(true);
+          }}
+          style={{
+            maxHeight: "calc(17 * 3.1rem)",
+          }}
+          className="relative min-h-0 flex-1 overflow-y-auto scroll-smooth pr-2"
+        >
+          <div className="space-y-1.5 py-[28vh]">
+            {lines.map((line, idx) => {
+              const status =
+                idx === activeLineIdx
+                  ? "active"
+                  : idx < activeLineIdx
+                    ? "past"
+                    : "upcoming";
+              return (
+                <LyricsLine
+                  key={`${line.timeMs}-${idx}`}
+                  ref={status === "active" ? activeLineRef : undefined}
+                  text={line.text}
+                  timeMs={line.timeMs}
+                  endTimeMs={
+                    line.endTimeMs && line.endTimeMs > line.timeMs
+                      ? line.endTimeMs
+                      : idx === lines.length - 1 && state.durationMs > line.timeMs
+                        ? state.durationMs
+                        : undefined
+                  }
+                  words={line.words ?? undefined}
+                  status={status}
+                  positionMs={status === "active" ? livePositionMs : undefined}
+                  reducedMotion={reducedMotion}
+                  onSeek={handleSeek}
+                />
+              );
+            })}
+          </div>
         </div>
       ) : (
-        <div className="py-8">
-          <pre className="whitespace-pre-wrap font-sans text-xl leading-[1.75] text-[#F5EDE7]/85">
+        <div className="min-h-0 flex-1 overflow-y-auto py-8 pr-2">
+          <pre className="whitespace-pre-wrap font-sans text-2xl leading-[1.7] text-[#F5EDE7]/85 sm:text-[28px]">
             {lyrics.plainLyrics}
           </pre>
         </div>
       )}
 
       {isSynced && manualScroll && (
-        <div className="sticky bottom-8 mt-auto flex justify-center pt-4">
+        <div className="pointer-events-none sticky bottom-4 z-20 flex justify-center pt-2">
           <button
             type="button"
             onClick={() => {
               setManualScroll(false);
-              activeLineRef.current?.scrollIntoView({
-                behavior: reducedMotion ? "auto" : "smooth",
-                block: "center",
-              });
+              lastScrolledLineRef.current = -1;
+              const viewport = viewportRef.current;
+              const el = activeLineRef.current;
+              if (viewport && el && typeof viewport.scrollTo === "function") {
+                const targetTop =
+                  el.offsetTop - viewport.clientHeight / 2 + el.offsetHeight / 2;
+                viewport.scrollTo({
+                  top: Math.max(0, targetTop),
+                  behavior: reducedMotion ? "auto" : "smooth",
+                });
+              } else {
+                el?.scrollIntoView({
+                  behavior: reducedMotion ? "auto" : "smooth",
+                  block: "center",
+                });
+              }
             }}
-            className="inline-flex items-center gap-2 rounded-full border border-[#F0B994]/35 bg-[#151110]/90 px-4 py-2 text-xs font-medium text-[#F0B994] shadow-xl backdrop-blur-md transition hover:bg-[#1E1714] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#F0B994]/35 bg-[#151110]/90 px-4 py-2 text-xs font-medium text-[#F0B994] shadow-xl backdrop-blur-md transition hover:bg-[#1E1714] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
           >
             <ArrowDownCircle className="h-4 w-4 text-[#F0B994]" />
             Sync to Active Line

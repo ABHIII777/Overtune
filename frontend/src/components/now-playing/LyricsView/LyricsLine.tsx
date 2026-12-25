@@ -48,14 +48,14 @@ export const LyricsLine = memo(
         data-status={status}
         data-synced-mode={hasWordTiming ? "word" : "line"}
         data-line-progress={isActive ? linePct : undefined}
-        className={`group relative block w-full origin-left rounded-xl px-4 py-2.5 text-left text-2xl font-medium tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994] sm:text-[32px] sm:leading-[1.28] ${baseTransition} ${
+        className={`group relative block w-full origin-left rounded-xl px-4 py-1.5 text-left text-[26px] leading-[1.24] font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994] sm:text-[34px] lg:text-[38px] lg:leading-[1.22] ${baseTransition} ${
           isActive
             ? reducedMotion
               ? "translate-x-1 opacity-100"
               : "translate-x-1.5 scale-[1.03] opacity-100"
             : isPast
               ? "translate-x-0 scale-100 opacity-35 hover:opacity-65"
-              : "translate-x-0 scale-100 opacity-60 hover:opacity-85"
+              : "translate-x-0 scale-100 opacity-55 hover:opacity-85"
         }`}
       >
         <span
@@ -64,7 +64,7 @@ export const LyricsLine = memo(
             reducedMotion ? "" : "transition-all duration-500 ease-out"
           } ${
             isActive
-              ? "h-7 opacity-100 shadow-[0_0_14px_rgba(240,185,148,0.65)]"
+              ? "h-8 opacity-100 shadow-[0_0_16px_rgba(240,185,148,0.7)]"
               : "h-2 opacity-0"
           }`}
         />
@@ -89,31 +89,39 @@ export const LyricsLine = memo(
                   : 0;
               const wordPct = Math.round(wordProgress * 100);
 
+              if (isCurrentWord && !reducedMotion) {
+                return (
+                  <span
+                    key={`${w.timeMs}-${idx}`}
+                    data-word-state="active"
+                    data-word-progress={wordPct}
+                    className="relative inline-block -translate-y-[1px] scale-[1.04] transition-transform duration-150 ease-out"
+                  >
+                    <span className="text-[#F5EDE7]/35">{w.text}</span>
+                    <span
+                      aria-hidden="true"
+                      style={{ width: `${wordPct}%` }}
+                      className="pointer-events-none absolute inset-y-0 left-0 overflow-hidden whitespace-nowrap text-[#F0B994] drop-shadow-[0_0_18px_rgba(240,185,148,0.7)]"
+                    >
+                      {w.text}
+                    </span>
+                  </span>
+                );
+              }
+
               return (
                 <span
                   key={`${w.timeMs}-${idx}`}
                   data-word-state={
                     isCurrentWord ? "active" : isSung ? "sung" : "upcoming"
                   }
-                  style={
-                    isCurrentWord && !reducedMotion
-                      ? {
-                          backgroundImage: `linear-gradient(90deg, #F0B994 0%, #F0B994 ${wordPct}%, rgba(245, 237, 231, 0.45) ${Math.min(100, wordPct + 14)}%)`,
-                          WebkitBackgroundClip: "text",
-                          backgroundClip: "text",
-                          color: "transparent",
-                        }
-                      : undefined
-                  }
                   className={`inline-block ${
                     reducedMotion
                       ? ""
-                      : "transition-transform duration-200 ease-out"
+                      : "transition-colors duration-200 ease-out"
                   } ${
                     isCurrentWord
-                      ? reducedMotion
-                        ? "text-[#F0B994]"
-                        : "-translate-y-[1px] scale-[1.04] drop-shadow-[0_0_18px_rgba(240,185,148,0.55)]"
+                      ? "text-[#F0B994]"
                       : isSung
                         ? "text-[#F5EDE7]"
                         : "text-[#F5EDE7]/35"
@@ -126,23 +134,12 @@ export const LyricsLine = memo(
           </span>
         ) : (
           <span
-            style={
-              isActive && !reducedMotion
-                ? {
-                    backgroundImage: `linear-gradient(90deg, #F5EDE7 0%, #F0B994 ${linePct}%, rgba(245, 237, 231, 0.48) ${Math.min(100, linePct + 16)}%)`,
-                    WebkitBackgroundClip: "text",
-                    backgroundClip: "text",
-                    color: "transparent",
-                  }
-                : undefined
-            }
             className={
               isActive
-                ? "drop-shadow-[0_0_24px_rgba(240,185,148,0.34)]" +
-                  (reducedMotion ? " text-[#F0B994]" : "")
+                ? "text-[#F5EDE7] drop-shadow-[0_0_24px_rgba(240,185,148,0.38)]"
                 : isPast
                   ? "text-[#A39891]"
-                  : "text-[#F5EDE7]/85"
+                  : "text-[#F5EDE7]/80"
             }
           >
             {text || "♪"}
