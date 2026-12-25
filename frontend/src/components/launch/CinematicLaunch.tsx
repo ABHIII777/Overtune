@@ -179,9 +179,13 @@ export function CinematicLaunch({
     };
   }, [prefersReducedMotion, triggerExit]);
 
-  // 60fps Canvas choreography (used only by Glassmorphism atmospheric intro).
+  // 60fps Canvas choreography (used by Glassmorphism and Cinematic atmospheric intros).
   useEffect(() => {
-    if (prefersReducedMotion || launchTheme !== "glassmorphism") return;
+    if (
+      prefersReducedMotion ||
+      (launchTheme !== "glassmorphism" && launchTheme !== "cinematic")
+    )
+      return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -342,12 +346,15 @@ export function CinematicLaunch({
   const isMaterial = launchTheme === "material-dark";
   const isGlass = launchTheme === "glassmorphism";
   const isNeu = launchTheme === "neumorphism";
+  const isCinematic = launchTheme === "cinematic";
 
   const rootBgClass = isNeu
-    ? "bg-[#19181b]"
+    ? "bg-[#232329]"
     : isMaterial
-      ? "bg-[#0e0e10]"
-      : "bg-[#08070a]";
+      ? "bg-[#101012]"
+      : isCinematic
+        ? "bg-[#0b0908]"
+        : "bg-[#0c0a12]";
 
   return (
     <div
@@ -378,12 +385,16 @@ export function CinematicLaunch({
         </div>
       )}
 
-      {/* Theme 2: Glassmorphism — atmospheric blooms, floating frosted planes & canvas */}
-      {isGlass && (
+      {/* Theme 2 & 4: Glassmorphism & Cinematic — atmospheric blooms & canvas wave ribbons */}
+      {(isGlass || isCinematic) && (
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_420px_at_30%_28%,rgba(240,185,148,0.14),transparent_65%),radial-gradient(560px_440px_at_72%_68%,rgba(124,96,152,0.14),transparent_68%)]"
+            className={`pointer-events-none absolute inset-0 ${
+              isCinematic
+                ? "bg-[radial-gradient(640px_420px_at_35%_30%,rgba(240,185,148,0.16),transparent_68%),radial-gradient(560px_440px_at_70%_70%,rgba(92,54,38,0.2),transparent_70%)]"
+                : "bg-[radial-gradient(640px_420px_at_30%_28%,rgba(240,185,148,0.14),transparent_65%),radial-gradient(560px_440px_at_72%_68%,rgba(124,96,152,0.14),transparent_68%)]"
+            }`}
           />
           {!prefersReducedMotion && (
             <canvas
@@ -392,18 +403,20 @@ export function CinematicLaunch({
               className="pointer-events-none absolute inset-0 h-full w-full"
             />
           )}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div
-              className={`absolute -translate-x-16 -translate-y-10 h-44 w-72 rounded-3xl border border-white/[0.14] bg-white/[0.04] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-[1100ms] ease-out ${
-                showIdentity ? "opacity-100 translate-x-[-4rem]" : "opacity-0 -translate-x-24"
-              }`}
-            />
-            <div
-              className={`absolute translate-x-16 translate-y-10 h-40 w-64 rounded-3xl border border-[#f0b994]/20 bg-white/[0.05] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-[1100ms] ease-out ${
-                showImmersion ? "opacity-100 translate-x-16" : "opacity-0 translate-x-24"
-              }`}
-            />
-          </div>
+          {isGlass && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div
+                className={`absolute -translate-x-16 -translate-y-10 h-44 w-72 rounded-3xl border border-white/[0.14] bg-white/[0.04] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-[1100ms] ease-out ${
+                  showIdentity ? "opacity-100 translate-x-[-4rem]" : "opacity-0 -translate-x-24"
+                }`}
+              />
+              <div
+                className={`absolute translate-x-16 translate-y-10 h-40 w-64 rounded-3xl border border-[#f0b994]/20 bg-white/[0.05] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-[1100ms] ease-out ${
+                  showImmersion ? "opacity-100 translate-x-16" : "opacity-0 translate-x-24"
+                }`}
+              />
+            </div>
+          )}
         </>
       )}
 
@@ -431,7 +444,7 @@ export function CinematicLaunch({
               : ""
           } ${showIdentity ? "scale-100 opacity-100" : "scale-75 opacity-0"}`}
         >
-          {isGlass && (
+          {(isGlass || isCinematic) && (
             <div
               aria-hidden="true"
               className={`absolute inset-0 rounded-full bg-[#F0B994]/25 blur-xl transition-opacity duration-1000 ${
@@ -443,7 +456,11 @@ export function CinematicLaunch({
         </div>
 
         <h1
-          className={`font-display mt-4 max-w-full px-4 text-[64px] leading-[1.05] font-bold tracking-[-0.03em] text-[var(--text-primary)] transition-all duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[82px] lg:text-[96px] ${
+          className={`${
+            isCinematic
+              ? "font-script font-normal tracking-[0.015em]"
+              : "font-display font-bold tracking-[-0.03em]"
+          } mt-4 max-w-full px-4 text-[64px] leading-[1.05] text-[var(--text-primary)] transition-all duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[82px] lg:text-[96px] ${
             showIdentity
               ? "translate-y-0 opacity-100"
               : "translate-y-2 opacity-0"

@@ -32,8 +32,16 @@ const THEME_OPTIONS: Array<{
     id: "neumorphism",
     name: "Neumorphism",
     description: "Tactile, sculptural dark surfaces with raised and inset directional lighting.",
-    previewBg: "#19181b",
-    previewCard: "linear-gradient(145deg, #222126, #171619)",
+    previewBg: "#232329",
+    previewCard: "linear-gradient(145deg, #27272e, #1f1f25)",
+    previewAccent: "#f0b994",
+  },
+  {
+    id: "cinematic",
+    name: "Cinematic",
+    description: "Restored warm dark editorial stage with artwork lighting and signature script.",
+    previewBg: "radial-gradient(circle at 60% 28%, rgba(240,185,148,0.20), #0b0908 75%)",
+    previewCard: "#120f0e",
     previewAccent: "#f0b994",
   },
 ];
@@ -112,7 +120,7 @@ export function SettingsPage() {
           </p>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {THEME_OPTIONS.map((opt) => {
             const selected = theme === opt.id;
             return (

@@ -18,20 +18,33 @@ export type NavPage =
   | "lyrics"
   | "settings";
 
-export type ThemeMode = "material-dark" | "glassmorphism" | "neumorphism";
+export type ThemeMode =
+  | "material-dark"
+  | "glassmorphism"
+  | "neumorphism"
+  | "cinematic";
 
 const THEME_STORAGE_KEY = "overtune:theme";
+
+function isThemeMode(value: string | null): value is ThemeMode {
+  return (
+    value === "material-dark" ||
+    value === "glassmorphism" ||
+    value === "neumorphism" ||
+    value === "cinematic"
+  );
+}
 
 export function loadSavedTheme(): ThemeMode {
   try {
     if (typeof window === "undefined") return "material-dark";
     const param = new URLSearchParams(window.location.search).get("theme");
-    if (param === "material-dark" || param === "glassmorphism" || param === "neumorphism") {
+    if (isThemeMode(param)) {
       return param;
     }
     if (!window.localStorage) return "material-dark";
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === "material-dark" || raw === "glassmorphism" || raw === "neumorphism") {
+    if (isThemeMode(raw)) {
       return raw;
     }
     return "material-dark";

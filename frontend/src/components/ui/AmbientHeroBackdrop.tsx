@@ -28,7 +28,7 @@ export function AmbientHeroBackdrop({
   });
 
   useEffect(() => {
-    if (theme !== "glassmorphism") return;
+    if (theme !== "glassmorphism" && theme !== "cinematic") return;
     let cancelled = false;
     void extractArtworkPalette(art, accentColor).then((next) => {
       if (!cancelled) setPalette(next);
@@ -38,7 +38,7 @@ export function AmbientHeroBackdrop({
     };
   }, [art, accentColor, theme]);
 
-  if (theme !== "glassmorphism") {
+  if (theme !== "glassmorphism" && theme !== "cinematic") {
     return null;
   }
 
