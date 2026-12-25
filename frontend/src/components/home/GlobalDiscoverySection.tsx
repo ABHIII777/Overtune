@@ -83,7 +83,7 @@ export function GlobalDiscoverySection({
               aria-label="Filter by genre or culture"
               value={genre}
               onChange={(e) => setGenre(e.target.value)}
-              className="rounded-full border border-white/[0.08] bg-[#121212] px-3 py-1 text-[11.5px] font-medium text-[#D8D0CA] outline-none transition hover:border-[#F0B994]/35 focus:border-[#F0B994]/50"
+              className="ot-btn-surface rounded-full px-3 py-1 text-[11.5px] font-medium text-[#D8D0CA] outline-none transition focus:border-[#F0B994]/50"
             >
               {genres.map((g) => (
                 <option key={g.id} value={g.id} className="bg-[#120F0E]">
@@ -101,7 +101,7 @@ export function GlobalDiscoverySection({
                 setMood("all");
                 setGenre("all");
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#121212] px-2.5 py-1 text-[11px] text-[#A39891] transition hover:border-[#F0B994]/35 hover:text-[#F5EDE7]"
+              className="ot-btn-surface inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-[#A39891] transition hover:text-[#F5EDE7]"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
@@ -127,7 +127,7 @@ export function GlobalDiscoverySection({
                 className={`shrink-0 rounded-full border px-3 py-1 text-[11.5px] font-medium transition ${
                   active
                     ? "border-[#F0B994]/50 bg-[#F0B994]/15 text-[#F0B994]"
-                    : "border-white/[0.07] bg-[#121212] text-[#9E948E] hover:border-white/[0.14] hover:text-[#F5EDE7]"
+                    : "ot-btn-surface text-[#9E948E] hover:text-[#F5EDE7]"
                 }`}
               >
                 {lang.label}
@@ -170,12 +170,12 @@ export function GlobalDiscoverySection({
           {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="aspect-square animate-pulse rounded-[12px] bg-[#121212]"
+              className="ot-card aspect-square animate-pulse rounded-[var(--ot-radius-card)]"
             />
           ))}
         </div>
       ) : isError ? (
-        <div className="flex items-center justify-between rounded-[12px] border border-white/[0.06] bg-[#121212] px-5 py-4 text-xs text-[#A39891]">
+        <div className="ot-card flex items-center justify-between rounded-[var(--ot-radius-card)] px-5 py-4 text-xs text-[#A39891]">
           <span>Unable to load global discovery playlists right now.</span>
           <button
             type="button"
@@ -186,7 +186,7 @@ export function GlobalDiscoverySection({
           </button>
         </div>
       ) : collections.length === 0 ? (
-        <div className="rounded-[12px] border border-white/[0.06] bg-[#121212] px-6 py-8 text-center">
+        <div className="ot-card rounded-[var(--ot-radius-card)] px-6 py-8 text-center">
           <p className="text-sm font-medium text-[#F5EDE7]">
             No playlists found for this combination
           </p>
@@ -223,7 +223,7 @@ export function GlobalDiscoverySection({
                       navigate("playlist", col.id);
                     }
                   }}
-                  className="group relative flex cursor-pointer flex-col overflow-hidden rounded-[12px] bg-[#121212] ring-1 ring-white/[0.06] transition duration-300 hover:-translate-y-0.5 hover:ring-[#F0B994]/35"
+                  className="ot-card group relative flex cursor-pointer flex-col overflow-hidden rounded-[var(--ot-radius-card)] transition duration-300 hover:-translate-y-0.5"
                 >
                   <div className="relative aspect-square w-full overflow-hidden bg-black">
                     {art ? (

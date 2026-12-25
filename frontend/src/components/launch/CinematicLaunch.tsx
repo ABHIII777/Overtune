@@ -443,7 +443,7 @@ export function CinematicLaunch({
         </div>
 
         <h1
-          className={`font-script mt-4 max-w-full px-4 text-[64px] leading-[1.05] font-normal tracking-[0.015em] text-[#F5EDE7] transition-all duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[82px] lg:text-[96px] ${
+          className={`font-display mt-4 max-w-full px-4 text-[64px] leading-[1.05] font-bold tracking-[-0.03em] text-[var(--text-primary)] transition-all duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[82px] lg:text-[96px] ${
             showIdentity
               ? "translate-y-0 opacity-100"
               : "translate-y-2 opacity-0"
