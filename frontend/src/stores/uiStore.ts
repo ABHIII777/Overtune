@@ -18,7 +18,44 @@ export type NavPage =
   | "lyrics"
   | "settings";
 
-export type ThemeMode = "dark" | "light" | "system";
+export type ThemeMode = "material-dark" | "glassmorphism" | "neumorphism";
+
+const THEME_STORAGE_KEY = "overtune:theme";
+
+export function loadSavedTheme(): ThemeMode {
+  try {
+    if (typeof window === "undefined") return "material-dark";
+    const param = new URLSearchParams(window.location.search).get("theme");
+    if (param === "material-dark" || param === "glassmorphism" || param === "neumorphism") {
+      return param;
+    }
+    if (!window.localStorage) return "material-dark";
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === "material-dark" || raw === "glassmorphism" || raw === "neumorphism") {
+      return raw;
+    }
+    return "material-dark";
+  } catch {
+    return "material-dark";
+  }
+}
+
+export function saveTheme(theme: ThemeMode) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function applyThemeToDocument(theme: ThemeMode) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.classList.remove("light");
+  root.classList.add("dark");
+  root.setAttribute("data-theme", theme);
+}
 
 interface NavEntry {
   page: NavPage;
@@ -79,7 +116,7 @@ export const useUIStore = create<UIState>((set) => ({
   selectedId: null,
   searchQuery: "",
   recentSearches: loadRecentSearches(),
-  theme: "dark",
+  theme: loadSavedTheme(),
   history: [{ page: "home", selectedId: null }],
   historyIndex: 0,
   navigate: (page, id = null) =>
@@ -145,5 +182,9 @@ export const useUIStore = create<UIState>((set) => ({
     saveRecentSearches([]);
     set({ recentSearches: [] });
   },
-  setTheme: (theme) => set({ theme }),
+  setTheme: (theme) => {
+    saveTheme(theme);
+    applyThemeToDocument(theme);
+    set({ theme });
+  },
 }));

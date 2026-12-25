@@ -1,12 +1,41 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { overtuneClient, type FlowSettings } from "../services/overtuneClient";
 import { useUIStore, type ThemeMode } from "../stores/uiStore";
 
-const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
-  { id: "dark", label: "Dark" },
-  { id: "light", label: "Light" },
-  { id: "system", label: "System" },
+const THEME_OPTIONS: Array<{
+  id: ThemeMode;
+  name: string;
+  description: string;
+  previewBg: string;
+  previewCard: string;
+  previewAccent: string;
+}> = [
+  {
+    id: "material-dark",
+    name: "Material Dark",
+    description: "Clean plain-dark surfaces with crisp tonal elevation and minimal distraction.",
+    previewBg: "#0e0e10",
+    previewCard: "#1e1e23",
+    previewAccent: "#f0b994",
+  },
+  {
+    id: "glassmorphism",
+    name: "Glassmorphism",
+    description: "Atmospheric frosted glass layers, luminous borders, and subtle ambient depth.",
+    previewBg: "radial-gradient(circle at 25% 20%, rgba(240,185,148,0.22), #08070a 75%)",
+    previewCard: "rgba(255,255,255,0.10)",
+    previewAccent: "#f9d1b4",
+  },
+  {
+    id: "neumorphism",
+    name: "Neumorphism",
+    description: "Tactile, sculptural dark surfaces with raised and inset directional lighting.",
+    previewBg: "#19181b",
+    previewCard: "linear-gradient(145deg, #222126, #171619)",
+    previewAccent: "#f0b994",
+  },
 ];
 
 export function SettingsPage() {
@@ -73,35 +102,83 @@ export function SettingsPage() {
       </div>
 
       {/* Appearance */}
-      <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-sm font-medium">Appearance</h2>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              Dark-first interface with optional light and system theme support.
-            </p>
-          </div>
-          <div className="inline-flex rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
-            {THEME_OPTIONS.map((opt) => (
+      <div className="ot-card rounded-xl p-5">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-sm font-semibold text-[var(--ot-text-primary)]">
+            Appearance
+          </h2>
+          <p className="text-xs text-[var(--ot-text-secondary)]">
+            Choose your visual design language. Switches instantly and sets the startup intro for your next launch.
+          </p>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {THEME_OPTIONS.map((opt) => {
+            const selected = theme === opt.id;
+            return (
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => setTheme(opt.id)}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                  theme === opt.id
-                    ? "bg-white/15 text-white"
-                    : "text-zinc-400 hover:text-zinc-200"
+                className={`group flex flex-col rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ot-accent)] ${
+                  selected
+                    ? "border-[var(--ot-accent)] bg-[var(--accent-active-bg)]"
+                    : "border-[var(--ot-border)] bg-[var(--ot-surface-secondary)]/60 hover:border-[var(--ot-accent)]/45"
                 }`}
               >
-                {opt.label}
+                <div
+                  className="relative mb-3 flex h-16 w-full items-center justify-between overflow-hidden rounded-lg border border-white/[0.08] px-3"
+                  style={{ background: opt.previewBg }}
+                >
+                  <div
+                    className="h-9 w-16 rounded-md border border-white/[0.12]"
+                    style={{
+                      background: opt.previewCard,
+                      boxShadow:
+                        opt.id === "neumorphism"
+                          ? "4px 4px 8px #0c0b0e, -3px -3px 6px #28272c"
+                          : opt.id === "glassmorphism"
+                            ? "inset 0 1px 0 rgba(255,255,255,0.22)"
+                            : "0 2px 8px rgba(0,0,0,0.4)",
+                      backdropFilter:
+                        opt.id === "glassmorphism" ? "blur(8px)" : undefined,
+                    }}
+                  />
+                  <span
+                    className="h-5 w-5 rounded-full"
+                    style={{
+                      backgroundColor: opt.previewAccent,
+                      boxShadow:
+                        opt.id === "neumorphism"
+                          ? "3px 3px 6px #0c0b0e, -2px -2px 5px #28272c"
+                          : "none",
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--ot-text-primary)]">
+                    {opt.name}
+                  </span>
+                  {selected && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ot-accent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ot-accent-fg)]">
+                      <Check className="h-2.5 w-2.5" />
+                      Active
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--ot-text-secondary)]">
+                  {opt.description}
+                </p>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </div>
 
       {/* Flow — Intelligent Transitions */}
-      <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+      <div className="ot-card space-y-4 rounded-xl p-5">
         <div>
           <h2 className="text-sm font-medium">Flow — Intelligent Transitions</h2>
           <p className="mt-0.5 text-xs text-zinc-500">

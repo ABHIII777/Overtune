@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SparkleIcon } from "../ui/SparkleIcon";
+import { useUIStore, type ThemeMode } from "../../stores/uiStore";
 
 interface CinematicLaunchProps {
   /** Whether the underlying application shell and initial data are ready. */
   isAppReady: boolean;
+  /** Optional explicit theme override (defaults to persisted launch theme). */
+  theme?: ThemeMode;
   /** Called once the exit transition has finished and the overlay can unmount. */
   onComplete: () => void;
 }
@@ -68,8 +71,12 @@ function easeInOutSine(t: number): number {
  */
 export function CinematicLaunch({
   isAppReady,
+  theme: themeProp,
   onComplete,
 }: CinematicLaunchProps) {
+  const storeTheme = useUIStore((s) => s.theme);
+  // Capture launch theme at mount so live theme changes never swap an active intro.
+  const [launchTheme] = useState<ThemeMode>(themeProp ?? storeTheme);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readyRef = useRef(isAppReady);
   readyRef.current = isAppReady;
@@ -153,15 +160,34 @@ export function CinematicLaunch({
     }
   }, [phase, isAppReady, triggerExit]);
 
-  // Full 60fps Canvas choreography for atmospheric lighting, particles, and harmonic waves.
+  // Shared 3500ms phase progression across all three theme-specific intros.
   useEffect(() => {
     if (prefersReducedMotion) return;
+    const tIdentity = window.setTimeout(() => setPhase("identity"), AWAKENING_MS);
+    const tImmersion = window.setTimeout(() => setPhase("immersion"), IDENTITY_MS);
+    const tExit = window.setTimeout(() => {
+      if (readyRef.current) {
+        triggerExit();
+      } else {
+        setPhase("holding");
+      }
+    }, IMMERSION_MS);
+    return () => {
+      window.clearTimeout(tIdentity);
+      window.clearTimeout(tImmersion);
+      window.clearTimeout(tExit);
+    };
+  }, [prefersReducedMotion, triggerExit]);
+
+  // 60fps Canvas choreography (used only by Glassmorphism atmospheric intro).
+  useEffect(() => {
+    if (prefersReducedMotion || launchTheme !== "glassmorphism") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const particles = createParticles(52);
+    const particles = createParticles(42);
     let width = window.innerWidth;
     let height = window.innerHeight;
     let rafId = 0;
@@ -313,50 +339,107 @@ export function CinematicLaunch({
   const showImmersion = phase === "immersion" || phase === "holding";
   const isExiting = phase === "exiting";
 
+  const isMaterial = launchTheme === "material-dark";
+  const isGlass = launchTheme === "glassmorphism";
+  const isNeu = launchTheme === "neumorphism";
+
+  const rootBgClass = isNeu
+    ? "bg-[#19181b]"
+    : isMaterial
+      ? "bg-[#0e0e10]"
+      : "bg-[#08070a]";
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Overtune launch sequence"
       data-phase={phase}
-      className={`fixed inset-0 z-[100] flex select-none items-center justify-center overflow-hidden bg-[#080605] transition-all duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      data-launch-theme={launchTheme}
+      className={`fixed inset-0 z-[100] flex select-none items-center justify-center overflow-hidden ${rootBgClass} transition-all duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isExiting
           ? "pointer-events-none scale-[1.03] opacity-0 blur-[6px]"
           : "opacity-100"
       }`}
     >
-      {/* Subtle atmospheric vignette */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(240,185,148,0.06)_0%,rgba(11,9,8,0.85)_55%,#050404_100%)]"
-      />
+      {/* Theme 1: Material Dark — minimal tonal elevation & geometric hairline */}
+      {isMaterial && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div
+            className={`h-[1px] w-[min(520px,78vw)] bg-gradient-to-r from-transparent via-[#f0b994]/45 to-transparent transition-all duration-[900ms] ease-out ${
+              phase === "awakening" ? "scale-x-0 opacity-0" : "scale-x-100 opacity-100"
+            }`}
+          />
+          <div
+            className={`absolute h-[260px] w-[min(460px,82vw)] rounded-2xl border border-white/[0.08] bg-[#18181c] shadow-[0_24px_60px_rgba(0,0,0,0.55)] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              showIdentity ? "scale-100 opacity-100" : "scale-95 opacity-0"
+            }`}
+          />
+        </div>
+      )}
 
-      {/* GPU-accelerated 2D canvas for particles, bloom, and harmonic waves */}
-      {!prefersReducedMotion && (
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full"
-        />
+      {/* Theme 2: Glassmorphism — atmospheric blooms, floating frosted planes & canvas */}
+      {isGlass && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_420px_at_30%_28%,rgba(240,185,148,0.14),transparent_65%),radial-gradient(560px_440px_at_72%_68%,rgba(124,96,152,0.14),transparent_68%)]"
+          />
+          {!prefersReducedMotion && (
+            <canvas
+              ref={canvasRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+          )}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div
+              className={`absolute -translate-x-16 -translate-y-10 h-44 w-72 rounded-3xl border border-white/[0.14] bg-white/[0.04] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-[1100ms] ease-out ${
+                showIdentity ? "opacity-100 translate-x-[-4rem]" : "opacity-0 -translate-x-24"
+              }`}
+            />
+            <div
+              className={`absolute translate-x-16 translate-y-10 h-40 w-64 rounded-3xl border border-[#f0b994]/20 bg-white/[0.05] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-[1100ms] ease-out ${
+                showImmersion ? "opacity-100 translate-x-16" : "opacity-0 translate-x-24"
+              }`}
+            />
+          </div>
+        </>
+      )}
+
+      {/* Theme 3: Neumorphism — tactile extruded surface & inset ring */}
+      {isNeu && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div
+            className={`flex h-[280px] w-[min(440px,84vw)] items-center justify-center rounded-[32px] bg-gradient-to-br from-[#201f24] to-[#171619] transition-all duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              showIdentity
+                ? "opacity-100 shadow-[14px_14px_30px_#0c0b0e,-12px_-12px_26px_#26252a]"
+                : "opacity-0 shadow-none"
+            }`}
+          />
+        </div>
       )}
 
       {/* Center Brand Identity Reveal */}
       <div className="relative z-10 flex flex-col items-center px-6 text-center">
         <div
-          className={`relative flex h-16 w-16 items-center justify-center transition-all duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            showIdentity
-              ? "scale-100 opacity-100"
-              : "scale-75 opacity-0"
-          }`}
+          className={`relative flex h-16 w-16 items-center justify-center rounded-2xl transition-all duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isNeu
+              ? showImmersion
+                ? "bg-[#19181b] shadow-[inset_4px_4px_9px_#0e0d10,inset_-3px_-3px_8px_#26252a]"
+                : "bg-[#1d1c20] shadow-[6px_6px_14px_#0e0d10,-5px_-5px_12px_#26252a]"
+              : ""
+          } ${showIdentity ? "scale-100 opacity-100" : "scale-75 opacity-0"}`}
         >
-          {/* Soft halo behind the four-point sparkle */}
-          <div
-            aria-hidden="true"
-            className={`absolute inset-0 rounded-full bg-[#F0B994]/20 blur-xl transition-opacity duration-1000 ${
-              showImmersion ? "opacity-100" : "opacity-60"
-            }`}
-          />
-          <SparkleIcon className="relative h-9 w-9 text-[#F0B994] drop-shadow-[0_0_18px_rgba(240,185,148,0.45)]" />
+          {isGlass && (
+            <div
+              aria-hidden="true"
+              className={`absolute inset-0 rounded-full bg-[#F0B994]/25 blur-xl transition-opacity duration-1000 ${
+                showImmersion ? "opacity-100" : "opacity-60"
+              }`}
+            />
+          )}
+          <SparkleIcon className="relative h-9 w-9 text-[#F0B994] drop-shadow-[0_0_14px_rgba(240,185,148,0.4)]" />
         </div>
 
         <h1

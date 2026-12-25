@@ -281,14 +281,14 @@ export function HomePage() {
                   aria-label="More options"
                   aria-expanded={moreOpen}
                   aria-haspopup="menu"
-                  className="flex h-[47px] w-[47px] items-center justify-center rounded-full border border-[var(--border-strong)] text-[#948B86] transition hover:border-[#F0B994]/50 hover:text-[var(--accent-primary)] active:scale-[0.97]"
+                  className="ot-btn-surface flex h-[47px] w-[47px] items-center justify-center rounded-full text-[#B4A8A0] transition hover:border-[#F0B994]/50 hover:text-[var(--accent-primary)] active:scale-[0.97]"
                 >
                   <MoreHorizontal strokeWidth={1.5} className="h-[19px] w-[19px]" />
                 </button>
                 {moreOpen && (
                   <div
                     role="menu"
-                    className="m-anim-in absolute bottom-[55px] left-0 z-40 w-[186px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)]"
+                    className="m-anim-in ot-popover absolute bottom-[55px] left-0 z-40 w-[186px] rounded-[12px] p-1.5"
                   >
                     <button
                       type="button"
@@ -391,7 +391,7 @@ export function HomePage() {
                       navigate("playlist", playlist.id);
                     }
                   }}
-                  className="m-card group relative flex cursor-pointer flex-col overflow-hidden rounded-[12px] bg-[#121212] ring-1 ring-white/[0.06] transition duration-300 hover:ring-[#F0B994]/30"
+                  className="m-card ot-card group relative flex cursor-pointer flex-col overflow-hidden rounded-[12px] hover:ring-1 hover:ring-[#F0B994]/35"
                 >
                   <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
                     {art ? (
@@ -406,7 +406,7 @@ export function HomePage() {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-end justify-between gap-[8px] bg-[#121212] px-[14px] py-[10px]">
+                  <div className="flex items-end justify-between gap-[8px] px-[14px] py-[10px]">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[14px] leading-[18px] font-semibold text-[#F5EDE7]">
                         {playlist.title}
