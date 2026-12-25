@@ -312,9 +312,8 @@ html.light .m-vinyl-arc {
 }
 
 .m-hero-content {
+  min-height: 322px;
   height: 322px;
-  max-height: 322px;
-  overflow: hidden;
 }
 
 .m-hero-cover {
@@ -453,8 +452,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    height: 280px;
-    max-height: 280px;
+    min-height: 280px;
+    height: auto;
   }
 
   .m-player-grid {
@@ -512,8 +511,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    height: 236px;
-    max-height: 236px;
+    min-height: 236px;
+    height: auto;
   }
 
   .m-vinyl-arc {
@@ -590,8 +589,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    height: 210px;
-    max-height: 210px;
+    min-height: 210px;
+    height: auto;
   }
 
   .m-player-grid {
@@ -636,8 +635,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    height: 176px;
-    max-height: 176px;
+    min-height: 176px;
+    height: auto;
   }
 
   .m-hero-cover {
@@ -648,6 +647,7 @@ html.light .m-vinyl-arc {
 
   .m-hero-title {
     font-size: calc(var(--ot-hero-title-size, 62px) * 0.52);
+    -webkit-line-clamp: 1;
   }
 
   .m-hero-artist {
