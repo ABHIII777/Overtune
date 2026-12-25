@@ -12,3 +12,6 @@ build/ios/xcode/overlay.json
 build/ios/xcode/gen/
 build/android/overlay.json
 build/android/gen/
+.env
+.env.local
+.env.*.local
