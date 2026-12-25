@@ -200,7 +200,7 @@ export function HomePage() {
             </div>
 
             <div className="shrink-0 space-y-2">
-              <div className="m-hero-artist block max-w-full">
+              <div className="m-hero-artist min-w-0 max-w-full">
                 <ArtistCredits
                   artists={heroTrack.artists}
                   fallbackName={heroTrack.artistName}
