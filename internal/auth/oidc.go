@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,8 +70,52 @@ func GenerateRandomToken(numBytes int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
+var dotEnvOnce sync.Once
+
+// LoadDotEnv loads key=value pairs from .env (cwd or executable directory)
+// without overwriting variables already set in the process environment.
+func LoadDotEnv() {
+	dotEnvOnce.Do(func() {
+		candidates := []string{".env"}
+		if exe, err := os.Executable(); err == nil {
+			dir := filepath.Dir(exe)
+			candidates = append(candidates,
+				filepath.Join(dir, ".env"),
+				filepath.Join(dir, "..", "..", "..", ".env"),
+			)
+		}
+		for _, p := range candidates {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			for _, line := range strings.Split(string(data), "\n") {
+				line = strings.TrimSpace(line)
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
+				line = strings.TrimPrefix(line, "export ")
+				idx := strings.IndexByte(line, '=')
+				if idx <= 0 {
+					continue
+				}
+				key := strings.TrimSpace(line[:idx])
+				val := strings.TrimSpace(line[idx+1:])
+				if len(val) >= 2 && ((val[0] == '"' && val[len(val)-1] == '"') || (val[0] == '\'' && val[len(val)-1] == '\'')) {
+					val = val[1 : len(val)-1]
+				}
+				if key != "" && os.Getenv(key) == "" {
+					_ = os.Setenv(key, val)
+				}
+			}
+			break
+		}
+	})
+}
+
 // ResolveGoogleClientID returns the configured OAuth Desktop Client ID (env takes precedence).
 func ResolveGoogleClientID() string {
+	LoadDotEnv()
 	if v := strings.TrimSpace(os.Getenv("OVERTUNE_GOOGLE_CLIENT_ID")); v != "" {
 		return v
 	}
@@ -81,6 +126,7 @@ func ResolveGoogleClientID() string {
 // OVERTUNE_GOOGLE_CLIENT_SECRET (never hardcoded in source). Google's Desktop/Web
 // token endpoint requires this parameter when a client secret is attached to the client.
 func ResolveGoogleClientSecret() string {
+	LoadDotEnv()
 	return strings.TrimSpace(os.Getenv("OVERTUNE_GOOGLE_CLIENT_SECRET"))
 }
 
