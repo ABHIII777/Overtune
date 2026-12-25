@@ -1275,12 +1275,12 @@ func (c *Controller) startEngineAsync(
 		}
 		if stream.DurationMs > 0 {
 			c.mu.Lock()
-			if c.playSeq.Load() == seq && c.state.DurationMs == 0 {
+			if c.playSeq.Load() == seq && c.state.DurationMs != stream.DurationMs {
 				c.state.DurationMs = stream.DurationMs
-				if c.state.CurrentTrack != nil && c.state.CurrentTrack.DurationMs == 0 {
+				if c.state.CurrentTrack != nil {
 					c.state.CurrentTrack.DurationMs = stream.DurationMs
 				}
-				if c.state.QueueIndex >= 0 && c.state.QueueIndex < len(c.state.Queue) && c.state.Queue[c.state.QueueIndex].DurationMs == 0 {
+				if c.state.QueueIndex >= 0 && c.state.QueueIndex < len(c.state.Queue) {
 					c.state.Queue[c.state.QueueIndex].DurationMs = stream.DurationMs
 				}
 				snap := c.snapshotLocked()
