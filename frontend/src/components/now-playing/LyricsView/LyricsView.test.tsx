@@ -129,8 +129,14 @@ describe("LyricsView", () => {
     });
 
     expect(screen.getByText("Hello")).toHaveAttribute("data-word-state", "sung");
-    expect(screen.getByText("world")).toHaveAttribute("data-word-state", "active");
+    const activeWord = document.querySelector('[data-word-state="active"]');
+    expect(activeWord).not.toBeNull();
+    expect(activeWord?.textContent).toContain("world");
+    expect(activeWord).toHaveAttribute("data-word-progress");
     expect(screen.getByText("tonight")).toHaveAttribute("data-word-state", "upcoming");
+
+    const viewport = screen.getByTestId("lyrics-viewport");
+    expect(viewport).toHaveAttribute("data-max-visible-lines", "17");
 
     const secondBtn = screen.getByRole("button", { name: "Second line" });
     expect(secondBtn).toHaveAttribute("data-synced-mode", "line");
