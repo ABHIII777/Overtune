@@ -30,9 +30,13 @@ import (
 	"overtune/internal/storage"
 	"overtune/internal/storage/repositories"
 	"overtune/internal/transition"
+	"overtune/internal/updater"
 )
 
 const keychainCookieAccount = "youtube_music_cookie"
+
+// AppVersion is the running Overtune version (overridable at release build time via -ldflags).
+var AppVersion = "0.1.0"
 
 // AppInfo describes the running application metadata and subsystem readiness.
 type AppInfo struct {
@@ -64,16 +68,26 @@ type Service struct {
 	smartQueue *recommendations.SmartQueue
 	discovery  *discovery.Service
 	auth       *auth.Service
+	updater    *updater.Service
 
 	streamMu        sync.Mutex
 	streamCache     map[string]catalog.MediaSource
 	fullStreamCache map[string]catalog.MediaSource
 	folderPicker    func() (string, error)
+	updateListener  func(updater.UpdateStatus)
 }
 
 // SetFolderPicker registers a native OS directory picker callback.
 func (s *Service) SetFolderPicker(fn func() (string, error)) {
 	s.folderPicker = fn
+}
+
+// SetUpdateCallbacks registers update status and app-quit callbacks for the self-updater.
+func (s *Service) SetUpdateCallbacks(onStatus func(updater.UpdateStatus), onQuit func()) {
+	s.updateListener = onStatus
+	if s.updater != nil {
+		s.updater.SetQuitHandler(onQuit)
+	}
 }
 
 // NewService constructs the production application service, launching the Kotlin
@@ -180,6 +194,14 @@ func newServiceWithDeps(
 		streamCache:     make(map[string]catalog.MediaSource),
 		fullStreamCache: make(map[string]catalog.MediaSource),
 	}
+	svc.updater = updater.NewService(updater.Config{
+		CurrentVersion: AppVersion,
+		OnStatus: func(st updater.UpdateStatus) {
+			if svc.updateListener != nil {
+				svc.updateListener(st)
+			}
+		},
+	})
 
 	var recRepo *recommendations.Repository
 	if db != nil {
@@ -627,13 +649,41 @@ func (s *Service) GetAppInfo() AppInfo {
 	}
 	return AppInfo{
 		Name:             "Overtune",
-		Version:          "0.1.0",
+		Version:          AppVersion,
 		Phase:            "Production",
 		CatalogSource:    source,
 		AudioEngineReady: s.playback.State().AudioEngineReady,
 		StreamingReady:   s.catalog != nil,
 		DBError:          s.dbErr,
 	}
+}
+
+func (s *Service) GetUpdateStatus() updater.UpdateStatus {
+	if s.updater == nil {
+		return updater.UpdateStatus{Phase: updater.PhaseIdle, CurrentVersion: AppVersion}
+	}
+	return s.updater.Status()
+}
+
+func (s *Service) CheckForUpdates(ctx context.Context, force bool) updater.UpdateStatus {
+	if s.updater == nil {
+		return updater.UpdateStatus{Phase: updater.PhaseIdle, CurrentVersion: AppVersion}
+	}
+	return s.updater.CheckForUpdates(ctx, force)
+}
+
+func (s *Service) DownloadUpdate(ctx context.Context) (updater.UpdateStatus, error) {
+	if s.updater == nil {
+		return updater.UpdateStatus{Phase: updater.PhaseIdle, CurrentVersion: AppVersion}, errors.New("updater unavailable")
+	}
+	return s.updater.DownloadUpdate(ctx)
+}
+
+func (s *Service) InstallStagedUpdate() error {
+	if s.updater == nil {
+		return errors.New("updater unavailable")
+	}
+	return s.updater.InstallStagedUpdate()
 }
 
 func (s *Service) GetHome(ctx context.Context) (catalog.HomeFeed, error) {

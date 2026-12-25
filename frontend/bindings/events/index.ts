@@ -18,3 +18,8 @@ export const AudioLevels = "audio:levels";
  */
 export const PlaybackState = "playback:state";
 
+/**
+ * Name of the custom event "updater:status".
+ */
+export const UpdaterStatus = "updater:status";
+

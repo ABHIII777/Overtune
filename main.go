@@ -14,6 +14,7 @@ import (
 	"overtune/internal/audio"
 	darwinmedia "overtune/internal/platform/darwin/media"
 	"overtune/internal/playback"
+	"overtune/internal/updater"
 )
 
 //go:embed all:frontend/dist
@@ -22,6 +23,7 @@ var assets embed.FS
 func init() {
 	application.RegisterEvent[playback.State]("playback:state")
 	application.RegisterEvent[audio.AudioLevels]("audio:levels")
+	application.RegisterEvent[updater.UpdateStatus]("updater:status")
 }
 
 func main() {
@@ -72,6 +74,17 @@ func main() {
 		},
 	})
 	wailsApp.Store(createdApp)
+
+	appService.SetUpdateCallbacks(
+		func(st updater.UpdateStatus) {
+			if a := wailsApp.Load(); a != nil {
+				a.Event.Emit("updater:status", st)
+			}
+		},
+		func() {
+			createdApp.Quit()
+		},
+	)
 
 	appService.SetFolderPicker(func() (string, error) {
 		return createdApp.Dialog.OpenFile().

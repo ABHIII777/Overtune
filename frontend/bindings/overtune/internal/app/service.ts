@@ -44,6 +44,9 @@ import * as recommendations$0 from "../recommendations/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as transition$0 from "../transition/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as updater$0 from "../updater/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -66,6 +69,10 @@ export function AddTrackToPlaylist(playlistID: string, track: catalog$0.Track): 
  */
 export function CancelGoogleSignIn(): $CancellablePromise<void> {
     return $Call.ByID(140402099);
+}
+
+export function CheckForUpdates(force: boolean): $CancellablePromise<updater$0.UpdateStatus> {
+    return $Call.ByID(2723012627, force);
 }
 
 export function ClearAudioCache(): $CancellablePromise<void> {
@@ -113,6 +120,10 @@ export function DislikeTrack(track: catalog$0.Track): $CancellablePromise<void> 
  */
 export function DismissRecommendation(track: catalog$0.Track, queueIndex: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3978909211, track, queueIndex);
+}
+
+export function DownloadUpdate(): $CancellablePromise<updater$0.UpdateStatus> {
+    return $Call.ByID(1620237853);
 }
 
 export function EnsurePaused(): $CancellablePromise<playback$0.State> {
@@ -194,8 +205,16 @@ export function GetTasteProfile(): $CancellablePromise<recommendations$0.TastePr
     return $Call.ByID(1553996552);
 }
 
+export function GetUpdateStatus(): $CancellablePromise<updater$0.UpdateStatus> {
+    return $Call.ByID(2177535795);
+}
+
 export function HandleSystemWake(): $CancellablePromise<void> {
     return $Call.ByID(1041015027);
+}
+
+export function InstallStagedUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(1157411964);
 }
 
 export function IsAlbumSaved(albumID: string): $CancellablePromise<boolean> {
@@ -346,6 +365,13 @@ export function SetStreamingAuth(cookie: string): $CancellablePromise<youtube$0.
 
 export function SetTransitionMode(mode: string): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3101577120, mode);
+}
+
+/**
+ * SetUpdateCallbacks registers update status and app-quit callbacks for the self-updater.
+ */
+export function SetUpdateCallbacks(onStatus: any, onQuit: any): $CancellablePromise<void> {
+    return $Call.ByID(2198316871, onStatus, onQuit);
 }
 
 export function SetVolume(volume: number): $CancellablePromise<playback$0.State> {

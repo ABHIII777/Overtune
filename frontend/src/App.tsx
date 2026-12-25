@@ -5,7 +5,8 @@ import { Bell, ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react"
 import { Sidebar } from "./components/navigation/Sidebar";
 import { PlayerBar } from "./components/player/PlayerBar";
 import { CinematicLaunch } from "./components/launch/CinematicLaunch";
-import { overtuneClient } from "./services/overtuneClient";
+import { overtuneClient, UpdatePhase } from "./services/overtuneClient";
+import { useUpdater } from "./hooks/useUpdater";
 import { HomePage } from "./pages/HomePage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { SearchPage } from "./pages/SearchPage";
@@ -37,6 +38,24 @@ function MainView() {
   const goForward = useUIStore((s) => s.goForward);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const { status: updateStatus, checkForUpdates, downloadUpdate, installStagedUpdate } =
+    useUpdater();
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test") return;
+    const timer = window.setTimeout(() => {
+      void checkForUpdates(false);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+    // Run once on startup; backend enforces 12-hour throttle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hasUpdateNotification =
+    updateStatus.phase === UpdatePhase.PhaseAvailable ||
+    updateStatus.phase === UpdatePhase.PhaseDownloading ||
+    updateStatus.phase === UpdatePhase.PhaseVerifying ||
+    updateStatus.phase === UpdatePhase.PhaseReady;
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -165,19 +184,69 @@ function MainView() {
                 aria-label="Notifications"
                 aria-expanded={notificationsOpen}
                 title="Notifications"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-[#A69C96] transition hover:bg-white/[0.045] hover:text-[var(--text-primary)]"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#A69C96] transition hover:bg-white/[0.045] hover:text-[var(--text-primary)]"
               >
                 <Bell strokeWidth={1.6} className="h-[24px] w-[24px]" />
+                {hasUpdateNotification && (
+                  <span
+                    aria-label="Update available"
+                    className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--accent-primary)] ring-2 ring-[var(--surface-base)]"
+                  />
+                )}
               </button>
               {notificationsOpen && (
-                <div className="m-anim-in ot-popover absolute top-[46px] right-0 z-50 w-[248px] rounded-[12px] p-4">
+                <div className="m-anim-in ot-popover absolute top-[46px] right-0 z-50 w-[280px] rounded-[12px] p-4">
                   <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
                     Notifications
                   </p>
-                  <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                    You&apos;re all caught up. New releases from artists you
-                    follow will show up here.
-                  </p>
+                  {hasUpdateNotification ? (
+                    <div className="mt-2.5 space-y-2.5">
+                      <p className="text-[12px] font-medium text-[var(--accent-primary)]">
+                        Overtune v{updateStatus.latestVersion} is available
+                      </p>
+                      <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+                        {updateStatus.phase === UpdatePhase.PhaseReady
+                          ? "Update verified and ready. Restart Overtune to finish installing."
+                          : updateStatus.phase === UpdatePhase.PhaseDownloading ||
+                              updateStatus.phase === UpdatePhase.PhaseVerifying
+                            ? `Preparing update (${updateStatus.progressPct}%)...`
+                            : "A newer stable version can be installed safely without losing your library."}
+                      </p>
+                      <div className="flex items-center gap-2 pt-0.5">
+                        {updateStatus.phase === UpdatePhase.PhaseReady ? (
+                          <button
+                            type="button"
+                            onClick={() => void installStagedUpdate()}
+                            className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--accent-foreground)] transition hover:bg-[var(--accent-strong)]"
+                          >
+                            Restart &amp; Update
+                          </button>
+                        ) : updateStatus.phase === UpdatePhase.PhaseAvailable ? (
+                          <button
+                            type="button"
+                            onClick={() => void downloadUpdate()}
+                            className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--accent-foreground)] transition hover:bg-[var(--accent-strong)]"
+                          >
+                            Download Update
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            navigate("settings");
+                          }}
+                          className="rounded-lg border border-white/[0.08] px-2.5 py-1.5 text-[11.5px] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+                        >
+                          Details
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                      You&apos;re all caught up. Stable Overtune updates and new releases will show up here.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
