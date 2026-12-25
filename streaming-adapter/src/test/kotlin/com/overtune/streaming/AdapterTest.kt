@@ -493,4 +493,16 @@ class AdapterTest {
         assertEquals("youtube-music", res.source)
         assertEquals("Line one\nLine two", res.plainLyrics)
     }
+
+    @Test
+    fun `network errors without exception message report exception type instead of unknown`() = runTest {
+        val client = InnerTubeClient(FakeTransport { _, _ -> throw java.net.ConnectException() })
+        val err = assertFailsWith<AdapterException> {
+            client.getHome()
+        }
+        assertEquals(-32001, err.code)
+        assertEquals("network", err.category)
+        assertTrue(err.retryable)
+        assertTrue(err.message.contains("ConnectException"), "unexpected message: ${err.message}")
+    }
 }
