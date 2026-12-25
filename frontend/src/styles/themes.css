@@ -482,3 +482,131 @@ html[data-theme="neumorphism"] .ot-artist-artwork {
   border-color: rgba(255, 255, 255, 0.05);
   box-shadow: 8px 8px 18px #131317, -6px -6px 14px #31313a;
 }
+
+/* ==========================================================================
+   THEME 4: CINEMATIC — Restored original Overtune warm dark editorial identity
+   ========================================================================== */
+html[data-theme="cinematic"] {
+  --ot-bg: #0b0908;
+  --ot-bg-secondary: #0e0b0a;
+  --ot-surface: #120f0e;
+  --ot-surface-secondary: #1b1411;
+  --ot-surface-elevated: #16110f;
+  --ot-surface-overlay: #16110f;
+  --ot-text-primary: #f5ede7;
+  --ot-text-secondary: #a39891;
+  --ot-text-muted: #6f6661;
+  --ot-accent: #f0b994;
+  --ot-accent-secondary: #f7c9a6;
+  --ot-accent-fg: #1a120d;
+  --ot-border: rgba(255, 235, 220, 0.12);
+  --ot-divider: rgba(255, 235, 220, 0.08);
+
+  /* Original Cinematic typography (Mrs Saint Delafield exclusive to Cinematic) */
+  --ot-font-ui: "DM Sans", "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --ot-font-display: "Cormorant Garamond", "Didot", "Bodoni MT", Georgia, "Times New Roman", serif;
+  --ot-font-editorial: "Playfair Display", "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --ot-font-artist: "Mrs Saint Delafield", "Snell Roundhand", "Bradley Hand", cursive;
+  --ot-hero-title-size: 82px;
+  --ot-hero-title-weight: 500;
+  --ot-hero-title-tracking: -0.02em;
+  --ot-hero-artist-size: 36px;
+  --ot-hero-artist-weight: 400;
+  --ot-hero-artist-tracking: 0.015em;
+
+  --ot-radius-card: 14px;
+  --ot-radius-button: 9999px;
+  --ot-radius-input: 9999px;
+  --ot-radius-player: 16px;
+  --ot-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.42);
+  --ot-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.56);
+  --ot-shadow-lg: 0 26px 70px rgba(0, 0, 0, 0.72);
+  --ot-shadow-raised: 0 20px 54px rgba(0, 0, 0, 0.65);
+  --ot-shadow-inset: inset 0 1px 0 rgba(255, 235, 220, 0.08);
+  --ot-blur-surface: 18px;
+  --ot-blur-player: 20px;
+  --ot-backdrop-blur: 18px;
+  --ot-popover-blur: 18px;
+
+  --ot-hero-bg:
+    radial-gradient(520px 300px at 54% 38%, rgba(240, 185, 148, 0.09), transparent 72%),
+    radial-gradient(420px 360px at 92% 46%, rgba(240, 185, 148, 0.06), transparent 74%),
+    rgba(18, 15, 14, 0.72);
+  --ot-sidebar-bg: #0e0b0a;
+  --ot-player-bg: linear-gradient(180deg, rgba(22, 17, 15, 0.92), rgba(14, 11, 10, 0.96));
+  --ot-card-bg: #120f0e;
+  --ot-card-hover-bg: #1b1411;
+  --ot-input-bg: rgba(255, 235, 220, 0.045);
+  --ot-popover-bg: rgba(22, 17, 15, 0.95);
+  --ot-btn-bg: rgba(255, 235, 220, 0.05);
+  --ot-btn-hover-bg: rgba(255, 235, 220, 0.1);
+  --ot-btn-shadow: none;
+  --ot-btn-active-shadow: none;
+  --ot-progress-track: rgba(255, 235, 220, 0.15);
+
+  /* Legacy variable bridge */
+  --surface-base: var(--ot-bg);
+  --surface-sidebar: var(--ot-bg-secondary);
+  --surface-elevated: var(--ot-surface-elevated);
+  --surface-card: var(--ot-surface);
+  --surface-hover: var(--ot-surface-secondary);
+  --border-subtle: var(--ot-divider);
+  --border-strong: var(--ot-border);
+  --text-primary: var(--ot-text-primary);
+  --text-secondary: var(--ot-text-secondary);
+  --text-muted: var(--ot-text-muted);
+  --accent-primary: var(--ot-accent);
+  --accent-strong: var(--ot-accent-secondary);
+  --accent-foreground: var(--ot-accent-fg);
+  --accent-active-bg: #2a1c15;
+  --font-ui: var(--ot-font-ui);
+  --font-sans: var(--ot-font-ui);
+  --font-display: var(--ot-font-display);
+  --font-editorial: var(--ot-font-editorial);
+  --font-script: var(--ot-font-artist);
+
+  /* Artist page typography — Cinematic signature script */
+  --ot-artist-title-font: "Mrs Saint Delafield", "Snell Roundhand", "Bradley Hand", cursive;
+  --ot-artist-title-size: clamp(2.85rem, 4.4vw, 4.25rem);
+  --ot-artist-title-weight: 400;
+  --ot-artist-title-tracking: 0.015em;
+  --ot-artist-title-lh: 1.08;
+}
+
+html[data-theme="cinematic"] .m-app-bg {
+  background:
+    radial-gradient(640px 420px at 56% 18%, rgba(240, 185, 148, 0.08), transparent 70%),
+    radial-gradient(520px 400px at 88% 72%, rgba(92, 54, 38, 0.14), transparent 72%),
+    #0b0908;
+}
+
+html[data-theme="cinematic"] .m-player-bg {
+  backdrop-filter: blur(20px) saturate(130%);
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 235, 220, 0.1);
+}
+
+html[data-theme="cinematic"] .m-hero-cover {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 235, 220, 0.1);
+}
+
+html[data-theme="cinematic"] .m-hero-artist {
+  padding-top: 22px;
+}
+
+html[data-theme="cinematic"] .m-vinyl-arc {
+  display: block;
+}
+
+html[data-theme="cinematic"] .m-hero-wave {
+  right: 20px;
+  bottom: 20px;
+  opacity: 0.88;
+}
+
+html[data-theme="cinematic"] .ot-artist-artwork {
+  box-shadow: 0 24px 64px -14px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 235, 220, 0.12);
+}
+
+html[data-theme="cinematic"] .ot-artist-title {
+  padding-top: 6px;
+}

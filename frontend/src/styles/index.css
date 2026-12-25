@@ -155,10 +155,10 @@
   font-family: var(--ot-font-display, var(--font-display));
 }
 
-/* Artist names follow the active theme's artist typography token. */
+/* Artist names in dense track lists stay in the active theme's UI sans for legibility. */
 .font-artist {
-  font-family: var(--ot-font-artist, var(--font-sans));
-  letter-spacing: var(--ot-hero-artist-tracking, 0);
+  font-family: var(--ot-font-ui, var(--font-sans));
+  letter-spacing: 0;
   font-style: normal;
 }
 

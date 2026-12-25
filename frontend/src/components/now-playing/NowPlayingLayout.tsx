@@ -119,8 +119,8 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
         activeTab === "lyrics" ? "h-full min-h-0" : "min-h-full"
       }`}
     >
-      {/* Artwork-driven atmospheric environment (Glassmorphism only; Material & Neumorphism use their clean theme canvas) */}
-      {theme === "glassmorphism" && (
+      {/* Artwork-driven atmospheric environment (Glassmorphism & Cinematic; Material & Neumorphism use their clean theme canvas) */}
+      {(theme === "glassmorphism" || theme === "cinematic") && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
