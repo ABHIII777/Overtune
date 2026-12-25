@@ -185,8 +185,9 @@
 
 .m-player-bg {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 42%),
-    #0f1012;
+    radial-gradient(480px 120px at 50% 0%, rgba(240, 185, 148, 0.075), transparent 72%),
+    linear-gradient(180deg, rgba(28, 22, 19, 0.96) 0%, rgba(13, 10, 9, 0.98) 100%);
+  backdrop-filter: blur(22px);
 }
 
 html.light .m-player-bg {
@@ -370,35 +371,37 @@ html.light .m-vinyl-arc {
   background: var(--border-subtle);
 }
 
-/* Player bar floats above the content inside the main column */
+/* Player bar anchors cleanly along the bottom of the main column */
 .m-player {
   position: absolute;
   left: 20px;
   right: 18px;
-  bottom: 4px;
-  height: 96px;
+  bottom: 8px;
+  height: 92px;
   z-index: 30;
   border-radius: 16px;
 }
 
 .m-player-grid {
   display: grid;
-  grid-template-columns: 270px 322px minmax(0, 1fr);
+  grid-template-columns: minmax(210px, 1fr) auto minmax(260px, 1fr);
   align-items: center;
+  gap: 24px;
   height: 100%;
-  padding-left: 28px;
-  padding-right: 41px;
+  padding-left: 22px;
+  padding-right: 22px;
 }
 
 .m-player-meta {
-  width: 79px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .m-player-transport {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 36px;
+  gap: 20px;
 }
 
 .m-player-transport>* {
@@ -406,9 +409,9 @@ html.light .m-vinyl-arc {
 }
 
 .m-player-progress {
-  width: 310px;
+  width: 240px;
   max-width: 100%;
-  min-width: 0;
+  min-width: 130px;
   height: 100%;
   align-self: stretch;
 }
@@ -417,17 +420,16 @@ html.light .m-vinyl-arc {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 14px;
   height: 100%;
   min-width: 0;
 }
 
 .m-player-volume {
-  margin-left: 39px;
   flex-shrink: 0;
 }
 
 .m-player-queue {
-  margin-left: 30px;
   flex-shrink: 0;
 }
 
@@ -467,25 +469,26 @@ html.light .m-vinyl-arc {
   }
 
   .m-player-grid {
-    grid-template-columns: 220px 300px minmax(0, 1fr);
-    padding-left: 22px;
-    padding-right: 28px;
+    grid-template-columns: minmax(190px, 1fr) auto minmax(220px, 1fr);
+    gap: 18px;
+    padding-left: 18px;
+    padding-right: 18px;
   }
 
   .m-player-progress {
-    max-width: 250px;
+    width: 200px;
   }
 
   .m-player-volume {
-    margin-left: 22px;
+    margin-left: 0;
   }
 
   .m-player-queue {
-    margin-left: 18px;
+    margin-left: 0;
   }
 
   .m-player-transport {
-    gap: 22px;
+    gap: 16px;
   }
 }
 
@@ -549,29 +552,31 @@ html.light .m-vinyl-arc {
   }
 
   .m-player-grid {
-    grid-template-columns: 186px 272px minmax(0, 1fr);
-    padding-left: 18px;
-    padding-right: 20px;
+    grid-template-columns: minmax(170px, 1fr) auto minmax(190px, 1fr);
+    gap: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   .m-player-meta {
-    width: 62px;
+    min-width: 0;
   }
 
   .m-player-progress {
-    max-width: 200px;
+    width: 170px;
+    min-width: 110px;
   }
 
   .m-player-volume {
-    margin-left: 16px;
+    margin-left: 0;
   }
 
   .m-player-queue {
-    margin-left: 14px;
+    margin-left: 0;
   }
 
   .m-player-transport {
-    gap: 18px;
+    gap: 12px;
   }
 }
 
@@ -595,26 +600,27 @@ html.light .m-vinyl-arc {
   }
 
   .m-player-grid {
-    grid-template-columns: 182px 250px minmax(0, 1fr);
+    grid-template-columns: minmax(150px, 1fr) auto minmax(170px, 1fr);
+    gap: 12px;
     padding-left: 14px;
-    padding-right: 18px;
+    padding-right: 14px;
   }
 
   .m-player-meta {
-    width: 64px;
-    margin-left: 8px;
+    min-width: 0;
   }
 
   .m-player-progress {
-    max-width: 160px;
+    width: 145px;
+    min-width: 96px;
   }
 
   .m-player-volume {
-    margin-left: 10px;
+    margin-left: 0;
   }
 
   .m-player-queue {
-    margin-left: 8px;
+    margin-left: 0;
   }
 
   .m-player-transport {
