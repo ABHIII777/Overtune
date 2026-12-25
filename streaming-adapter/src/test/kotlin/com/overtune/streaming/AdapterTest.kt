@@ -144,6 +144,29 @@ class AdapterTest {
     }
 
     @Test
+    fun `parses nested android music timed lyrics response`() = runTest {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url.contains("next") -> TransportResponse(
+                    200,
+                    """{"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{"watchNextTabbedResultsRenderer":{"tabs":[{"tabRenderer":{"endpoint":{"browseEndpoint":{"browseId":"MPLYt_456"}}}}]}}}}}"""
+                )
+                url.contains("browse") -> TransportResponse(
+                    200,
+                    """{"contents":{"elementRenderer":{"newElement":{"type":{"componentType":{"model":{"timedLyricsModel":{"lyricsData":{"sourceMessage":"Source: Musixmatch","timedLyricsData":[{"lyricLine":"First line","cueRange":{"startTimeMilliseconds":"2130","endTimeMilliseconds":"6290"}},{"lyricLine":"Second line","cueRange":{"startTimeMilliseconds":"6290","endTimeMilliseconds":"10480"}}]}}}}}}}}}"""
+                )
+                else -> TransportResponse(200, "{}")
+            }
+        }
+        val client = InnerTubeClient(transport)
+        val lyr = client.getLyrics("vid-456")
+        assertTrue(lyr.available)
+        assertTrue(lyr.syncedLrc.contains("[00:02.13]First line"))
+        assertTrue(lyr.syncedLrc.contains("[00:06.29]Second line"))
+        assertTrue(transport.calls.any { it.first.contains("browse") && it.second.contains("ANDROID_MUSIC") })
+    }
+
+    @Test
     fun `searchSuggestions and getRadio parse responses`() = runTest {
         val transport = FakeTransport { url, _ ->
             when {
