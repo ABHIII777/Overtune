@@ -91,6 +91,13 @@ html[data-theme="material-dark"] {
   --font-display: var(--ot-font-display);
   --font-editorial: var(--ot-font-display);
   --font-script: var(--ot-font-artist);
+
+  /* Artist page typography — Material Dark clean geometric sans */
+  --ot-artist-title-font: 'Figtree', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ot-artist-title-size: clamp(2.125rem, 3.2vw, 3.25rem);
+  --ot-artist-title-weight: 700;
+  --ot-artist-title-tracking: -0.028em;
+  --ot-artist-title-lh: 1.08;
 }
 
 /* ==========================================================================
@@ -188,6 +195,13 @@ html[data-theme="glassmorphism"] {
   --font-display: var(--ot-font-display);
   --font-editorial: var(--ot-font-display);
   --font-script: var(--ot-font-artist);
+
+  /* Artist page typography — Glassmorphism refined editorial serif */
+  --ot-artist-title-font: 'Cormorant Garamond', Georgia, serif;
+  --ot-artist-title-size: clamp(2.35rem, 3.6vw, 3.75rem);
+  --ot-artist-title-weight: 600;
+  --ot-artist-title-tracking: -0.02em;
+  --ot-artist-title-lh: 1.04;
 }
 
 /* ==========================================================================
@@ -269,6 +283,13 @@ html[data-theme="neumorphism"] {
   --font-display: var(--ot-font-display);
   --font-editorial: var(--ot-font-display);
   --font-script: var(--ot-font-artist);
+
+  /* Artist page typography — Neumorphism sculptural geometric sans */
+  --ot-artist-title-font: 'Figtree', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ot-artist-title-size: clamp(2rem, 3vw, 3rem);
+  --ot-artist-title-weight: 700;
+  --ot-artist-title-tracking: -0.024em;
+  --ot-artist-title-lh: 1.08;
 }
 
 /* ==========================================================================
@@ -423,4 +444,41 @@ html[data-theme="glassmorphism"] .m-hero-wave {
   right: 24px;
   bottom: 24px;
   opacity: 0.75;
+}
+
+/* Artist Page theme-specific typography, artwork framing & Player Bar clearance */
+:root {
+  --ot-player-clearance: 124px;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --ot-player-clearance: 132px;
+  }
+}
+
+.ot-artist-title {
+  font-family: var(--ot-artist-title-font, var(--ot-font-display));
+  font-size: var(--ot-artist-title-size, clamp(2.125rem, 3.2vw, 3.25rem));
+  font-weight: var(--ot-artist-title-weight, 700);
+  letter-spacing: var(--ot-artist-title-tracking, -0.025em);
+  line-height: var(--ot-artist-title-lh, 1.08);
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.ot-artist-artwork {
+  border-radius: var(--ot-radius-card, 16px);
+  border: 1px solid var(--ot-border);
+  box-shadow: var(--ot-shadow-md);
+}
+
+html[data-theme="glassmorphism"] .ot-artist-artwork {
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 244, 236, 0.2);
+}
+
+html[data-theme="neumorphism"] .ot-artist-artwork {
+  border-color: rgba(255, 255, 255, 0.05);
+  box-shadow: 8px 8px 18px #131317, -6px -6px 14px #31313a;
 }

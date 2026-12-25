@@ -111,13 +111,46 @@ interface UIState {
   setTheme: (theme: ThemeMode) => void;
 }
 
+function loadInitialRoute(): NavEntry {
+  try {
+    if (typeof window === "undefined") return { page: "home", selectedId: null };
+    const params = new URLSearchParams(window.location.search);
+    const page = params.get("page") as NavPage | null;
+    const id = params.get("id");
+    if (
+      page === "home" ||
+      page === "search" ||
+      page === "explore" ||
+      page === "library" ||
+      page === "liked" ||
+      page === "playlists" ||
+      page === "albums" ||
+      page === "artists" ||
+      page === "artist" ||
+      page === "album" ||
+      page === "playlist" ||
+      page === "now-playing" ||
+      page === "queue" ||
+      page === "lyrics" ||
+      page === "settings"
+    ) {
+      return { page, selectedId: id ?? null };
+    }
+  } catch {
+    // ignore URL errors
+  }
+  return { page: "home", selectedId: null };
+}
+
+const INITIAL_ROUTE = loadInitialRoute();
+
 export const useUIStore = create<UIState>((set) => ({
-  activePage: "home",
-  selectedId: null,
+  activePage: INITIAL_ROUTE.page,
+  selectedId: INITIAL_ROUTE.selectedId,
   searchQuery: "",
   recentSearches: loadRecentSearches(),
   theme: loadSavedTheme(),
-  history: [{ page: "home", selectedId: null }],
+  history: [INITIAL_ROUTE],
   historyIndex: 0,
   navigate: (page, id = null) =>
     set((state) => {
