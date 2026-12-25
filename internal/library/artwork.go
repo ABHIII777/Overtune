@@ -13,7 +13,7 @@ type ArtworkCache struct {
 }
 
 func NewArtworkCache(dir string) (*ArtworkCache, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	return &ArtworkCache{dir: dir}, nil
@@ -31,7 +31,7 @@ func (c *ArtworkCache) Exists(key string) bool {
 
 func (c *ArtworkCache) Put(key string, data []byte) (string, error) {
 	p := c.PathForKey(key)
-	if err := os.WriteFile(p, data, 0o644); err != nil {
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		return "", err
 	}
 	return p, nil

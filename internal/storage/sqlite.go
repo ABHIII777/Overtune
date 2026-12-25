@@ -20,7 +20,7 @@ var migrationsFS embed.FS
 // and applies all pending embedded SQL migrations.
 func OpenSQLite(dbPath string) (*sql.DB, error) {
 	if dbPath != ":memory:" {
-		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 			return nil, fmt.Errorf("create db dir: %w", err)
 		}
 	}
@@ -46,6 +46,9 @@ func OpenSQLite(dbPath string) (*sql.DB, error) {
 	if err := applyMigrations(db); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if dbPath != ":memory:" {
+		_ = os.Chmod(dbPath, 0o600)
 	}
 	return db, nil
 }

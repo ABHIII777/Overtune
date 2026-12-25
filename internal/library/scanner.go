@@ -74,6 +74,11 @@ func (s *Scanner) ScanFolderWithProgress(
 	if err != nil {
 		return ScanSummary{}, fmt.Errorf("invalid folder path: %w", err)
 	}
+	for _, blocked := range []string{"/", "/System", "/Library", "/private/etc", "/etc", "/usr", "/bin", "/sbin", "/dev"} {
+		if absRoot == blocked || (blocked != "/" && strings.HasPrefix(absRoot, blocked+"/")) {
+			return ScanSummary{}, fmt.Errorf("scanning system directory %q is not permitted", absRoot)
+		}
+	}
 	info, err := os.Stat(absRoot)
 	if err != nil {
 		return ScanSummary{}, fmt.Errorf("cannot access folder: %w", err)
