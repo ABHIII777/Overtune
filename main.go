@@ -101,8 +101,8 @@ func main() {
 		Title:     "Overtune",
 		Width:     1280,
 		Height:    800,
-		MinWidth:  960,
-		MinHeight: 620,
+		MinWidth:  760,
+		MinHeight: 560,
 		Mac: application.MacWindow{
 			InvisibleTitleBarHeight: 44,
 			Backdrop:                application.MacBackdropTranslucent,

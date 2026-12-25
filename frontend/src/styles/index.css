@@ -441,8 +441,16 @@ html.light .m-vinyl-arc {
   opacity: 0.82;
 }
 
+@media (min-width: 1600px) {
+  .m-home-inner {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
+}
+
 /* ------------------------------------------------------------------ */
-/*  Responsive — stays comfortable down to 1024px wide                 */
+/*  Responsive — Extra Large (>=1600), Large (1200-1599),              */
+/*  Standard (900-1199), Compact (<900)                                */
 /* ------------------------------------------------------------------ */
 @media (max-width: 1380px) {
   .m-hero-title {
@@ -625,6 +633,69 @@ html.light .m-vinyl-arc {
 
   .m-player-transport {
     gap: 10px;
+  }
+}
+
+@media (max-width: 899px) {
+  .m-home {
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 104px;
+  }
+
+  .m-hero {
+    height: auto;
+    min-height: 0;
+  }
+
+  .m-hero-content {
+    height: auto;
+  }
+
+  .m-hero-cover {
+    width: 176px;
+    height: 176px;
+    flex-basis: 176px;
+  }
+
+  .m-hero-title {
+    font-size: 40px;
+  }
+
+  .m-hero-artist {
+    font-size: 24px;
+  }
+
+  .m-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .m-card {
+    height: 144px;
+  }
+
+  .m-player {
+    left: 12px;
+    right: 12px;
+    bottom: 6px;
+    height: 82px;
+  }
+
+  .m-player-grid {
+    grid-template-columns: minmax(120px, 1fr) auto minmax(140px, 1fr);
+    gap: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .m-player-progress {
+    width: 112px;
+    min-width: 80px;
+  }
+
+  .m-player-transport {
+    gap: 6px;
   }
 }
 

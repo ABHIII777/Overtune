@@ -113,7 +113,7 @@ function MainView() {
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--surface-base)] text-[var(--text-primary)]">
       <Sidebar />
       <main className="m-app-bg relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="wails-drag relative z-30 flex h-[92px] w-full shrink-0 items-center justify-between pr-[52px] pl-[37px] pt-[8px]">
+        <header className="wails-drag relative z-30 flex h-[76px] w-full shrink-0 items-center justify-between gap-4 px-5 pt-[6px] min-[900px]:h-[84px] min-[900px]:px-7 min-[1200px]:h-[92px] min-[1200px]:pr-[52px] min-[1200px]:pl-[37px] min-[1200px]:pt-[8px]">
           <div className="wails-no-drag flex -translate-y-[2px] items-center gap-[10px]">
             <button
               type="button"
@@ -135,17 +135,17 @@ function MainView() {
             </button>
           </div>
 
-          <div className="wails-no-drag flex items-center gap-[27px]">
+          <div className="wails-no-drag flex min-w-0 flex-1 items-center justify-end gap-3 min-[900px]:gap-5 min-[1200px]:gap-[27px]">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 navigate("search");
               }}
-              className="relative mr-[4px] hidden sm:block"
+              className="relative min-w-0 flex-1 max-w-[220px] sm:max-w-[270px] min-[1200px]:w-[318px] min-[1200px]:max-w-none min-[1200px]:flex-none"
             >
               <Search
                 strokeWidth={1.6}
-                className="pointer-events-none absolute top-1/2 left-[18px] h-[22px] w-[22px] -translate-y-[calc(50%+1px)] text-[#817974]"
+                className="pointer-events-none absolute top-1/2 left-[16px] h-[20px] w-[20px] -translate-y-[calc(50%+1px)] text-[#817974] min-[1200px]:left-[18px] min-[1200px]:h-[22px] min-[1200px]:w-[22px]"
               />
               <input
                 type="search"
@@ -161,7 +161,7 @@ function MainView() {
                 }}
                 placeholder="Search songs, artists, playlists..."
                 aria-label="Quick search"
-                className="h-11 w-[318px] rounded-full border border-white/[0.065] bg-white/[0.028] pr-4 pb-[2px] pl-[49px] text-[13px] text-[var(--text-primary)] transition placeholder:text-[#766E69] focus:border-[var(--accent-primary)]/45 focus:bg-white/[0.04] focus:outline-none"
+                className="h-10 w-full rounded-full border border-white/[0.065] bg-white/[0.028] pr-4 pb-[2px] pl-[44px] text-[13px] text-[var(--text-primary)] transition placeholder:text-[#766E69] focus:border-[var(--accent-primary)]/45 focus:bg-white/[0.04] focus:outline-none min-[1200px]:h-11 min-[1200px]:pl-[49px]"
               />
             </form>
 
