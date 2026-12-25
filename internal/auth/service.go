@@ -8,6 +8,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -55,6 +56,10 @@ func NewService(db *sql.DB, secrets SecretStore, onUserChanged func(userID strin
 		nowFn:         time.Now,
 		onUserChanged: onUserChanged,
 		openBrowser: func(rawURL string) error {
+			u, err := url.Parse(rawURL)
+			if err != nil || u.Scheme != "https" || u.Hostname() != "accounts.google.com" {
+				return fmt.Errorf("refusing to open untrusted OAuth URL")
+			}
 			return exec.Command("open", rawURL).Start()
 		},
 	}
@@ -226,6 +231,8 @@ func (s *Service) StartGoogleLogin(ctx context.Context) (AccountStatus, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/oauth/callback", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		q := r.URL.Query()
 		if errParam := strings.TrimSpace(q.Get("error")); errParam != "" {
 			w.WriteHeader(http.StatusBadRequest)
@@ -262,7 +269,13 @@ func (s *Service) StartGoogleLogin(ctx context.Context) (AccountStatus, error) {
 		}
 	})
 
-	srv := &http.Server{Handler: mux}
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
 	go func() {
 		_ = srv.Serve(ln)
 	}()
