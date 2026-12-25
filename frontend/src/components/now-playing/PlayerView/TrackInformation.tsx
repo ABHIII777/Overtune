@@ -20,30 +20,32 @@ export function TrackInformation({ track }: TrackInformationProps) {
         </h1>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-[#A39891] lg:justify-start">
-        <ArtistCredits
-          artists={track.artists}
-          fallbackName={track.artistName}
-          fallbackId={track.artistId}
-          stopPropagation={false}
-          artistClassName="font-artist text-lg font-normal text-[#F5EDE7]/90"
-        />
+      <div className="flex min-w-0 items-center justify-center gap-x-2 overflow-hidden text-sm text-[#A39891] lg:justify-start">
+        <span className="min-w-0 truncate">
+          <ArtistCredits
+            artists={track.artists}
+            fallbackName={track.artistName}
+            fallbackId={track.artistId}
+            stopPropagation={false}
+            artistClassName="font-artist text-lg font-normal text-[#F5EDE7]/90"
+          />
+        </span>
 
         {track.albumTitle && (
           <>
-            <span aria-hidden="true" className="text-[#6F6661]">
+            <span aria-hidden="true" className="shrink-0 text-[#6F6661]">
               ·
             </span>
             {track.albumId ? (
               <button
                 type="button"
                 onClick={() => navigate("album", track.albumId)}
-                className="max-w-full truncate text-[#A39891] transition hover:text-[#F5EDE7] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
+                className="min-w-0 truncate text-[#A39891] transition hover:text-[#F5EDE7] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
               >
                 {track.albumTitle}
               </button>
             ) : (
-              <span className="max-w-full truncate text-[#A39891]">{track.albumTitle}</span>
+              <span className="min-w-0 truncate text-[#A39891]">{track.albumTitle}</span>
             )}
           </>
         )}
