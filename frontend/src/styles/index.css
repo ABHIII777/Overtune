@@ -211,6 +211,11 @@ html.light .m-vinyl-arc {
   letter-spacing: var(--ot-hero-title-tracking, -0.025em);
   color: var(--text-primary);
   overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .m-hero-artist {
@@ -307,8 +312,9 @@ html.light .m-vinyl-arc {
 }
 
 .m-hero-content {
-  min-height: 322px;
-  height: auto;
+  height: 322px;
+  max-height: 322px;
+  overflow: hidden;
 }
 
 .m-hero-cover {
@@ -447,8 +453,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    min-height: 280px;
-    height: auto;
+    height: 280px;
+    max-height: 280px;
   }
 
   .m-player-grid {
@@ -506,8 +512,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    min-height: 236px;
-    height: auto;
+    height: 236px;
+    max-height: 236px;
   }
 
   .m-vinyl-arc {
@@ -583,6 +589,11 @@ html.light .m-vinyl-arc {
     min-height: 210px;
   }
 
+  .m-hero-content {
+    height: 210px;
+    max-height: 210px;
+  }
+
   .m-player-grid {
     grid-template-columns: minmax(150px, 1fr) auto minmax(170px, 1fr);
     gap: 12px;
@@ -625,7 +636,8 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-content {
-    height: auto;
+    height: 176px;
+    max-height: 176px;
   }
 
   .m-hero-cover {
@@ -635,7 +647,7 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero-title {
-    font-size: calc(var(--ot-hero-title-size, 62px) * 0.62);
+    font-size: calc(var(--ot-hero-title-size, 62px) * 0.52);
   }
 
   .m-hero-artist {
@@ -685,6 +697,14 @@ html.light .m-vinyl-arc {
 
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 719px) {
+  .m-hero-content {
+    height: auto;
+    max-height: none;
+    overflow: visible;
   }
 }
 
