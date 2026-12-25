@@ -1177,22 +1177,27 @@ func (s *Service) GetLyrics(ctx context.Context, trackID string) lyrics.LyricsRe
 		localPath, _ = s.repo.ResolveLocalPath(ctx, trackID)
 	}
 	res := s.lyrics.GetLyrics(ctx, trackID, localPath)
-	if res.Available {
+	if res.Available && res.IsSynced {
 		return res
 	}
 	if s.yt != nil {
 		if provRes, err := s.yt.GetLyrics(ctx, trackID); err == nil && provRes.Available {
 			lines := lyrics.ParseLRC(provRes.SyncedLRC)
-			out := lyrics.LyricsResult{
-				TrackID:     trackID,
-				PlainLyrics: provRes.PlainLyrics,
-				Lines:       lines,
-				IsSynced:    len(lines) > 0,
-				Source:      provRes.Source,
-				Available:   true,
+			// Upgrade older plain-only cache entries once the provider can
+			// supply synchronized lines; keep the cached plain fallback if the
+			// provider still has no timed lyrics.
+			if len(lines) > 0 || !res.Available {
+				out := lyrics.LyricsResult{
+					TrackID:     trackID,
+					PlainLyrics: provRes.PlainLyrics,
+					Lines:       lines,
+					IsSynced:    len(lines) > 0,
+					Source:      provRes.Source,
+					Available:   true,
+				}
+				_ = s.lyrics.SaveCache(ctx, out, provRes.SyncedLRC)
+				return out
 			}
-			_ = s.lyrics.SaveCache(ctx, out, provRes.SyncedLRC)
-			return out
 		}
 	}
 	return res

@@ -39,6 +39,7 @@
 /*  Design tokens — Overtune warm dark theme                           */
 /* ------------------------------------------------------------------ */
 @layer base {
+
   :root,
   html.dark {
     --surface-base: #0b0908;
@@ -68,15 +69,24 @@
     --font-sans: var(--font-ui);
 
     /* Typography scale */
-    --text-xs: 0.6875rem;   /* 11px */
-    --text-sm: 0.8125rem;   /* 13px */
-    --text-base: 0.9375rem; /* 15px */
-    --text-lg: 1rem;        /* 16px */
-    --text-xl: 1.25rem;     /* 20px */
-    --text-2xl: 1.5rem;     /* 24px */
-    --text-3xl: 2rem;       /* 32px */
-    --text-4xl: 2.375rem;   /* 38px */
-    --text-hero: 3.25rem;   /* 52px */
+    --text-xs: 0.6875rem;
+    /* 11px */
+    --text-sm: 0.8125rem;
+    /* 13px */
+    --text-base: 0.9375rem;
+    /* 15px */
+    --text-lg: 1rem;
+    /* 16px */
+    --text-xl: 1.25rem;
+    /* 20px */
+    --text-2xl: 1.5rem;
+    /* 24px */
+    --text-3xl: 2rem;
+    /* 32px */
+    --text-4xl: 2.375rem;
+    /* 38px */
+    --text-hero: 3.25rem;
+    /* 52px */
     color-scheme: dark;
   }
 
@@ -241,10 +251,11 @@ html.light .m-vinyl-arc {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding-top: 35px;
 }
 
 .m-section-title {
-  font-size: 17px;
+  font-size: 25px;
   font-weight: 600;
   letter-spacing: -0.012em;
   line-height: 24px;
@@ -390,7 +401,7 @@ html.light .m-vinyl-arc {
   gap: 36px;
 }
 
-.m-player-transport > * {
+.m-player-transport>* {
   flex-shrink: 0;
 }
 
@@ -435,35 +446,44 @@ html.light .m-vinyl-arc {
   .m-hero-title {
     font-size: 72px;
   }
+
   .m-hero-artist {
     font-size: 32px;
   }
+
   .m-hero-cover {
     width: 280px;
     height: 280px;
     flex-basis: 280px;
   }
+
   .m-hero {
     height: 280px;
     min-height: 280px;
   }
+
   .m-hero-content {
     height: 280px;
   }
+
   .m-player-grid {
     grid-template-columns: 220px 300px minmax(0, 1fr);
     padding-left: 22px;
     padding-right: 28px;
   }
+
   .m-player-progress {
     max-width: 250px;
   }
+
   .m-player-volume {
     margin-left: 22px;
   }
+
   .m-player-queue {
     margin-left: 18px;
   }
+
   .m-player-transport {
     gap: 22px;
   }
@@ -475,63 +495,81 @@ html.light .m-vinyl-arc {
     padding-left: 28px;
     max-width: none;
   }
+
   .m-home-inner {
     max-width: none;
   }
+
   .m-hero-title {
     font-size: 58px;
   }
+
   .m-hero-artist {
     font-size: 28px;
   }
+
   .m-hero-cover {
     width: 236px;
     height: 236px;
     flex-basis: 236px;
   }
+
   .m-hero {
     height: 236px;
     min-height: 236px;
   }
+
   .m-hero-content {
     height: 236px;
   }
+
   .m-vinyl-arc {
     display: none;
   }
+
   .m-hero-wave {
     display: none;
   }
+
   .m-lower {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 34px;
   }
+
   .m-lower-divider {
     display: none;
   }
+
   .m-card-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
   .m-card {
     height: 140px;
   }
+
   .m-player-grid {
     grid-template-columns: 186px 272px minmax(0, 1fr);
     padding-left: 18px;
     padding-right: 20px;
   }
+
   .m-player-meta {
     width: 62px;
   }
+
   .m-player-progress {
     max-width: 200px;
   }
+
   .m-player-volume {
     margin-left: 16px;
   }
+
   .m-player-queue {
     margin-left: 14px;
   }
+
   .m-player-transport {
     gap: 18px;
   }
@@ -541,35 +579,44 @@ html.light .m-vinyl-arc {
   .m-hero-title {
     font-size: 48px;
   }
+
   .m-hero-artist {
     font-size: 26px;
   }
+
   .m-hero-cover {
     width: 210px;
     height: 210px;
     flex-basis: 210px;
   }
+
   .m-hero {
     min-height: 210px;
   }
+
   .m-player-grid {
     grid-template-columns: 182px 250px minmax(0, 1fr);
     padding-left: 14px;
     padding-right: 18px;
   }
+
   .m-player-meta {
     width: 64px;
     margin-left: 8px;
   }
+
   .m-player-progress {
     max-width: 160px;
   }
+
   .m-player-volume {
     margin-left: 10px;
   }
+
   .m-player-queue {
     margin-left: 8px;
   }
+
   .m-player-transport {
     gap: 10px;
   }
@@ -582,6 +629,7 @@ html.light .m-vinyl-arc {
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -596,6 +644,7 @@ html.light .m-vinyl-arc {
     opacity: 0;
     transform: translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -607,6 +656,7 @@ html.light .m-vinyl-arc {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -703,4 +753,244 @@ html.light .m-vinyl-arc {
 /* Hide number input spinners etc. */
 input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Synchronized karaoke lyrics                                        */
+/* ------------------------------------------------------------------ */
+.m-lyrics-shell {
+  --lyrics-line-slot: 48px;
+  --lyrics-font-size: 39.4px;
+}
+
+.m-lyrics-viewport {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+.m-lyrics-static {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.m-lyrics-static::-webkit-scrollbar {
+  display: none;
+}
+
+.m-lyrics-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.m-lyrics-line {
+  --lyrics-muted: rgba(245, 237, 231, 0.46);
+  font-family: var(--font-display);
+  font-size: var(--lyrics-font-size);
+  font-weight: 500;
+  line-height: var(--lyrics-line-slot);
+  letter-spacing: -0.006em;
+  padding: 0 1.25rem 0 1.5rem;
+  color: #efe3d9;
+  opacity: 0.55;
+  transform: translateX(0) scale(1);
+  transform-origin: left center;
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 320ms ease,
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.m-lyrics-line::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 3px;
+  height: 0.3em;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe0c4, #f0b994);
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.4);
+  box-shadow: 0 0 16px rgba(240, 185, 148, 0.65);
+  transition:
+    height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease,
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.m-lyrics-line[data-status="past"] {
+  opacity: 0.4;
+  color: #e6d5c7;
+}
+
+.m-lyrics-line[data-status="upcoming"] {
+  opacity: 0.56;
+  color: #efe3d9;
+}
+
+.m-lyrics-line[data-status="active"] {
+  opacity: 1;
+  color: #faeee2;
+  transform: translateX(5px) scale(1.012);
+  text-shadow:
+    0 0 26px rgba(240, 185, 148, 0.2),
+    0 0 48px rgba(240, 185, 148, 0.08);
+}
+
+.m-lyrics-line[data-status="active"]::before {
+  height: 0.95em;
+  opacity: 1;
+  transform: translateY(-50%) scaleY(1);
+}
+
+.m-lyrics-line[data-status="past"],
+.m-lyrics-line[data-status="upcoming"] {
+  text-shadow: none;
+}
+
+.m-lyrics-line[data-status="past"]:hover,
+.m-lyrics-line[data-status="upcoming"]:hover {
+  opacity: 0.82;
+}
+
+.m-lyrics-line:focus-visible {
+  border-radius: 10px;
+}
+
+.m-lyrics-progress-fill {
+  transition: width 190ms linear;
+}
+
+.karaoke-word {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+  color: var(--lyrics-muted);
+  transition:
+    color 240ms ease,
+    text-shadow 260ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.karaoke-word::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  display: block;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #ffd9b8;
+  text-shadow:
+    0 0 14px rgba(240, 185, 148, 0.85),
+    0 0 30px rgba(240, 185, 148, 0.42);
+  opacity: 0;
+  clip-path: inset(0 calc(100% - var(--karaoke-progress, 0%)) 0 0);
+  transition:
+    clip-path 170ms linear,
+    opacity 120ms ease;
+}
+
+.m-lyrics-line[data-status="active"] .karaoke-word[data-word-state="upcoming"] {
+  color: rgba(245, 237, 231, 0.44);
+}
+
+.m-lyrics-line[data-status="active"] .karaoke-word[data-word-state="sung"] {
+  color: #f3e3d5;
+}
+
+.karaoke-word[data-word-state="active"] {
+  color: rgba(245, 237, 231, 0.52);
+  transform: translateY(-0.018em) scale(1.018);
+}
+
+.karaoke-word[data-word-state="active"]::after {
+  opacity: 1;
+}
+
+.karaoke-word[data-word-state="sung"]::after,
+.karaoke-word[data-word-state="upcoming"]::after {
+  opacity: 0;
+}
+
+/* Past lyric lines retain their softer warm highlight. */
+.m-lyrics-line[data-status="past"] .karaoke-word {
+  color: #ecd9c9;
+}
+
+/* Upcoming lines remain subdued but readable. */
+.m-lyrics-line[data-status="upcoming"] .karaoke-word {
+  color: rgba(245, 237, 231, 0.78);
+}
+
+/* Reduced motion: keep the semantic highlights, remove movement/transitions. */
+.m-lyrics-line-static,
+[data-reduced-motion="true"] .m-lyrics-line {
+  transition: none;
+  transform: none;
+}
+
+[data-reduced-motion="true"] .m-lyrics-line[data-status="active"] {
+  transform: none;
+}
+
+[data-reduced-motion="true"] .m-lyrics-line::before {
+  transition: none;
+  transform: translateY(-50%);
+}
+
+[data-reduced-motion="true"] .karaoke-word {
+  transition: none;
+  transform: none;
+}
+
+[data-reduced-motion="true"] .karaoke-word::after {
+  transition: none;
+}
+
+[data-reduced-motion="true"] .m-lyrics-progress-fill {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-lyrics-line,
+  .m-lyrics-line[data-status="active"] {
+    transition: none;
+    transform: none;
+  }
+
+  .m-lyrics-line::before {
+    transition: none;
+    transform: translateY(-50%);
+  }
+
+  .karaoke-word,
+  .karaoke-word[data-word-state="active"] {
+    transition: none;
+    transform: none;
+  }
+
+  .karaoke-word::after {
+    transition: none;
+  }
+
+  .m-lyrics-progress-fill {
+    transition: none;
+  }
 }

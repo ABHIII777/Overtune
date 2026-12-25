@@ -205,7 +205,11 @@ function MainView() {
           </div>
         </header>
 
-        <div className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <div
+          className={`relative min-h-0 flex-1 overflow-x-hidden ${
+            activePage === "lyrics" ? "overflow-hidden" : "overflow-y-auto"
+          }`}
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={viewKey}
@@ -213,7 +217,7 @@ function MainView() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: "easeOut" }}
-              className="min-h-full"
+              className={activePage === "lyrics" ? "h-full" : "min-h-full"}
             >
               {renderPage()}
             </motion.div>

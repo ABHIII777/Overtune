@@ -72,3 +72,29 @@ func TestParseEnhancedLRCWordTimestamps(t *testing.T) {
 		t.Fatalf("expected no fabricated word timestamps on plain synced line, got %+v", lines[1].Words)
 	}
 }
+
+func TestParseEnhancedLRCEdgeCases(t *testing.T) {
+	raw := "[00:10.00]Lead <00:10.50>in <00:11.00><00:11.50>end\n[00:12.00][00:22.00]Chorus"
+	lines := ParseLRC(raw)
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 parsed lines (repeated timestamp expanded), got %d: %+v", len(lines), lines)
+	}
+	if lines[0].Text != "Lead in end" {
+		t.Fatalf("unexpected enhanced text: %q", lines[0].Text)
+	}
+	if len(lines[0].Words) != 3 {
+		t.Fatalf("expected 3 words, got %+v", lines[0].Words)
+	}
+	if lines[0].Words[0].TimeMs != 10000 || lines[0].Words[0].EndTimeMs != 10500 {
+		t.Fatalf("leading word timing wrong: %+v", lines[0].Words[0])
+	}
+	if lines[0].Words[1].EndTimeMs != 11000 {
+		t.Fatalf("empty trailing timestamp should close previous word: %+v", lines[0].Words[1])
+	}
+	if lines[1].TimeMs != 12000 || lines[2].TimeMs != 22000 || lines[2].Text != "Chorus" {
+		t.Fatalf("repeated line timestamps not preserved: %+v %+v", lines[1], lines[2])
+	}
+	if len(lines[1].Words) != 0 {
+		t.Fatalf("plain repeated line should not fabricate word timing: %+v", lines[1].Words)
+	}
+}

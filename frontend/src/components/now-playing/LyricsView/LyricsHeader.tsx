@@ -7,6 +7,7 @@ interface LyricsHeaderProps {
   isPlaying: boolean;
   isSynced: boolean;
   hasLyrics: boolean;
+  syncMode?: "word" | "line";
 }
 
 export function LyricsHeader({
@@ -14,9 +15,10 @@ export function LyricsHeader({
   isPlaying,
   isSynced,
   hasLyrics,
+  syncMode = "line",
 }: LyricsHeaderProps) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+    <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] pb-3">
       <div className="flex min-w-0 items-center gap-3.5">
         <AlbumArtwork
           artworkUrl={track.artworkUrl}
@@ -42,6 +44,7 @@ export function LyricsHeader({
 
       {hasLyrics && (
         <span
+          data-sync-mode={isSynced ? syncMode : "none"}
           className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
             isSynced
               ? "border-[#E9B995]/30 bg-[#E9B995]/10 text-[#E9B995]"

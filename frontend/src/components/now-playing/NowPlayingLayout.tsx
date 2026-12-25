@@ -63,6 +63,26 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
+  const art = track ? highResArtwork(track.artworkUrl) : "";
+  const [palette, setPalette] = useState<ArtworkPalette>({
+    primary: "rgba(240, 185, 148, 0.24)",
+    secondary: "rgba(92, 54, 38, 0.28)",
+    glow: "rgba(240, 185, 148, 0.18)",
+  });
+
+  useEffect(() => {
+    if (!art) return;
+    let cancelled = false;
+    void extractArtworkPalette(art, track?.accentColor).then((next) => {
+      if (!cancelled) {
+        setPalette(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [art, track?.accentColor]);
+
   if (!track && activeTab !== "queue") {
     return (
       <div className="flex h-full flex-col items-center justify-center p-8 text-center">
@@ -92,27 +112,12 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
     );
   }
 
-  const art = track ? highResArtwork(track.artworkUrl) : "";
-  const [palette, setPalette] = useState<ArtworkPalette>({
-    primary: "rgba(240, 185, 148, 0.24)",
-    secondary: "rgba(92, 54, 38, 0.28)",
-    glow: "rgba(240, 185, 148, 0.18)",
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    void extractArtworkPalette(art, track?.accentColor).then((next) => {
-      if (!cancelled) {
-        setPalette(next);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [art, track?.accentColor]);
-
   return (
-    <div className="relative flex min-h-full flex-col overflow-hidden bg-[var(--surface-base)]">
+    <div
+      className={`relative flex flex-col overflow-hidden bg-[var(--surface-base)] ${
+        activeTab === "lyrics" ? "h-full min-h-0" : "min-h-full"
+      }`}
+    >
       {/* Artwork-driven cinematic environment */}
       <div
         aria-hidden="true"
@@ -163,7 +168,11 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
       </div>
 
       {/* Active View */}
-      <div className="relative z-10 flex-1 overflow-y-auto">
+      <div
+        className={`relative z-10 min-h-0 flex-1 ${
+          activeTab === "lyrics" ? "overflow-hidden" : "overflow-y-auto"
+        }`}
+      >
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}

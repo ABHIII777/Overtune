@@ -38,7 +38,7 @@ type LyricsResult struct {
 }
 
 var (
-	lrcLineRe = regexp.MustCompile(`^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$`)
+	lrcTagRe  = regexp.MustCompile(`^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*`)
 	lrcWordRe = regexp.MustCompile(`<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>\s*([^<]*)`)
 )
 
@@ -56,18 +56,46 @@ func parseTimestampMs(minStr, secStr, fracStr string) int64 {
 	return minVal*60000 + secVal*1000 + msVal
 }
 
-func parseEnhancedWords(rawBody string) ([]LyricWord, string) {
-	matches := lrcWordRe.FindAllStringSubmatch(rawBody, -1)
+func parseEnhancedWords(rawBody string, lineTimeMs int64) ([]LyricWord, string) {
+	matches := lrcWordRe.FindAllStringSubmatchIndex(rawBody, -1)
 	if len(matches) == 0 {
 		return nil, strings.TrimSpace(rawBody)
 	}
-	words := make([]LyricWord, 0, len(matches))
-	var plainParts []string
-	for _, wm := range matches {
-		wMs := parseTimestampMs(wm[1], wm[2], wm[3])
-		wText := strings.TrimSpace(wm[4])
+	words := make([]LyricWord, 0, len(matches)+1)
+	plainParts := make([]string, 0, len(matches)+1)
+
+	prefix := strings.TrimSpace(rawBody[:matches[0][0]])
+	firstWordMs := parseTimestampMs(
+		rawBody[matches[0][2]:matches[0][3]],
+		rawBody[matches[0][4]:matches[0][5]],
+		sliceAt(rawBody, matches[0], 3),
+	)
+	if prefix != "" {
+		leading := LyricWord{TimeMs: lineTimeMs, Text: prefix}
+		if firstWordMs > lineTimeMs {
+			leading.EndTimeMs = firstWordMs
+		}
+		words = append(words, leading)
+		plainParts = append(plainParts, prefix)
+	}
+
+	for _, loc := range matches {
+		wMs := parseTimestampMs(
+			rawBody[loc[2]:loc[3]],
+			rawBody[loc[4]:loc[5]],
+			sliceAt(rawBody, loc, 3),
+		)
+		wText := strings.TrimSpace(rawBody[loc[8]:loc[9]])
 		if wText == "" {
+			// A trailing empty timestamp (e.g. <00:12.00>) is a real end cue
+			// for the preceding word, not a word of its own.
+			if len(words) > 0 && wMs > words[len(words)-1].TimeMs {
+				words[len(words)-1].EndTimeMs = wMs
+			}
 			continue
+		}
+		if len(words) > 0 && words[len(words)-1].EndTimeMs == 0 && wMs > words[len(words)-1].TimeMs {
+			words[len(words)-1].EndTimeMs = wMs
 		}
 		words = append(words, LyricWord{
 			TimeMs: wMs,
@@ -75,10 +103,18 @@ func parseEnhancedWords(rawBody string) ([]LyricWord, string) {
 		})
 		plainParts = append(plainParts, wText)
 	}
-	for i := 0; i < len(words)-1; i++ {
-		words[i].EndTimeMs = words[i+1].TimeMs
-	}
 	return words, strings.Join(plainParts, " ")
+}
+
+func sliceAt(raw string, loc []int, group int) string {
+	if len(loc) <= 2*group+1 {
+		return ""
+	}
+	start, end := loc[2*group], loc[2*group+1]
+	if start < 0 || end < 0 {
+		return ""
+	}
+	return raw[start:end]
 }
 
 // ParseLRC parses standard and Enhanced LRC-formatted synchronized lyrics into
@@ -87,21 +123,42 @@ func ParseLRC(raw string) []LyricLine {
 	var lines []LyricLine
 	for _, rawLine := range strings.Split(raw, "\n") {
 		trimmed := strings.TrimSpace(rawLine)
-		m := lrcLineRe.FindStringSubmatch(trimmed)
-		if len(m) != 5 {
+		var times []int64
+		rest := trimmed
+		for {
+			loc := lrcTagRe.FindStringSubmatchIndex(rest)
+			if loc == nil || loc[0] != 0 {
+				break
+			}
+			times = append(times, parseTimestampMs(
+				sliceAt(rest, loc, 1),
+				sliceAt(rest, loc, 2),
+				sliceAt(rest, loc, 3),
+			))
+			rest = rest[loc[1]:]
+		}
+		if len(times) == 0 {
 			continue
 		}
-		totalMs := parseTimestampMs(m[1], m[2], m[3])
-		words, text := parseEnhancedWords(m[4])
-		if text != "" {
+
+		words, text := parseEnhancedWords(rest, times[0])
+		if text == "" {
+			continue
+		}
+		// Repeated line timestamps duplicate a plain line. Enhanced word
+		// timestamps describe one occurrence, so do not duplicate them.
+		if len(times) > 1 && len(words) > 0 {
+			times = times[:1]
+		}
+		for _, tm := range times {
 			lines = append(lines, LyricLine{
-				TimeMs: totalMs,
+				TimeMs: tm,
 				Text:   text,
 				Words:  words,
 			})
 		}
 	}
-	sort.Slice(lines, func(i, j int) bool {
+	sort.SliceStable(lines, func(i, j int) bool {
 		return lines[i].TimeMs < lines[j].TimeMs
 	})
 	for i := 0; i < len(lines)-1; i++ {

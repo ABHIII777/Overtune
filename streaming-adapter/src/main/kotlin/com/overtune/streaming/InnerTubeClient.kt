@@ -293,6 +293,24 @@ class InnerTubeClient(
         val lyricsBrowseId = findLyricsBrowseId(nextRoot)
             ?: return LyricsDto(trackId = videoId, available = false)
 
+        // The logged-out WEB_REMIX lyrics page only exposes plain lyrics.
+        // ANDROID_MUSIC returns timedLyricsData (line-level cue ranges) for the
+        // same lyrics browse id, so prefer it and fall back to WEB_REMIX.
+        val androidBrowsePayload = buildJsonObject {
+            put("context", androidMusicContext())
+            put("browseId", lyricsBrowseId)
+        }
+        val androidResult = try {
+            parseLyricsBrowse(videoId, postJson("browse", androidBrowsePayload))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (androidResult?.available == true) {
+            return androidResult
+        }
+
         val browsePayload = buildJsonObject {
             put("context", webRemixContext())
             put("browseId", lyricsBrowseId)
@@ -662,8 +680,10 @@ class InnerTubeClient(
     }
 
     private fun parseLyricsBrowse(videoId: String, root: JsonObject): LyricsDto {
-        val renderer = findObjectByKey(root, "musicTimedLyricsRenderer")
-        val dataArr = renderer?.get("timedLyricsData") as? JsonArray
+        // Lyrics payloads have shipped under both musicTimedLyricsRenderer and
+        // contents.elementRenderer...timedLyricsModel.lyricsData. Locate the
+        // first timedLyricsData array regardless of wrapper shape.
+        val dataArr = findArrayByKey(root, "timedLyricsData")
         if (dataArr != null) {
             val lrcBuilder = StringBuilder()
             val plainBuilder = StringBuilder()
