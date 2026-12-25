@@ -179,6 +179,20 @@ func NewService(db *sql.DB) *Service {
 	return &Service{db: db}
 }
 
+// HasUsableSync returns true only when parsed lines contain real, non-zero progression timestamps.
+// This rejects malformed or placeholder LRC where every line has [00:00.00].
+func HasUsableSync(lines []LyricLine) bool {
+	if len(lines) == 0 {
+		return false
+	}
+	for _, l := range lines {
+		if l.TimeMs > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // GetLyrics looks up cached lyrics or a sidecar .lrc file for local tracks.
 // Returns Available=false cleanly when no lyrics exist.
 func (s *Service) GetLyrics(ctx context.Context, trackID, localAudioPath string) LyricsResult {
@@ -189,13 +203,17 @@ func (s *Service) GetLyrics(ctx context.Context, trackID, localAudioPath string)
 		`, trackID).Scan(&plain, &synced, &src)
 		if err == nil {
 			lines := ParseLRC(synced)
+			usableSync := HasUsableSync(lines)
+			if !usableSync {
+				lines = nil
+			}
 			return LyricsResult{
 				TrackID:     trackID,
 				PlainLyrics: plain,
 				Lines:       lines,
-				IsSynced:    len(lines) > 0,
+				IsSynced:    usableSync,
 				Source:      src,
-				Available:   plain != "" || len(lines) > 0,
+				Available:   plain != "" || usableSync,
 			}
 		}
 	}
@@ -205,13 +223,17 @@ func (s *Service) GetLyrics(ctx context.Context, trackID, localAudioPath string)
 		if b, err := os.ReadFile(lrcPath); err == nil {
 			raw := string(b)
 			lines := ParseLRC(raw)
+			usableSync := HasUsableSync(lines)
+			if !usableSync {
+				lines = nil
+			}
 			res := LyricsResult{
 				TrackID:     trackID,
 				PlainLyrics: raw,
 				Lines:       lines,
-				IsSynced:    len(lines) > 0,
+				IsSynced:    usableSync,
 				Source:      "local-lrc",
-				Available:   len(lines) > 0 || strings.TrimSpace(raw) != "",
+				Available:   usableSync || strings.TrimSpace(raw) != "",
 			}
 			_ = s.SaveCache(ctx, res, raw)
 			return res

@@ -262,7 +262,23 @@ class InnerTubeClient(
             put("browseId", browseId)
         }
         val root = postJson("browse", payload)
-        return parseAlbum(browseId, root)
+        val album = parseAlbum(browseId, root)
+
+        val audioPlaylistId = extractAlbumAudioPlaylistId(root)
+        if (!audioPlaylistId.isNullOrBlank()) {
+            val playlistTracks = try {
+                getPlaylist("VL$audioPlaylistId").tracks
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (playlistTracks.isNotEmpty()) {
+                val reconciled = reconcileAlbumAudioTracks(album.tracks, playlistTracks)
+                return album.copy(trackCount = reconciled.size, tracks = reconciled)
+            }
+        }
+        return album
     }
 
     suspend fun getArtist(channelId: String): ArtistDto {
@@ -616,6 +632,66 @@ class InnerTubeClient(
         )
     }
 
+    internal fun extractAlbumAudioPlaylistId(root: JsonElement): String? {
+        when (root) {
+            is JsonObject -> {
+                val pid = root["playlistId"]?.jsonPrimitive?.contentOrNull
+                if (pid != null && pid.startsWith("OLAK5uy_")) {
+                    return pid
+                }
+                for (value in root.values) {
+                    extractAlbumAudioPlaylistId(value)?.let { return it }
+                }
+            }
+            is JsonArray -> {
+                for (elem in root) {
+                    extractAlbumAudioPlaylistId(elem)?.let { return it }
+                }
+            }
+            else -> Unit
+        }
+        return null
+    }
+
+    internal fun reconcileAlbumAudioTracks(
+        albumTracks: List<TrackDto>,
+        audioTracks: List<TrackDto>,
+    ): List<TrackDto> {
+        if (albumTracks.isEmpty() || audioTracks.isEmpty()) return albumTracks
+
+        val normalizeTitle: (String) -> String = { raw ->
+            raw.lowercase()
+                .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+        }
+
+        val audioByTitle = HashMap<String, MutableList<TrackDto>>()
+        for (at in audioTracks) {
+            val key = normalizeTitle(at.title)
+            if (key.isNotBlank()) {
+                audioByTitle.getOrPut(key) { mutableListOf() }.add(at)
+            }
+        }
+
+        return albumTracks.mapIndexed { idx, track ->
+            val targetTitle = normalizeTitle(track.title)
+            val byIndex = audioTracks.getOrNull(idx)
+            val matched = when {
+                byIndex != null && normalizeTitle(byIndex.title) == targetTitle -> byIndex
+                else -> audioByTitle[targetTitle]?.firstOrNull()
+            }
+            if (matched != null && matched.id.isNotBlank() && matched.id != track.id) {
+                track.copy(
+                    id = matched.id,
+                    durationMs = if (track.durationMs > 0) track.durationMs else matched.durationMs,
+                )
+            } else {
+                track
+            }
+        }
+    }
+
     internal fun parseArtist(id: String, root: JsonObject): ArtistDto {
         val header = findObjectByKey(root, "musicImmersiveHeaderRenderer")
             ?: findObjectByKey(root, "musicVisualHeaderRenderer")
@@ -679,7 +755,7 @@ class InnerTubeClient(
         return null
     }
 
-    private fun parseLyricsBrowse(videoId: String, root: JsonObject): LyricsDto {
+    internal fun parseLyricsBrowse(videoId: String, root: JsonObject): LyricsDto {
         // Lyrics payloads have shipped under both musicTimedLyricsRenderer and
         // contents.elementRenderer...timedLyricsModel.lyricsData. Locate the
         // first timedLyricsData array regardless of wrapper shape.
@@ -687,10 +763,14 @@ class InnerTubeClient(
         if (dataArr != null) {
             val lrcBuilder = StringBuilder()
             val plainBuilder = StringBuilder()
+            var hasNonZeroTimestamp = false
             dataArr.forEach { elem ->
                 val obj = elem.jsonObject
                 val line = obj["lyricLine"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val startMs = obj["cueRange"]?.jsonObject?.get("startTimeMilliseconds")?.jsonPrimitive?.longOrNull ?: 0L
+                if (startMs > 0L) {
+                    hasNonZeroTimestamp = true
+                }
                 if (line.isNotBlank()) {
                     val mins = startMs / 60000
                     val secs = (startMs % 60000) / 1000
@@ -700,14 +780,25 @@ class InnerTubeClient(
                 }
             }
             val lrc = lrcBuilder.toString().trim()
-            if (lrc.isNotBlank()) {
-                return LyricsDto(
-                    trackId = videoId,
-                    plainLyrics = plainBuilder.toString().trim(),
-                    syncedLrc = lrc,
-                    source = "youtube-music-synced",
-                    available = true,
-                )
+            val plainText = plainBuilder.toString().trim()
+            if (plainText.isNotBlank()) {
+                return if (hasNonZeroTimestamp && lrc.isNotBlank()) {
+                    LyricsDto(
+                        trackId = videoId,
+                        plainLyrics = plainText,
+                        syncedLrc = lrc,
+                        source = "youtube-music-synced",
+                        available = true,
+                    )
+                } else {
+                    LyricsDto(
+                        trackId = videoId,
+                        plainLyrics = plainText,
+                        syncedLrc = "",
+                        source = "youtube-music",
+                        available = true,
+                    )
+                }
             }
         }
 

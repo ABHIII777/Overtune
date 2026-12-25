@@ -1202,19 +1202,27 @@ func (s *Service) GetLyrics(ctx context.Context, trackID string) lyrics.LyricsRe
 	if s.yt != nil {
 		if provRes, err := s.yt.GetLyrics(ctx, trackID); err == nil && provRes.Available {
 			lines := lyrics.ParseLRC(provRes.SyncedLRC)
+			usableSync := lyrics.HasUsableSync(lines)
+			if !usableSync {
+				lines = nil
+			}
 			// Upgrade older plain-only cache entries once the provider can
 			// supply synchronized lines; keep the cached plain fallback if the
 			// provider still has no timed lyrics.
-			if len(lines) > 0 || !res.Available {
+			if usableSync || !res.Available {
+				rawLRC := ""
+				if usableSync {
+					rawLRC = provRes.SyncedLRC
+				}
 				out := lyrics.LyricsResult{
 					TrackID:     trackID,
 					PlainLyrics: provRes.PlainLyrics,
 					Lines:       lines,
-					IsSynced:    len(lines) > 0,
+					IsSynced:    usableSync,
 					Source:      provRes.Source,
-					Available:   true,
+					Available:   usableSync || strings.TrimSpace(provRes.PlainLyrics) != "",
 				}
-				_ = s.lyrics.SaveCache(ctx, out, provRes.SyncedLRC)
+				_ = s.lyrics.SaveCache(ctx, out, rawLRC)
 				return out
 			}
 		}

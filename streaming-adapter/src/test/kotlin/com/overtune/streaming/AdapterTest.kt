@@ -455,4 +455,42 @@ class AdapterTest {
         assertEquals(255_000L, byId["vid-top"]?.durationMs)
         assertEquals(3_723_000L, byId["vid-col2"]?.durationMs)
     }
+
+    @Test
+    fun `reconcileAlbumAudioTracks swaps OMV video ID for ATV audio ID while keeping album metadata`() {
+        val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
+        val albumTracks = listOf(
+            TrackDto(id = "omv-video-1", title = "São Paulo", artistName = "The Weeknd & Anitta", albumId = "MPREb_1", albumTitle = "Hurry Up Tomorrow", durationMs = 302_000L),
+            TrackDto(id = "atv-2", title = "Cry For Me", artistName = "The Weeknd", albumId = "MPREb_1", albumTitle = "Hurry Up Tomorrow", durationMs = 224_000L),
+        )
+        val playlistTracks = listOf(
+            TrackDto(id = "atv-audio-1", title = "São Paulo", artistName = "The Weeknd", durationMs = 302_000L),
+            TrackDto(id = "atv-2", title = "Cry For Me", artistName = "The Weeknd", durationMs = 224_000L),
+        )
+
+        val out = client.reconcileAlbumAudioTracks(albumTracks, playlistTracks)
+        assertEquals("atv-audio-1", out[0].id)
+        assertEquals("The Weeknd & Anitta", out[0].artistName)
+        assertEquals("MPREb_1", out[0].albumId)
+        assertEquals(302_000L, out[0].durationMs)
+        assertEquals("atv-2", out[1].id)
+    }
+
+    @Test
+    fun `parseLyricsBrowse treats all-zero timedLyricsData as unsynchronized plain lyrics`() {
+        val client = InnerTubeClient(FakeTransport { _, _ -> TransportResponse(200, "{}") })
+        val payload = """
+            {
+              "timedLyricsData": [
+                { "lyricLine": "Line one" },
+                { "lyricLine": "Line two", "cueRange": { "startTimeMilliseconds": "0" } }
+              ]
+            }
+        """.trimIndent()
+        val res = client.parseLyricsBrowse("vid-omv", json.parseToJsonElement(payload).jsonObject)
+        assertTrue(res.available)
+        assertEquals("", res.syncedLrc)
+        assertEquals("youtube-music", res.source)
+        assertEquals("Line one\nLine two", res.plainLyrics)
+    }
 }

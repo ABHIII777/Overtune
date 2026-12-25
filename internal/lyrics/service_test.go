@@ -98,3 +98,28 @@ func TestParseEnhancedLRCEdgeCases(t *testing.T) {
 		t.Fatalf("plain repeated line should not fabricate word timing: %+v", lines[1].Words)
 	}
 }
+
+func TestAllZeroTimestampsRejectedAsSynced(t *testing.T) {
+	db, err := storage.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatalf("OpenSQLite failed: %v", err)
+	}
+	defer db.Close()
+
+	svc := NewService(db)
+	allZero := "[00:00.00]Line one\n[00:00.00]Line two"
+	if HasUsableSync(ParseLRC(allZero)) {
+		t.Fatal("expected all-zero timestamps to be rejected as synced")
+	}
+	_ = svc.SaveCache(context.Background(), LyricsResult{
+		TrackID:     "trk-zero",
+		PlainLyrics: "Line one\nLine two",
+		Source:      "youtube-music-synced",
+		Available:   true,
+	}, allZero)
+
+	got := svc.GetLyrics(context.Background(), "trk-zero", "")
+	if !got.Available || got.IsSynced || len(got.Lines) != 0 {
+		t.Fatalf("expected all-zero cached LRC to fall back to plain lyrics, got %+v", got)
+	}
+}
