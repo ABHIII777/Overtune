@@ -1518,6 +1518,9 @@ func (s *Service) Shutdown() {
 	if s.ytClient != nil {
 		_ = s.ytClient.Close()
 	}
+	if s.auth != nil {
+		s.auth.Shutdown()
+	}
 	if s.db != nil {
 		_ = s.db.Close()
 	}
