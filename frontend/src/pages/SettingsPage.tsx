@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { overtuneClient, type FlowSettings } from "../services/overtuneClient";
+import { overtuneClient, UpdatePhase, type FlowSettings } from "../services/overtuneClient";
+import { useUpdater } from "../hooks/useUpdater";
 import { useUIStore, type ThemeMode } from "../stores/uiStore";
 
 const THEME_OPTIONS: Array<{
@@ -49,6 +50,13 @@ const THEME_OPTIONS: Array<{
 export function SettingsPage() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
+  const {
+    status: updateStatus,
+    checkForUpdates,
+    downloadUpdate,
+    installStagedUpdate,
+  } = useUpdater();
+  const [updateError, setUpdateError] = useState("");
   const queryClient = useQueryClient();
   const [cookieInput, setCookieInput] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -154,6 +162,120 @@ export function SettingsPage() {
         <p className="mt-1 text-xs text-zinc-500">
           {info ? `${info.name} v${info.version} · ${info.phase}` : "Overtune"}
         </p>
+      </div>
+
+      {/* Application Updates */}
+      <div className="ot-card space-y-3 rounded-xl p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ot-text-primary)]">
+              Software Updates
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--ot-text-secondary)]">
+              Automatically checks for stable GitHub releases on startup. Your library, playlists, and account stay intact when updating.
+            </p>
+          </div>
+          <span className="font-mono-tech rounded-full border border-[var(--ot-border)] bg-[var(--ot-surface-secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--ot-text-primary)]">
+            v{updateStatus.currentVersion || info?.version || "0.1.0"}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={
+              updateStatus.phase === UpdatePhase.PhaseChecking ||
+              updateStatus.phase === UpdatePhase.PhaseDownloading ||
+              updateStatus.phase === UpdatePhase.PhaseVerifying
+            }
+            onClick={() => {
+              setUpdateError("");
+              void checkForUpdates(true);
+            }}
+            className="ot-btn-surface rounded-lg px-3.5 py-2 text-xs font-medium text-[var(--ot-text-primary)] transition hover:opacity-90 disabled:opacity-50"
+          >
+            {updateStatus.phase === UpdatePhase.PhaseChecking
+              ? "Checking..."
+              : "Check for Updates"}
+          </button>
+
+          {updateStatus.phase === UpdatePhase.PhaseAvailable && (
+            <button
+              type="button"
+              onClick={() => {
+                setUpdateError("");
+                void downloadUpdate().catch((err) => {
+                  setUpdateError(err instanceof Error ? err.message : "Download failed");
+                });
+              }}
+              className="rounded-lg bg-[var(--ot-accent)] px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:opacity-90"
+            >
+              Download &amp; Stage v{updateStatus.latestVersion}
+            </button>
+          )}
+
+          {updateStatus.phase === UpdatePhase.PhaseReady && (
+            <button
+              type="button"
+              disabled={!updateStatus.canAutoInstall}
+              onClick={() => {
+                setUpdateError("");
+                void installStagedUpdate().catch((err) => {
+                  setUpdateError(err instanceof Error ? err.message : "Install failed");
+                });
+              }}
+              className="rounded-lg bg-[var(--ot-accent)] px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:opacity-90 disabled:opacity-50"
+            >
+              Restart &amp; Install v{updateStatus.latestVersion}
+            </button>
+          )}
+        </div>
+
+        {(updateStatus.phase === UpdatePhase.PhaseDownloading ||
+          updateStatus.phase === UpdatePhase.PhaseVerifying) && (
+          <div className="space-y-1.5">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+              <div
+                className="h-full rounded-full bg-[var(--ot-accent)] transition-all duration-150"
+                style={{ width: `${updateStatus.progressPct}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-[var(--ot-text-secondary)]">
+              {updateStatus.phase === UpdatePhase.PhaseVerifying
+                ? "Verifying SHA-256 checksum and bundle signature..."
+                : `Downloading ${updateStatus.assetName} (${updateStatus.progressPct}%)`}
+            </p>
+          </div>
+        )}
+
+        {updateStatus.phase === UpdatePhase.PhaseUpToDate && (
+          <p className="text-xs text-emerald-400/90">
+            You&apos;re running the latest stable version.
+          </p>
+        )}
+
+        {updateStatus.phase === UpdatePhase.PhaseAvailable && updateStatus.releaseNotes && (
+          <div className="rounded-lg border border-[var(--ot-border)] bg-[var(--ot-surface-secondary)] p-3 text-xs text-[var(--ot-text-secondary)]">
+            <p className="font-semibold text-[var(--ot-text-primary)]">
+              {updateStatus.releaseTitle || `Overtune v${updateStatus.latestVersion}`}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap leading-relaxed">
+              {updateStatus.releaseNotes}
+            </p>
+          </div>
+        )}
+
+        {updateStatus.phase === UpdatePhase.PhaseReady && !updateStatus.canAutoInstall && (
+          <p className="text-xs text-[var(--ot-text-secondary)]">
+            Update verified. Self-replacement is only active when launched from a packaged <code className="text-[var(--ot-text-primary)]">Overtune.app</code> bundle.
+          </p>
+        )}
+
+        {(updateError || (updateStatus.phase === UpdatePhase.PhaseError && updateStatus.error)) && (
+          <p className="text-xs text-rose-400">
+            {updateError || updateStatus.error}
+          </p>
+        )}
       </div>
 
       {/* Overtune Account (Google OIDC) */}

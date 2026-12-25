@@ -11,12 +11,16 @@ import type * as audio$0 from "../../../../../overtune/internal/audio/models.js"
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as playback$0 from "../../../../../overtune/internal/playback/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as updater$0 from "../../../../../overtune/internal/updater/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "audio:levels": audio$0.AudioLevels;
             "playback:state": playback$0.State;
+            "updater:status": updater$0.UpdateStatus;
         }
     }
 }

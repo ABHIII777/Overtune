@@ -38,6 +38,10 @@ import type {
   TasteDimensionScore,
   TasteProfile,
 } from "../../bindings/overtune/internal/recommendations/models";
+import {
+  UpdatePhase,
+  type UpdateStatus,
+} from "../../bindings/overtune/internal/updater/models";
 import { getDemoBackend, isWailsRuntime } from "./demoBackend";
 
 export type {
@@ -70,8 +74,10 @@ export type {
   SearchResults,
   Track,
   PlaybackState,
+  UpdateStatus,
   UserProfile,
 };
+export { UpdatePhase };
 
 /**
  * When the UI runs inside the Wails webview every call is forwarded to the Go
@@ -419,6 +425,65 @@ export const overtuneClient = {
       return () => {};
     }
     const off = Events.On("audio:levels", (ev: { data: AudioLevels }) => {
+      if (ev?.data) {
+        handler(ev.data);
+      }
+    });
+    return () => {
+      if (typeof off === "function") {
+        off();
+      }
+    };
+  },
+  getUpdateStatus: (): Promise<UpdateStatus> =>
+    isDemo()
+      ? Promise.resolve({
+          phase: UpdatePhase.PhaseIdle,
+          currentVersion: "0.1.0",
+          latestVersion: "",
+          releaseTitle: "",
+          releaseNotes: "",
+          releaseUrl: "",
+          assetName: "",
+          assetSize: 0,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          progressPct: 0,
+          lastCheckedAt: 0,
+          canAutoInstall: false,
+        })
+      : AppBindings.GetUpdateStatus(),
+  checkForUpdates: (force = false): Promise<UpdateStatus> =>
+    isDemo()
+      ? Promise.resolve({
+          phase: UpdatePhase.PhaseUpToDate,
+          currentVersion: "0.1.0",
+          latestVersion: "",
+          releaseTitle: "",
+          releaseNotes: "",
+          releaseUrl: "",
+          assetName: "",
+          assetSize: 0,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          progressPct: 0,
+          lastCheckedAt: Math.floor(Date.now() / 1000),
+          canAutoInstall: false,
+        })
+      : AppBindings.CheckForUpdates(force),
+  downloadUpdate: (): Promise<UpdateStatus> =>
+    isDemo()
+      ? Promise.reject(new Error("Updates require the desktop Wails runtime"))
+      : AppBindings.DownloadUpdate(),
+  installStagedUpdate: (): Promise<void> =>
+    isDemo()
+      ? Promise.reject(new Error("Updates require the desktop Wails runtime"))
+      : AppBindings.InstallStagedUpdate(),
+  subscribeUpdateStatus: (handler: (status: UpdateStatus) => void) => {
+    if (isDemo()) {
+      return () => {};
+    }
+    const off = Events.On("updater:status", (ev: { data: UpdateStatus }) => {
       if (ev?.data) {
         handler(ev.data);
       }

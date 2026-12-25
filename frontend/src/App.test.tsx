@@ -162,6 +162,50 @@ vi.mock("./services/overtuneClient", () => ({
     getStreamingAuthStatus: vi.fn().mockResolvedValue({ authenticated: false, hasVisitorData: true }),
     subscribePlaybackState: vi.fn(() => () => {}),
     subscribeAudioLevels: vi.fn(() => () => {}),
+    getUpdateStatus: vi.fn().mockResolvedValue({
+      phase: "idle",
+      currentVersion: "0.1.0",
+      latestVersion: "",
+      releaseTitle: "",
+      releaseNotes: "",
+      releaseUrl: "",
+      assetName: "",
+      assetSize: 0,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      progressPct: 0,
+      lastCheckedAt: 0,
+      canAutoInstall: false,
+    }),
+    checkForUpdates: vi.fn().mockResolvedValue({
+      phase: "available",
+      currentVersion: "0.1.0",
+      latestVersion: "0.2.0",
+      releaseTitle: "Overtune v0.2.0",
+      releaseNotes: "Stable update",
+      releaseUrl: "https://github.com/ABHIII777/Overtune/releases/tag/v0.2.0",
+      assetName: "Overtune-0.2.0-arm64.app.zip",
+      assetSize: 1024,
+      downloadedBytes: 0,
+      totalBytes: 1024,
+      progressPct: 0,
+      lastCheckedAt: 1700000000,
+      canAutoInstall: true,
+    }),
+    downloadUpdate: vi.fn(),
+    installStagedUpdate: vi.fn(),
+    subscribeUpdateStatus: vi.fn(() => () => {}),
+  },
+  UpdatePhase: {
+    PhaseIdle: "idle",
+    PhaseChecking: "checking",
+    PhaseUpToDate: "up_to_date",
+    PhaseAvailable: "available",
+    PhaseDownloading: "downloading",
+    PhaseVerifying: "verifying",
+    PhaseReady: "ready",
+    PhaseInstalling: "installing",
+    PhaseError: "error",
   },
 }));
 
@@ -200,6 +244,11 @@ describe("Overtune App Shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await waitFor(() => {
       expect(screen.getByText("Flow — Intelligent Transitions")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Software Updates")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check for Updates" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Download & Stage v0\.2\.0/i })).toBeInTheDocument();
     });
 
     expect(document.documentElement.getAttribute("data-theme")).toBe("material-dark");
