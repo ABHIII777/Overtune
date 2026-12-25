@@ -95,43 +95,44 @@ export function PlayerBar() {
   return (
     <footer
       aria-label="Player"
-      className="m-player m-player-bg wails-no-drag border border-white/[0.015] border-b-white/[0.045] shadow-[0_22px_50px_rgba(0,0,0,0.42)]"
+      className="m-player m-player-bg wails-no-drag border border-white/[0.08] border-t-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.72),0_0_0_1px_rgba(0,0,0,0.45)]"
     >
       <div className="m-player-grid">
         {/* ------------------------------------------------------------ */}
         {/*  Track                                                        */}
         {/* ------------------------------------------------------------ */}
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center gap-3.5">
           {track ? (
             <>
               <button
+                key={track.id}
                 type="button"
                 onClick={() => navigate("now-playing")}
                 aria-label="Open now playing"
-                className="group relative h-[56px] w-[56px] shrink-0 overflow-hidden rounded-[10px] bg-black ring-1 ring-white/[0.06]"
+                className="group relative h-[54px] w-[54px] shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_24px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition duration-300 hover:ring-[var(--accent-primary)]/45"
               >
                 {artwork ? (
                   <img
                     src={artwork}
-                    alt=""
+                    alt={track.albumTitle || track.title}
                     className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
                   />
                 ) : (
-                  <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                  <span className="flex h-full w-full items-center justify-center text-[var(--accent-primary)]/75">
                     <Sparkles strokeWidth={1.5} className="h-4 w-4" />
                   </span>
                 )}
               </button>
 
-              <div className="m-player-meta ml-[22px] min-w-0 shrink-0">
+              <div className="m-player-meta min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => navigate("now-playing")}
-                  className="block w-full truncate text-left text-[17px] leading-[20px] font-semibold text-[#EFE7E1] transition hover:text-[var(--accent-primary)]"
+                  className="block w-full truncate text-left text-[15px] leading-[20px] font-semibold tracking-[-0.01em] text-[#F5EDE7] transition hover:text-[var(--accent-primary)]"
                 >
                   {track.title}
                 </button>
-                <div className="font-artist mt-[6px] truncate text-[13px] leading-[16px] text-[#8B837E]">
+                <div className="font-artist mt-[3px] truncate text-[12.5px] leading-[16px] text-[#B8ADA6]">
                   <ArtistCredits
                     artists={track.artists}
                     fallbackName={track.artistName}
@@ -145,30 +146,30 @@ export function PlayerBar() {
                 type="button"
                 onClick={handleToggleLike}
                 aria-label={track.isLiked ? "Unlike current track" : "Like current track"}
-                className={`mt-[3px] flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-full transition ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${
                   track.isLiked
-                    ? "text-[var(--accent-primary)]"
-                    : "text-[#8B837E] hover:text-[var(--text-primary)]"
+                    ? "bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]"
+                    : "text-[#A89E97] hover:bg-white/[0.06] hover:text-[#F5EDE7]"
                 }`}
               >
                 <Heart
-                  strokeWidth={1.5}
-                  className={`h-[18px] w-[18px] ${
+                  strokeWidth={1.6}
+                  className={`h-[17px] w-[17px] ${
                     track.isLiked ? "fill-[var(--accent-primary)]" : ""
                   }`}
                 />
               </button>
             </>
           ) : (
-            <div className="flex items-center gap-3 text-[#8A7F78]">
-              <div className="flex h-12 w-12 items-center justify-center rounded-[8px] border border-dashed border-white/10 bg-white/[0.02]">
-                <Sparkles strokeWidth={1.5} className="h-4 w-4" />
+            <div className="flex items-center gap-3 text-[#9D928B]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-[10px] border border-white/[0.08] bg-white/[0.03] shadow-inner">
+                <Sparkles strokeWidth={1.5} className="h-4 w-4 text-[var(--accent-primary)]/70" />
               </div>
-              <div>
-                <p className="text-[12.5px] font-medium text-[#A39891]">
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-medium text-[#E5DDD6]">
                   Nothing playing
                 </p>
-                <p className="text-[11px] text-[#6F6661]">
+                <p className="truncate text-[11.5px] text-[#8E847E]">
                   Pick a track to start listening
                 </p>
               </div>
@@ -184,13 +185,14 @@ export function PlayerBar() {
             type="button"
             onClick={() => void toggleShuffle()}
             aria-label="Toggle shuffle"
-            className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
+            aria-pressed={state.shuffle}
+            className={`relative flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 ${
               state.shuffle
-                ? "text-[var(--accent-primary)]"
-                : "text-[#A59B95] hover:bg-white/[0.04] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/30"
+                : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
             }`}
           >
-            <Shuffle strokeWidth={1.6} className="h-[21px] w-[21px]" />
+            <Shuffle strokeWidth={1.7} className="h-[18px] w-[18px]" />
           </button>
 
           <button
@@ -198,9 +200,9 @@ export function PlayerBar() {
             onClick={() => void previousTrack()}
             aria-label="Previous track"
             disabled={!track}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-primary)] transition hover:bg-white/[0.04] hover:text-[var(--accent-primary)] disabled:opacity-35"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[#F5EDE7] transition hover:bg-white/[0.08] hover:text-[var(--accent-primary)] active:scale-95 disabled:text-[#685F5A] disabled:hover:bg-transparent"
           >
-            <SkipBack strokeWidth={1.5} className="h-[22px] w-[22px] fill-current" />
+            <SkipBack strokeWidth={1.6} className="h-[20px] w-[20px] fill-current" />
           </button>
 
           <button
@@ -208,12 +210,12 @@ export function PlayerBar() {
             onClick={() => void togglePlayPause()}
             aria-label={isPlaying ? "Pause" : "Play"}
             disabled={!track}
-            className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-[0_8px_24px_rgba(240,185,148,0.22)] transition hover:scale-[1.04] hover:bg-[var(--accent-strong)] active:scale-[0.96] disabled:opacity-40"
+            className="flex h-[48px] w-[48px] items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-[0_10px_28px_rgba(240,185,148,0.28)] transition hover:scale-[1.05] hover:bg-[var(--accent-strong)] active:scale-[0.96] disabled:bg-white/[0.09] disabled:text-[#7D746F] disabled:shadow-none disabled:hover:scale-100"
           >
             {isPlaying ? (
-              <Pause className="h-[20px] w-[20px] fill-current" />
+              <Pause className="h-[19px] w-[19px] fill-current" />
             ) : (
-              <Play className="ml-[2px] h-[20px] w-[20px] fill-current" />
+              <Play className="ml-[2px] h-[19px] w-[19px] fill-current" />
             )}
           </button>
 
@@ -222,25 +224,26 @@ export function PlayerBar() {
             onClick={() => void nextTrack()}
             aria-label="Next track"
             disabled={!track}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-primary)] transition hover:bg-white/[0.04] hover:text-[var(--accent-primary)] disabled:opacity-35"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[#F5EDE7] transition hover:bg-white/[0.08] hover:text-[var(--accent-primary)] active:scale-95 disabled:text-[#685F5A] disabled:hover:bg-transparent"
           >
-            <SkipForward strokeWidth={1.5} className="h-[22px] w-[22px] fill-current" />
+            <SkipForward strokeWidth={1.6} className="h-[20px] w-[20px] fill-current" />
           </button>
 
           <button
             type="button"
             onClick={() => void cycleRepeat()}
             aria-label="Cycle repeat mode"
-            className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
+            aria-pressed={state.repeat !== RepeatMode.RepeatOff}
+            className={`relative flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 ${
               state.repeat !== RepeatMode.RepeatOff
-                ? "text-[var(--accent-primary)]"
-                : "text-[#A59B95] hover:bg-white/[0.04] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/30"
+                : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
             }`}
           >
             {state.repeat === RepeatMode.RepeatOne ? (
-              <Repeat1 strokeWidth={1.6} className="h-[21px] w-[21px]" />
+              <Repeat1 strokeWidth={1.7} className="h-[18px] w-[18px]" />
             ) : (
-              <Repeat strokeWidth={1.6} className="h-[21px] w-[21px]" />
+              <Repeat strokeWidth={1.7} className="h-[18px] w-[18px]" />
             )}
           </button>
         </div>
@@ -249,12 +252,19 @@ export function PlayerBar() {
         {/*  Progress · Volume · Queue                                    */}
         {/* ------------------------------------------------------------ */}
         <div className="m-player-right">
-          <div className="m-player-progress relative flex h-full items-center">
-            <div className="-translate-y-[0.5px] relative h-[3px] w-full rounded-full bg-white/[0.12]">
+          <div className="m-player-progress group/seek relative flex h-full flex-col justify-center">
+            <div className="relative h-[4px] w-full rounded-full bg-white/[0.15] transition-all group-hover/seek:h-[5px]">
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent-primary)]"
+                className="relative h-full rounded-full bg-gradient-to-r from-[#E9B995] to-[#F7C9A6] shadow-[0_0_12px_rgba(240,185,148,0.35)]"
                 style={{ width: `${progressPct}%` }}
-              />
+              >
+                {track && duration > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 right-0 h-3 w-3 -translate-y-1/2 translate-x-1/2 rounded-full bg-[#F7C9A6] opacity-0 shadow-[0_0_10px_rgba(240,185,148,0.75)] transition-opacity group-hover/seek:opacity-100"
+                  />
+                )}
+              </div>
               <input
                 type="range"
                 aria-label="Seek position"
@@ -279,11 +289,25 @@ export function PlayerBar() {
                 className="m-seek-input"
               />
             </div>
-            <div className="font-mono-tech pointer-events-none absolute inset-x-0 top-[56px] flex items-center justify-between text-[11px] leading-none text-[#8E8580]">
-              <span className="-ml-[2px]">{formatDuration(elapsedMs)}</span>
-              <span className="-mr-[3px]">{formatTrackDuration(duration)}</span>
+            <div className="font-mono-tech pointer-events-none mt-2 flex items-center justify-between text-[11px] leading-none text-[#B3A8A1]">
+              <span>{formatDuration(elapsedMs)}</span>
+              <span className="text-[#8E847E]">{formatTrackDuration(duration)}</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={cycleTransition}
+            title="Cycle transition mode (Flow / Crossfade / Gapless / Off)"
+            className={`hidden h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition xl:inline-flex ${
+              state.transition === TransitionMode.TransitionOff
+                ? "border-white/[0.1] bg-white/[0.03] text-[#9E948D] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+                : "border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20"
+            }`}
+          >
+            <Sparkles strokeWidth={1.6} className="h-3 w-3" />
+            <span>{TRANSITION_LABELS[state.transition] ?? "Flow"}</span>
+          </button>
 
           <div className="m-player-volume group/volume relative">
             <button
@@ -291,18 +315,22 @@ export function PlayerBar() {
               onClick={() => void toggleMute()}
               aria-label={state.isMuted ? "Unmute" : "Mute"}
               title={state.isMuted ? "Unmute" : "Mute"}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[#8A7F78] transition hover:bg-white/[0.04] hover:text-[var(--text-primary)]"
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                state.isMuted || state.volume === 0
+                  ? "bg-white/[0.06] text-[#F0B994]"
+                  : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+              }`}
             >
               {state.isMuted || state.volume === 0 ? (
-                <VolumeX strokeWidth={1.6} className="h-[22px] w-[22px]" />
+                <VolumeX strokeWidth={1.7} className="h-[19px] w-[19px]" />
               ) : (
-                <Volume2 strokeWidth={1.6} className="h-[22px] w-[22px]" />
+                <Volume2 strokeWidth={1.7} className="h-[19px] w-[19px]" />
               )}
             </button>
 
-            <div className="invisible absolute right-[-6px] bottom-[42px] z-50 w-[232px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-3 opacity-0 shadow-[0_18px_45px_rgba(0,0,0,0.55)] transition group-focus-within/volume:visible group-focus-within/volume:opacity-100 group-hover/volume:visible group-hover/volume:opacity-100">
+            <div className="invisible absolute right-0 bottom-[42px] z-50 w-[210px] rounded-[12px] border border-white/[0.12] bg-[#161210] p-3 opacity-0 shadow-[0_18px_45px_rgba(0,0,0,0.7)] transition group-focus-within/volume:visible group-focus-within/volume:opacity-100 group-hover/volume:visible group-hover/volume:opacity-100">
               <div className="flex items-center gap-2.5">
-                <Volume2 strokeWidth={1.5} className="h-4 w-4 shrink-0 text-[#8A7F78]" />
+                <Volume2 strokeWidth={1.6} className="h-4 w-4 shrink-0 text-[#C2B8B1]" />
                 <input
                   type="range"
                   aria-label="Volume"
@@ -312,43 +340,30 @@ export function PlayerBar() {
                   value={state.isMuted ? 0 : state.volume}
                   onChange={(e) => void setVolume(Number(e.target.value))}
                   style={{
-                    background: `linear-gradient(to right, var(--accent-primary) ${(state.isMuted ? 0 : state.volume) * 100}%, rgba(255, 240, 228, 0.16) ${(state.isMuted ? 0 : state.volume) * 100}%)`,
+                    background: `linear-gradient(to right, var(--accent-primary) ${(state.isMuted ? 0 : state.volume) * 100}%, rgba(255, 240, 228, 0.18) ${(state.isMuted ? 0 : state.volume) * 100}%)`,
                   }}
                   className="overtune-range h-1 flex-1 cursor-pointer appearance-none rounded-full"
                 />
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={cycleTransition}
-                  title="Cycle transition mode (Flow / Crossfade / Gapless / Off)"
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition ${
-                    state.transition === TransitionMode.TransitionFlow
-                      ? "border-[var(--accent-primary)]/30 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
-                      : "border-[var(--border-subtle)] bg-white/[0.02] text-[#A39891] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <Sparkles strokeWidth={1.5} className="h-3 w-3" />
-                  <span>{TRANSITION_LABELS[state.transition] ?? "Flow"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(activePage === "lyrics" ? "home" : "lyrics")
-                  }
-                  aria-label="Open lyrics"
-                  title="Lyrics"
-                  className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                    activePage === "lyrics"
-                      ? "bg-white/10 text-[var(--accent-primary)]"
-                      : "text-[#A39891] hover:bg-white/[0.05] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <MessageSquareQuote strokeWidth={1.5} className="h-4 w-4" />
-                </button>
+                <span className="font-mono-tech w-8 text-right text-[10.5px] text-[#B3A8A1]">
+                  {Math.round((state.isMuted ? 0 : state.volume) * 100)}%
+                </span>
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => navigate(activePage === "lyrics" ? "home" : "lyrics")}
+            aria-label="Open lyrics"
+            title="Lyrics"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+              activePage === "lyrics"
+                ? "bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/30"
+                : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+            }`}
+          >
+            <MessageSquareQuote strokeWidth={1.7} className="h-[18px] w-[18px]" />
+          </button>
 
           <button
             type="button"
@@ -357,11 +372,11 @@ export function PlayerBar() {
             title="Queue"
             className={`m-player-queue flex h-8 w-8 items-center justify-center rounded-full transition ${
               activePage === "queue"
-                ? "bg-white/[0.06] text-[var(--accent-primary)]"
-                : "text-[#9A918B] hover:bg-white/[0.04] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/30"
+                : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
             }`}
           >
-            <ListMusic strokeWidth={1.6} className="h-[24px] w-[24px]" />
+            <ListMusic strokeWidth={1.7} className="h-[19px] w-[19px]" />
           </button>
         </div>
       </div>
