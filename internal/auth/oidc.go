@@ -130,6 +130,32 @@ func ResolveGoogleClientSecret() string {
 	return strings.TrimSpace(os.Getenv("OVERTUNE_GOOGLE_CLIENT_SECRET"))
 }
 
+// DefaultGoogleTokenProxyURL can be set at build time via -ldflags to point
+// packaged releases at a server-side OAuth token-exchange proxy so no
+// client_secret is ever shipped in the desktop binary.
+var DefaultGoogleTokenProxyURL = ""
+
+// ResolveGoogleTokenProxyURL returns an optional HTTPS token-exchange proxy URL
+// from OVERTUNE_GOOGLE_TOKEN_PROXY_URL or DefaultGoogleTokenProxyURL.
+func ResolveGoogleTokenProxyURL() string {
+	LoadDotEnv()
+	raw := strings.TrimSpace(os.Getenv("OVERTUNE_GOOGLE_TOKEN_PROXY_URL"))
+	if raw == "" {
+		raw = strings.TrimSpace(DefaultGoogleTokenProxyURL)
+	}
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	if u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")) {
+		return strings.TrimRight(raw, "/")
+	}
+	return ""
+}
+
 // BuildGoogleAuthURL constructs the PKCE + OIDC authorization URL.
 // Only minimal OIDC scopes (openid profile email) are requested.
 func BuildGoogleAuthURL(clientID, redirectURI, state, nonce, codeChallenge string) string {
@@ -220,12 +246,27 @@ func (c *OIDCClient) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
+func (c *OIDCClient) resolveTokenEndpoint(secret string) string {
+	if c != nil && c.TokenEndpoint != "" && c.TokenEndpoint != googleTokenEndpoint {
+		return c.TokenEndpoint
+	}
+	if secret == "" {
+		if proxy := ResolveGoogleTokenProxyURL(); proxy != "" {
+			return proxy
+		}
+	}
+	if c != nil && c.TokenEndpoint != "" {
+		return c.TokenEndpoint
+	}
+	return googleTokenEndpoint
+}
+
 // ExchangeCode exchanges an authorization code + PKCE verifier for tokens.
-// No client_secret is sent (public installed-app PKCE flow).
 func (c *OIDCClient) ExchangeCode(ctx context.Context, clientID, code, redirectURI, codeVerifier string) (OIDCTokenResponse, error) {
 	form := url.Values{}
 	form.Set("client_id", clientID)
-	if secret := ResolveGoogleClientSecret(); secret != "" {
+	secret := ResolveGoogleClientSecret()
+	if secret != "" {
 		form.Set("client_secret", secret)
 	}
 	form.Set("code", code)
@@ -233,10 +274,7 @@ func (c *OIDCClient) ExchangeCode(ctx context.Context, clientID, code, redirectU
 	form.Set("grant_type", "authorization_code")
 	form.Set("redirect_uri", redirectURI)
 
-	endpoint := c.TokenEndpoint
-	if endpoint == "" {
-		endpoint = googleTokenEndpoint
-	}
+	endpoint := c.resolveTokenEndpoint(secret)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return OIDCTokenResponse{}, err
@@ -267,16 +305,14 @@ func (c *OIDCClient) ExchangeCode(ctx context.Context, clientID, code, redirectU
 func (c *OIDCClient) RefreshToken(ctx context.Context, clientID, refreshToken string) (OIDCTokenResponse, error) {
 	form := url.Values{}
 	form.Set("client_id", clientID)
-	if secret := ResolveGoogleClientSecret(); secret != "" {
+	secret := ResolveGoogleClientSecret()
+	if secret != "" {
 		form.Set("client_secret", secret)
 	}
 	form.Set("refresh_token", refreshToken)
 	form.Set("grant_type", "refresh_token")
 
-	endpoint := c.TokenEndpoint
-	if endpoint == "" {
-		endpoint = googleTokenEndpoint
-	}
+	endpoint := c.resolveTokenEndpoint(secret)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return OIDCTokenResponse{}, err
