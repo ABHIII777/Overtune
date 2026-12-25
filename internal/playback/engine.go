@@ -339,6 +339,20 @@ func (e *Engine) PreloadStandby(source string, headers map[string]string, startA
 
 // PreloadStandbyWithTempo decodes the next track into the standby deck with optional pitch-preserving tempo matching.
 func (e *Engine) PreloadStandbyWithTempo(source string, headers map[string]string, startAt time.Duration, tempoRatio float64) {
+	e.PreloadStandbyFull(source, headers, startAt, tempoRatio, nil, nil, "")
+}
+
+// PreloadStandbyFull decodes the next track into the standby deck with fallback opener,
+// stream refresher, and cache key so standby preloading never fails silently on 403/expiry.
+func (e *Engine) PreloadStandbyFull(
+	source string,
+	headers map[string]string,
+	startAt time.Duration,
+	tempoRatio float64,
+	streamOpener func(context.Context) (io.ReadCloser, error),
+	refresher audio.SourceRefresher,
+	cacheKey string,
+) {
 	e.mu.Lock()
 	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
 	e.cancelAndWaitDeckLocked(standby)
@@ -358,10 +372,13 @@ func (e *Engine) PreloadStandbyWithTempo(source string, headers map[string]strin
 	go func() {
 		defer close(done)
 		_ = e.decoder.DecodeWithOptions(decodeCtx, source, audio.DecodeOptions{
-			StartAt:    startAt,
-			Headers:    headers,
-			TempoRatio: tempoRatio,
-			Cache:      e.audioCache,
+			StartAt:      startAt,
+			Headers:      headers,
+			TempoRatio:   tempoRatio,
+			Refresher:    refresher,
+			StreamOpener: streamOpener,
+			Cache:        e.audioCache,
+			CacheKey:     cacheKey,
 		}, buf)
 	}()
 }
