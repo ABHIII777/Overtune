@@ -228,16 +228,10 @@ html.light .m-vinyl-arc {
   font-family: var(--font-display);
   font-weight: 500;
   font-size: 86px;
-  line-height: 0.92;
+  line-height: 1.05;
   letter-spacing: -0.02em;
   color: var(--text-primary);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transform: translate(-2px, 0) scaleY(0.886);
-  transform-origin: left top;
+  overflow-wrap: break-word;
 }
 
 .m-hero-artist {
@@ -329,12 +323,13 @@ html.light .m-vinyl-arc {
 
 .m-hero {
   position: relative;
-  height: 322px;
   min-height: 322px;
+  height: auto;
 }
 
 .m-hero-content {
-  height: 322px;
+  min-height: 322px;
+  height: auto;
 }
 
 .m-hero-cover {
@@ -468,12 +463,13 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero {
-    height: 280px;
     min-height: 280px;
+    height: auto;
   }
 
   .m-hero-content {
-    height: 280px;
+    min-height: 280px;
+    height: auto;
   }
 
   .m-player-grid {
@@ -526,12 +522,13 @@ html.light .m-vinyl-arc {
   }
 
   .m-hero {
-    height: 236px;
     min-height: 236px;
+    height: auto;
   }
 
   .m-hero-content {
-    height: 236px;
+    min-height: 236px;
+    height: auto;
   }
 
   .m-vinyl-arc {
