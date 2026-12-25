@@ -100,7 +100,9 @@ export function Sidebar() {
         key={item.id}
         type="button"
         onClick={() => navigate(item.id)}
-        className={`wails-no-drag group flex h-[44px] w-full items-center gap-[13px] rounded-[8px] pl-[12px] pr-[8px] text-left text-[14px] transition-colors ${
+        title={item.label}
+        aria-label={item.label}
+        className={`wails-no-drag group flex h-[44px] w-full items-center justify-center gap-[13px] rounded-[8px] px-2 min-[900px]:justify-start min-[900px]:pl-[12px] min-[900px]:pr-[8px] text-left text-[14px] transition-colors ${
           isActive
             ? "bg-[var(--accent-active-bg)] font-semibold text-[#D7C9C0]"
             : "font-medium text-[#8D837D] hover:bg-white/[0.035] hover:text-[var(--text-primary)]"
@@ -115,7 +117,7 @@ export function Sidebar() {
               : "text-[#7E7671] group-hover:text-[var(--text-primary)]"
           }`}
         />
-        <span className="truncate">{item.label}</span>
+        <span className="hidden truncate min-[900px]:inline">{item.label}</span>
       </button>
     );
   };
@@ -123,28 +125,28 @@ export function Sidebar() {
   const avatarSrc = highResArtwork(IMAGES.avatar) || IMAGES.avatar;
 
   return (
-    <aside className="m-sidebar-bg wails-drag relative z-40 flex h-full w-[242px] shrink-0 flex-col border-r border-[var(--border-subtle)] select-none">
+    <aside className="m-sidebar-bg wails-drag relative z-40 flex h-full w-[72px] shrink-0 flex-col border-r border-[var(--border-subtle)] select-none transition-[width] duration-200 min-[900px]:w-[208px] min-[1200px]:w-[242px]">
       {/* Centered brand lockup */}
       <button
         type="button"
         onClick={() => navigate("home")}
         aria-label="Overtune home"
-        className="wails-no-drag mx-auto mt-[44px] flex -translate-x-[2px] flex-col items-center gap-[10px] transition hover:opacity-90"
+        className="wails-no-drag mx-auto mt-[28px] flex flex-col items-center gap-[10px] transition hover:opacity-90 min-[900px]:mt-[44px] min-[900px]:-translate-x-[2px]"
       >
         <SparkleIcon className="h-[22px] w-[22px] text-[#F4EAE2]" />
-        <span className="pl-[0.35em] text-[19px] leading-none font-medium tracking-[0.35em] text-[#EFE5DD]">
+        <span className="hidden pl-[0.35em] text-[19px] leading-none font-medium tracking-[0.35em] text-[#EFE5DD] min-[900px]:inline">
           OVERTUNE
         </span>
       </button>
 
-      <nav aria-label="Primary" className="mt-[46px] space-y-[1px] pr-[26px] pl-[32px]">
+      <nav aria-label="Primary" className="mt-[28px] space-y-[1px] px-2.5 min-[900px]:mt-[46px] min-[900px]:pr-[20px] min-[900px]:pl-[22px] min-[1200px]:pr-[26px] min-[1200px]:pl-[32px]">
         {PRIMARY_NAV.map(renderItem)}
       </nav>
 
       {/* Your Playlists */}
-      <section aria-label="Your Playlists" className="mt-[45px] px-[22px]">
-        <div className="mb-[8px] flex items-center justify-between px-[12px]">
-          <p className="text-[10px] font-semibold tracking-[0.2em] text-[#77726F] uppercase">
+      <section aria-label="Your Playlists" className="mt-[28px] px-2.5 min-[900px]:mt-[45px] min-[900px]:px-[16px] min-[1200px]:px-[22px]">
+        <div className="mb-[8px] flex items-center justify-center min-[900px]:justify-between min-[900px]:px-[12px]">
+          <p className="hidden text-[10px] font-semibold tracking-[0.2em] text-[#77726F] uppercase min-[900px]:block">
             Your Playlists
           </p>
           <button
@@ -152,7 +154,7 @@ export function Sidebar() {
             onClick={() => navigate("playlists")}
             aria-label="New playlist"
             title="New playlist"
-            className="wails-no-drag -mr-[2px] flex h-[22px] w-[22px] items-center justify-center rounded-full text-[#8A7F78] transition hover:bg-white/[0.06] hover:text-[var(--accent-primary)]"
+            className="wails-no-drag flex h-[28px] w-[28px] items-center justify-center rounded-full text-[#8A7F78] transition hover:bg-white/[0.06] hover:text-[var(--accent-primary)] min-[900px]:-mr-[2px] min-[900px]:h-[22px] min-[900px]:w-[22px]"
           >
             <Plus strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </button>
@@ -160,7 +162,7 @@ export function Sidebar() {
 
         <div className="space-y-0">
           {playlists.length === 0 ? (
-            <p className="px-[14px] py-2 text-[12px] text-[#77726F]">
+            <p className="hidden px-[14px] py-2 text-[12px] text-[#77726F] min-[900px]:block">
               No playlist
             </p>
           ) : (
@@ -173,13 +175,14 @@ export function Sidebar() {
                   key={playlist.id}
                   type="button"
                   onClick={() => navigate("playlist", playlist.id)}
-                  className={`wails-no-drag group flex h-[58px] w-full items-center gap-[14px] rounded-[8px] pr-[6px] pl-[14px] text-left text-[13px] font-medium transition-colors ${
+                  title={playlist.title}
+                  className={`wails-no-drag group flex h-[52px] w-full items-center justify-center gap-[14px] rounded-[8px] px-1 text-left text-[13px] font-medium transition-colors min-[900px]:h-[58px] min-[900px]:justify-start min-[900px]:pr-[6px] min-[900px]:pl-[14px] ${
                     isSelected
                       ? "bg-white/[0.045] text-[var(--text-primary)]"
                       : "text-[#9E948E] hover:bg-white/[0.03] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  <span className="h-[44px] w-[44px] shrink-0 overflow-hidden rounded-[6px] bg-black ring-1 ring-white/[0.05]">
+                  <span className="h-[40px] w-[40px] shrink-0 overflow-hidden rounded-[6px] bg-black ring-1 ring-white/[0.05] min-[900px]:h-[44px] min-[900px]:w-[44px]">
                     {art ? (
                       <img
                         src={art}
@@ -192,7 +195,7 @@ export function Sidebar() {
                       </span>
                     )}
                   </span>
-                  <span className="truncate">{playlist.title}</span>
+                  <span className="hidden truncate min-[900px]:inline">{playlist.title}</span>
                 </button>
               );
             })
@@ -201,9 +204,9 @@ export function Sidebar() {
       </section>
 
       {/* Account row pinned to the bottom */}
-      <div ref={menuRef} className="relative mt-auto mb-[38px] pr-[22px] pl-[38px]">
+      <div ref={menuRef} className="relative mt-auto mb-[24px] flex justify-center px-2 min-[900px]:mb-[38px] min-[900px]:block min-[900px]:pr-[18px] min-[900px]:pl-[26px] min-[1200px]:pr-[22px] min-[1200px]:pl-[38px]">
         {menuOpen && (
-          <div className="m-anim-in wails-no-drag absolute right-[14px] bottom-[62px] left-[14px] z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)]">
+          <div className="m-anim-in wails-no-drag absolute bottom-[58px] left-3 z-50 w-[196px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)] min-[900px]:right-[14px] min-[900px]:bottom-[62px] min-[900px]:left-[14px] min-[900px]:w-auto">
             {ACCOUNT_MENU.map((item) => {
               const Icon = item.icon;
               return (
@@ -229,21 +232,21 @@ export function Sidebar() {
           onClick={() => setMenuOpen((open) => !open)}
           aria-label="Account menu"
           aria-expanded={menuOpen}
-          className="wails-no-drag group flex w-full items-center gap-[9px] rounded-[10px] text-left"
+          className="wails-no-drag group flex items-center gap-[9px] rounded-[10px] text-left min-[900px]:w-full"
         >
-          <span className="h-[46px] w-[46px] shrink-0 overflow-hidden rounded-full bg-black ring-1 ring-white/[0.1]">
+          <span className="h-[42px] w-[42px] shrink-0 overflow-hidden rounded-full bg-black ring-1 ring-white/[0.1] min-[900px]:h-[46px] min-[900px]:w-[46px]">
             <img
               src={avatarSrc}
               alt="madebyadah"
               className="h-full w-full object-contain"
             />
           </span>
-          <span className="min-w-0 flex-1 truncate pr-[6px] text-[14px] font-semibold text-[#D8CDC6] transition group-hover:text-[var(--text-primary)]">
+          <span className="hidden min-w-0 flex-1 truncate pr-[6px] text-[14px] font-semibold text-[#D8CDC6] transition group-hover:text-[var(--text-primary)] min-[900px]:inline">
             madebyadah
           </span>
           <ChevronDown
             strokeWidth={1.5}
-            className={`h-[16px] w-[16px] shrink-0 text-[#7E7671] transition-transform ${
+            className={`hidden h-[16px] w-[16px] shrink-0 text-[#7E7671] transition-transform min-[900px]:block ${
               menuOpen ? "rotate-180" : ""
             }`}
           />

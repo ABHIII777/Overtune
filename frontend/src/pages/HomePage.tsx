@@ -171,7 +171,7 @@ export function HomePage() {
         {/* ---------------------------------------------------------------- */}
         {/*  Hero                                                             */}
         {/* ---------------------------------------------------------------- */}
-        <section aria-label="Featured track" className="m-hero flex gap-12">
+        <section aria-label="Featured track" className="m-hero flex flex-col gap-6 min-[720px]:flex-row min-[720px]:gap-8 min-[1200px]:gap-12">
           <button
             type="button"
             onClick={() => navigate("now-playing")}
@@ -464,7 +464,7 @@ export function HomePage() {
               <h2 className="m-section-title">Recently played</h2>
             </div>
 
-            <div className="mt-[14px] grid grid-cols-5 gap-4">
+            <div className="mt-[14px] grid grid-cols-2 gap-4 sm:grid-cols-3 min-[1200px]:grid-cols-5">
               {recentlyPlayed.map((track) => {
                 const art = highResArtwork(track.artworkUrl);
                 const isCurrent = state.currentTrack?.id === track.id;
