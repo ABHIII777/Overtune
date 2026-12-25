@@ -16,6 +16,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as audio$0 from "../audio/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as auth$0 from "../auth/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as catalog$0 from "../catalog/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -56,6 +59,13 @@ export function AddTrackDataToQueue(track: catalog$0.Track): $CancellablePromise
 
 export function AddTrackToPlaylist(playlistID: string, track: catalog$0.Track): $CancellablePromise<void> {
     return $Call.ByID(707753925, playlistID, track);
+}
+
+/**
+ * CancelGoogleSignIn cancels an in-progress Google sign-in browser flow.
+ */
+export function CancelGoogleSignIn(): $CancellablePromise<void> {
+    return $Call.ByID(140402099);
 }
 
 export function ClearAudioCache(): $CancellablePromise<void> {
@@ -111,6 +121,13 @@ export function EnsurePaused(): $CancellablePromise<playback$0.State> {
 
 export function EnsurePlaying(): $CancellablePromise<playback$0.State> {
     return $Call.ByID(1869125156);
+}
+
+/**
+ * GetAccountStatus returns the active Google-linked Overtune account, device, and sync state.
+ */
+export function GetAccountStatus(): $CancellablePromise<auth$0.AccountStatus> {
+    return $Call.ByID(2680685145);
 }
 
 export function GetAlbum(id: string): $CancellablePromise<catalog$0.Album> {
@@ -342,12 +359,34 @@ export function Shutdown(): $CancellablePromise<void> {
     return $Call.ByID(1908578270);
 }
 
+/**
+ * SignInWithGoogle initiates Google OAuth 2.0 / OIDC PKCE sign-in via the system browser.
+ */
+export function SignInWithGoogle(): $CancellablePromise<auth$0.AccountStatus> {
+    return $Call.ByID(203868705);
+}
+
+/**
+ * SignOutGoogle revokes the active Overtune session and reverts to local-only scope
+ * without interrupting playback or disconnecting YouTube Music.
+ */
+export function SignOutGoogle(): $CancellablePromise<auth$0.AccountStatus> {
+    return $Call.ByID(1630668352);
+}
+
 export function StartTrackRadio(track: catalog$0.Track): $CancellablePromise<playback$0.State> {
     return $Call.ByID(351513098, track);
 }
 
 export function SubmitRecommendationFeedback(req: recommendations$0.RecommendationFeedbackRequest): $CancellablePromise<void> {
     return $Call.ByID(556223780, req);
+}
+
+/**
+ * SyncAccountNow reconciles pending offline personalization mutations for the signed-in account.
+ */
+export function SyncAccountNow(): $CancellablePromise<auth$0.SyncStatus> {
+    return $Call.ByID(989964770);
 }
 
 export function ToggleFollowArtist(artist: catalog$0.Artist): $CancellablePromise<boolean> {
