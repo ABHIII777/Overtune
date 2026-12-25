@@ -438,7 +438,7 @@ func (s *Service) warmFullStream(trackID string) {
 	}
 	s.streamMu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	media, err := resolveViaYtDlp(ctx, trackID)
 	if err != nil || media.URL == "" {

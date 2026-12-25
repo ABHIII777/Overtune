@@ -200,7 +200,7 @@ func (c *AdapterClient) Call(ctx context.Context, method string, params map[stri
 
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 	}
 
@@ -275,7 +275,7 @@ func (c *AdapterClient) Call(ctx context.Context, method string, params map[stri
 			Method:  "cancel",
 			Params:  map[string]any{"id": id},
 		})
-		return ctx.Err()
+		return fmt.Errorf("streaming adapter %s: %w", method, ctx.Err())
 	case resp := <-ch:
 		if resp.Error != nil {
 			return resp.Error
