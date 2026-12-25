@@ -192,7 +192,7 @@ export function HomePage() {
           </button>
 
           <div className="m-hero-content relative z-10 flex min-w-0 flex-1 flex-col justify-between overflow-hidden pt-2 pb-0.5">
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="mb-[10px] min-h-0 flex-1 overflow-hidden">
               <p className="m-hero-eyebrow">Now Playing</p>
               <h1 className="m-hero-title mt-[2px] max-w-[680px]">
                 {heroTrack.title}
