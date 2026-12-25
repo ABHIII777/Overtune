@@ -1,0 +1,321 @@
+/* ==========================================================================
+   OVERTUNE — CENTRALIZED THREE-THEME DESIGN SYSTEM
+   1. material-dark (Default) — Clean, plain-dark Material elevation system
+   2. glassmorphism           — Atmospheric frosted glass & luminous depth
+   3. neumorphism             — Tactile, sculptural raised & inset surfaces
+   ========================================================================== */
+
+:root,
+html[data-theme="material-dark"] {
+  /* Core semantic colors */
+  --ot-bg: #0e0e10;
+  --ot-bg-secondary: #121215;
+  --ot-surface: #18181c;
+  --ot-surface-secondary: #1e1e23;
+  --ot-surface-elevated: #24242a;
+  --ot-surface-overlay: #27272e;
+  --ot-text-primary: #f5ede7;
+  --ot-text-secondary: #a89f99;
+  --ot-text-muted: #766f6b;
+  --ot-accent: #f0b994;
+  --ot-accent-secondary: #f7c9a6;
+  --ot-accent-fg: #1a120d;
+  --ot-border: rgba(255, 255, 255, 0.08);
+  --ot-divider: rgba(255, 255, 255, 0.06);
+  --ot-success: #7dd3a8;
+  --ot-warning: #f2c47c;
+  --ot-error: #f28b82;
+  --ot-focus: rgba(240, 185, 148, 0.65);
+
+  /* Surface treatments */
+  --ot-surface-opacity: 1;
+  --ot-surface-blur: 0px;
+  --ot-surface-gradient: none;
+  --ot-shadow: 0 4px 16px rgba(0, 0, 0, 0.36);
+  --ot-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.52);
+  --ot-shadow-inset: none;
+  --ot-highlight: none;
+
+  /* Component tokens */
+  --ot-sidebar-bg: #121215;
+  --ot-sidebar-border: rgba(255, 255, 255, 0.07);
+  --ot-player-bg: #19191e;
+  --ot-player-border: rgba(255, 255, 255, 0.1);
+  --ot-player-shadow: 0 12px 34px rgba(0, 0, 0, 0.58);
+  --ot-card-bg: #18181c;
+  --ot-card-hover-bg: #202026;
+  --ot-card-border: rgba(255, 255, 255, 0.08);
+  --ot-card-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --ot-input-bg: #1a1a1f;
+  --ot-input-border: rgba(255, 255, 255, 0.1);
+  --ot-input-shadow: none;
+  --ot-btn-bg: #232329;
+  --ot-btn-hover-bg: #2b2b33;
+  --ot-btn-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  --ot-btn-active-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+  --ot-popover-bg: #222228;
+  --ot-popover-blur: 0px;
+  --ot-progress-track: rgba(255, 255, 255, 0.14);
+
+  /* Backward-compatible aliases */
+  --surface-base: var(--ot-bg);
+  --surface-sidebar: var(--ot-sidebar-bg);
+  --surface-elevated: var(--ot-surface-elevated);
+  --surface-card: var(--ot-card-bg);
+  --surface-hover: var(--ot-card-hover-bg);
+  --border-subtle: var(--ot-divider);
+  --border-strong: var(--ot-border);
+  --text-primary: var(--ot-text-primary);
+  --text-secondary: var(--ot-text-secondary);
+  --text-muted: var(--ot-text-muted);
+  --accent-primary: var(--ot-accent);
+  --accent-strong: var(--ot-accent-secondary);
+  --accent-foreground: var(--ot-accent-fg);
+  --accent-active-bg: rgba(240, 185, 148, 0.14);
+}
+
+/* ==========================================================================
+   THEME 2: GLASSMORPHISM
+   ========================================================================== */
+html[data-theme="glassmorphism"] {
+  --ot-bg: #08070a;
+  --ot-bg-secondary: rgba(18, 15, 20, 0.72);
+  --ot-surface: rgba(255, 255, 255, 0.055);
+  --ot-surface-secondary: rgba(255, 255, 255, 0.08);
+  --ot-surface-elevated: rgba(34, 28, 32, 0.68);
+  --ot-surface-overlay: rgba(22, 18, 22, 0.82);
+  --ot-text-primary: #f7f1ec;
+  --ot-text-secondary: #c0b4ad;
+  --ot-text-muted: #887d78;
+  --ot-accent: #f0b994;
+  --ot-accent-secondary: #f9d1b4;
+  --ot-accent-fg: #1a120d;
+  --ot-border: rgba(255, 240, 228, 0.15);
+  --ot-divider: rgba(255, 240, 228, 0.09);
+
+  --ot-surface-opacity: 0.65;
+  --ot-surface-blur: 18px;
+  --ot-surface-gradient: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  --ot-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  --ot-shadow-elevated: 0 22px 54px rgba(0, 0, 0, 0.62);
+  --ot-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --ot-highlight: rgba(255, 244, 235, 0.14);
+
+  --ot-sidebar-bg: rgba(15, 13, 18, 0.56);
+  --ot-sidebar-border: rgba(255, 240, 228, 0.12);
+  --ot-player-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(20, 16, 20, 0.72) 100%
+  );
+  --ot-player-border: rgba(255, 240, 228, 0.18);
+  --ot-player-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --ot-card-bg: rgba(255, 255, 255, 0.055);
+  --ot-card-hover-bg: rgba(255, 255, 255, 0.095);
+  --ot-card-border: rgba(255, 240, 228, 0.14);
+  --ot-card-shadow: 0 10px 30px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --ot-input-bg: rgba(255, 255, 255, 0.06);
+  --ot-input-border: rgba(255, 240, 228, 0.16);
+  --ot-input-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --ot-btn-bg: rgba(255, 255, 255, 0.08);
+  --ot-btn-hover-bg: rgba(255, 255, 255, 0.14);
+  --ot-btn-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --ot-btn-active-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  --ot-popover-bg: rgba(20, 17, 22, 0.8);
+  --ot-popover-blur: 22px;
+  --ot-progress-track: rgba(255, 255, 255, 0.18);
+
+  --surface-base: var(--ot-bg);
+  --surface-sidebar: var(--ot-sidebar-bg);
+  --surface-elevated: var(--ot-surface-elevated);
+  --surface-card: var(--ot-card-bg);
+  --surface-hover: var(--ot-card-hover-bg);
+  --border-subtle: var(--ot-divider);
+  --border-strong: var(--ot-border);
+  --text-primary: var(--ot-text-primary);
+  --text-secondary: var(--ot-text-secondary);
+  --text-muted: var(--ot-text-muted);
+  --accent-primary: var(--ot-accent);
+  --accent-strong: var(--ot-accent-secondary);
+  --accent-foreground: var(--ot-accent-fg);
+  --accent-active-bg: rgba(240, 185, 148, 0.18);
+}
+
+/* ==========================================================================
+   THEME 3: NEUMORPHISM
+   ========================================================================== */
+html[data-theme="neumorphism"] {
+  --ot-bg: #19181b;
+  --ot-bg-secondary: #19181b;
+  --ot-surface: #1d1c20;
+  --ot-surface-secondary: #222126;
+  --ot-surface-elevated: #232227;
+  --ot-surface-overlay: #201f24;
+  --ot-text-primary: #f2ebe5;
+  --ot-text-secondary: #aba29c;
+  --ot-text-muted: #78716d;
+  --ot-accent: #f0b994;
+  --ot-accent-secondary: #f6c9a9;
+  --ot-accent-fg: #1a120d;
+  --ot-border: rgba(255, 255, 255, 0.045);
+  --ot-divider: rgba(255, 255, 255, 0.04);
+
+  --ot-surface-opacity: 1;
+  --ot-surface-blur: 0px;
+  --ot-surface-gradient: linear-gradient(145deg, #201f24, #171619);
+  --ot-shadow: 6px 6px 14px #0e0d10, -5px -5px 12px #26252a;
+  --ot-shadow-elevated: 10px 10px 22px #0c0b0e, -8px -8px 18px #28272c;
+  --ot-shadow-inset: inset 4px 4px 9px #0e0d10, inset -3px -3px 8px #26252a;
+  --ot-highlight: rgba(255, 255, 255, 0.05);
+
+  --ot-sidebar-bg: #19181b;
+  --ot-sidebar-border: rgba(255, 255, 255, 0.035);
+  --ot-player-bg: linear-gradient(145deg, #212024, #171619);
+  --ot-player-border: rgba(255, 255, 255, 0.05);
+  --ot-player-shadow: 8px 8px 20px #0c0b0e, -6px -6px 16px #28272c;
+  --ot-card-bg: #1d1c20;
+  --ot-card-hover-bg: #222126;
+  --ot-card-border: rgba(255, 255, 255, 0.04);
+  --ot-card-shadow: 6px 6px 14px #0e0d10, -5px -5px 12px #26252a;
+  --ot-input-bg: #161518;
+  --ot-input-border: rgba(255, 255, 255, 0.04);
+  --ot-input-shadow: inset 4px 4px 9px #0c0b0e, inset -3px -3px 8px #242328;
+  --ot-btn-bg: linear-gradient(145deg, #222126, #18171a);
+  --ot-btn-hover-bg: linear-gradient(145deg, #26252b, #1b1a1e);
+  --ot-btn-shadow: 4px 4px 9px #0d0c0f, -3px -3px 8px #28272c;
+  --ot-btn-active-shadow: inset 3px 3px 7px #0c0b0e, inset -2px -2px 6px #26252a;
+  --ot-popover-bg: #1e1d21;
+  --ot-popover-blur: 0px;
+  --ot-progress-track: #131215;
+
+  --surface-base: var(--ot-bg);
+  --surface-sidebar: var(--ot-sidebar-bg);
+  --surface-elevated: var(--ot-surface-elevated);
+  --surface-card: var(--ot-card-bg);
+  --surface-hover: var(--ot-card-hover-bg);
+  --border-subtle: var(--ot-divider);
+  --border-strong: var(--ot-border);
+  --text-primary: var(--ot-text-primary);
+  --text-secondary: var(--ot-text-secondary);
+  --text-muted: var(--ot-text-muted);
+  --accent-primary: var(--ot-accent);
+  --accent-strong: var(--ot-accent-secondary);
+  --accent-foreground: var(--ot-accent-fg);
+  --accent-active-bg: #171619;
+}
+
+/* ==========================================================================
+   SHARED THEME-AWARE SHELL & COMPONENT PRIMITIVES
+   ========================================================================== */
+
+html[data-theme="material-dark"] .m-app-bg {
+  background: var(--ot-bg);
+}
+
+html[data-theme="glassmorphism"] .m-app-bg {
+  background:
+    radial-gradient(640px 420px at 18% 8%, rgba(240, 185, 148, 0.11), transparent 70%),
+    radial-gradient(560px 460px at 85% 24%, rgba(124, 96, 152, 0.11), transparent 72%),
+    radial-gradient(720px 520px at 50% 100%, rgba(182, 112, 72, 0.08), transparent 72%),
+    #08070a;
+}
+
+html[data-theme="neumorphism"] .m-app-bg {
+  background: var(--ot-bg);
+}
+
+.m-sidebar-bg {
+  background: var(--ot-sidebar-bg);
+  border-color: var(--ot-sidebar-border);
+}
+
+html[data-theme="glassmorphism"] .m-sidebar-bg {
+  backdrop-filter: blur(20px) saturate(135%);
+}
+
+html[data-theme="neumorphism"] .m-sidebar-bg {
+  box-shadow: 6px 0 18px rgba(0, 0, 0, 0.42);
+}
+
+.m-player-bg {
+  background: var(--ot-player-bg);
+  border-color: var(--ot-player-border);
+  box-shadow: var(--ot-player-shadow);
+}
+
+html[data-theme="glassmorphism"] .m-player-bg {
+  backdrop-filter: blur(22px) saturate(140%);
+}
+
+html[data-theme="material-dark"] .m-player-bg {
+  backdrop-filter: none;
+}
+
+html[data-theme="neumorphism"] .m-player-bg {
+  backdrop-filter: none;
+}
+
+/* Theme-aware cards, inputs, popovers, buttons */
+.ot-card {
+  background: var(--ot-card-bg);
+  border: 1px solid var(--ot-card-border);
+  box-shadow: var(--ot-card-shadow);
+  transition: background-color 180ms ease, box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.ot-card:hover {
+  background: var(--ot-card-hover-bg);
+}
+
+html[data-theme="glassmorphism"] .ot-card {
+  backdrop-filter: blur(var(--ot-surface-blur)) saturate(130%);
+}
+
+.ot-input {
+  background: var(--ot-input-bg);
+  border: 1px solid var(--ot-input-border);
+  box-shadow: var(--ot-input-shadow);
+}
+
+html[data-theme="glassmorphism"] .ot-input {
+  backdrop-filter: blur(14px);
+}
+
+.ot-popover {
+  background: var(--ot-popover-bg);
+  border: 1px solid var(--ot-border);
+  box-shadow: var(--ot-shadow-elevated);
+}
+
+html[data-theme="glassmorphism"] .ot-popover {
+  backdrop-filter: blur(var(--ot-popover-blur)) saturate(140%);
+}
+
+.ot-btn-surface {
+  background: var(--ot-btn-bg);
+  border: 1px solid var(--ot-border);
+  box-shadow: var(--ot-btn-shadow);
+}
+
+.ot-btn-surface:hover {
+  background: var(--ot-btn-hover-bg);
+}
+
+.ot-btn-surface:active {
+  box-shadow: var(--ot-btn-active-shadow);
+}
+
+/* Neumorphism tactile nav & progress track overrides */
+html[data-theme="neumorphism"] .m-sidebar-bg nav button[aria-current="page"],
+html[data-theme="neumorphism"] .ot-nav-active {
+  box-shadow: var(--ot-shadow-inset);
+}
+
+html[data-theme="neumorphism"] .m-player-progress > div:first-child {
+  background: var(--ot-progress-track);
+  box-shadow: var(--ot-shadow-inset);
+}

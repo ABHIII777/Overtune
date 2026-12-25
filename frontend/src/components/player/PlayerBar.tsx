@@ -328,7 +328,7 @@ export function PlayerBar() {
               )}
             </button>
 
-            <div className="invisible absolute right-0 bottom-[42px] z-50 w-[210px] rounded-[12px] border border-white/[0.12] bg-[#161210] p-3 opacity-0 shadow-[0_18px_45px_rgba(0,0,0,0.7)] transition group-focus-within/volume:visible group-focus-within/volume:opacity-100 group-hover/volume:visible group-hover/volume:opacity-100">
+            <div className="ot-popover invisible absolute right-0 bottom-[42px] z-50 w-[210px] rounded-[12px] p-3 opacity-0 transition group-focus-within/volume:visible group-focus-within/volume:opacity-100 group-hover/volume:visible group-hover/volume:opacity-100">
               <div className="flex items-center gap-2.5">
                 <Volume2 strokeWidth={1.6} className="h-4 w-4 shrink-0 text-[#C2B8B1]" />
                 <input

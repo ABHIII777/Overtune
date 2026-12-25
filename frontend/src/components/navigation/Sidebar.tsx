@@ -102,10 +102,11 @@ export function Sidebar() {
         onClick={() => navigate(item.id)}
         title={item.label}
         aria-label={item.label}
+        aria-current={isActive ? "page" : undefined}
         className={`wails-no-drag group flex h-[44px] w-full items-center justify-center gap-[13px] rounded-[8px] px-2 min-[900px]:justify-start min-[900px]:pl-[12px] min-[900px]:pr-[8px] text-left text-[14px] transition-colors ${
           isActive
-            ? "bg-[var(--accent-active-bg)] font-semibold text-[#D7C9C0]"
-            : "font-medium text-[#8D837D] hover:bg-white/[0.035] hover:text-[var(--text-primary)]"
+            ? "ot-nav-active bg-[var(--accent-active-bg)] font-semibold text-[#EADFD6]"
+            : "font-medium text-[var(--text-secondary)] hover:bg-white/[0.035] hover:text-[var(--text-primary)]"
         }`}
       >
         <Icon
@@ -206,7 +207,7 @@ export function Sidebar() {
       {/* Account row pinned to the bottom */}
       <div ref={menuRef} className="relative mt-auto mb-[24px] flex justify-center px-2 min-[900px]:mb-[38px] min-[900px]:block min-[900px]:pr-[18px] min-[900px]:pl-[26px] min-[1200px]:pr-[22px] min-[1200px]:pl-[38px]">
         {menuOpen && (
-          <div className="m-anim-in wails-no-drag absolute bottom-[58px] left-3 z-50 w-[196px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.55)] min-[900px]:right-[14px] min-[900px]:bottom-[62px] min-[900px]:left-[14px] min-[900px]:w-auto">
+          <div className="m-anim-in ot-popover wails-no-drag absolute bottom-[58px] left-3 z-50 w-[196px] rounded-[12px] p-1.5 min-[900px]:right-[14px] min-[900px]:bottom-[62px] min-[900px]:left-[14px] min-[900px]:w-auto">
             {ACCOUNT_MENU.map((item) => {
               const Icon = item.icon;
               return (

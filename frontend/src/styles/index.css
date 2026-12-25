@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./themes.css";
 
 /* ------------------------------------------------------------------ */
 /*  Fonts (self-hosted so the desktop app works offline)               */
@@ -171,28 +172,7 @@
 /* ------------------------------------------------------------------ */
 /*  Shell surfaces                                                     */
 /* ------------------------------------------------------------------ */
-.m-app-bg {
-  background-color: var(--surface-base);
-  background-image:
-    radial-gradient(420px 220px at 30% 0%, rgba(240, 185, 148, 0.12), transparent 72%),
-    radial-gradient(680px 340px at 34% -10%, rgba(240, 185, 148, 0.04), transparent 70%),
-    radial-gradient(900px 620px at 45% 112%, rgba(126, 72, 44, 0.03), transparent 72%);
-}
-
-.m-sidebar-bg {
-  background-color: #09090a;
-}
-
-.m-player-bg {
-  background:
-    radial-gradient(480px 120px at 50% 0%, rgba(240, 185, 148, 0.075), transparent 72%),
-    linear-gradient(180deg, rgba(28, 22, 19, 0.96) 0%, rgba(13, 10, 9, 0.98) 100%);
-  backdrop-filter: blur(22px);
-}
-
-html.light .m-player-bg {
-  background: #ffffff;
-}
+/* Shell surfaces are controlled by themes.css per [data-theme] */
 
 /* Warm spotlight behind the hero editorial block */
 .m-hero-glow {

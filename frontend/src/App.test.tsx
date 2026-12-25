@@ -202,8 +202,16 @@ describe("Overtune App Shell", () => {
       expect(screen.getByText("Flow — Intelligent Transitions")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Light" }));
-    expect(document.documentElement.classList.contains("light")).toBe(true);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("material-dark");
+
+    fireEvent.click(screen.getByRole("button", { name: /Glassmorphism/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("glassmorphism");
+
+    fireEvent.click(screen.getByRole("button", { name: /Neumorphism/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("neumorphism");
+
+    fireEvent.click(screen.getByRole("button", { name: /Material Dark/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("material-dark");
   });
 
   it("switches smoothly between Player, Queue, and Lyrics in Now Playing", async () => {

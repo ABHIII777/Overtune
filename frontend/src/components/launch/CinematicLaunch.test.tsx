@@ -54,7 +54,11 @@ describe("CinematicLaunch", () => {
   });
 
   const stepRaf = (ms: number) => {
+    const delta = Math.max(0, ms - nowMs);
     nowMs = ms;
+    act(() => {
+      vi.advanceTimersByTime(delta);
+    });
     const cb = rafQueue.shift();
     if (cb) {
       act(() => {
@@ -138,5 +142,27 @@ describe("CinematicLaunch", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
 
     unmount();
+  });
+
+  it("renders distinct theme-specific intros and completes at 3500ms for all 3 themes", () => {
+    for (const theme of ["material-dark", "glassmorphism", "neumorphism"] as const) {
+      const onComplete = vi.fn();
+      const { unmount } = render(
+        <CinematicLaunch isAppReady={true} theme={theme} onComplete={onComplete} />
+      );
+      const dialog = screen.getByRole("dialog", { name: "Overtune launch sequence" });
+      expect(dialog).toHaveAttribute("data-launch-theme", theme);
+
+      act(() => {
+        vi.advanceTimersByTime(3400);
+      });
+      expect(onComplete).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(onComplete).toHaveBeenCalledTimes(1);
+      unmount();
+    }
   });
 });

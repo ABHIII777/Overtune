@@ -14,7 +14,7 @@ import { CollectionPage } from "./pages/CollectionPage";
 import { ArtistPage } from "./pages/ArtistPage";
 import { NowPlayingLayout } from "./components/now-playing/NowPlayingLayout";
 import { SettingsPage } from "./pages/SettingsPage";
-import { useUIStore } from "./stores/uiStore";
+import { useUIStore, applyThemeToDocument } from "./stores/uiStore";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,14 +39,7 @@ function MainView() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
-    const root = document.documentElement;
-    const prefersDark =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const resolved =
-      theme === "system" ? (prefersDark ? "dark" : "light") : theme;
-    root.classList.remove("dark", "light");
-    root.classList.add(resolved);
+    applyThemeToDocument(theme);
   }, [theme]);
 
   useEffect(() => {
@@ -161,7 +154,7 @@ function MainView() {
                 }}
                 placeholder="Search songs, artists, playlists..."
                 aria-label="Quick search"
-                className="h-10 w-full rounded-full border border-white/[0.065] bg-white/[0.028] pr-4 pb-[2px] pl-[44px] text-[13px] text-[var(--text-primary)] transition placeholder:text-[#766E69] focus:border-[var(--accent-primary)]/45 focus:bg-white/[0.04] focus:outline-none min-[1200px]:h-11 min-[1200px]:pl-[49px]"
+                className="ot-input h-10 w-full rounded-full pr-4 pb-[2px] pl-[44px] text-[13px] text-[var(--text-primary)] transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]/45 focus:outline-none min-[1200px]:h-11 min-[1200px]:pl-[49px]"
               />
             </form>
 
@@ -177,7 +170,7 @@ function MainView() {
                 <Bell strokeWidth={1.6} className="h-[24px] w-[24px]" />
               </button>
               {notificationsOpen && (
-                <div className="m-anim-in absolute top-[46px] right-0 z-50 w-[248px] rounded-[12px] border border-[var(--border-subtle)] bg-[#151110] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.55)]">
+                <div className="m-anim-in ot-popover absolute top-[46px] right-0 z-50 w-[248px] rounded-[12px] p-4">
                   <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
                     Notifications
                   </p>
