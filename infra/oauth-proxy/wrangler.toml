@@ -1,0 +1,6 @@
+name = "overtune-oauth-proxy"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GOOGLE_CLIENT_ID = "725299881529-gl2gaoqhkrv52ig45gm01kaaeqt2m9qb.apps.googleusercontent.com"

@@ -443,3 +443,45 @@ func TestSevenDayClosurePolicyCrashRecoveryAndRefreshRotation(t *testing.T) {
 		t.Fatalf("expected ErrRefreshTokenReused, got %v", err)
 	}
 }
+
+func TestTokenProxyRoutingWithoutClientSecret(t *testing.T) {
+	t.Setenv("OVERTUNE_GOOGLE_CLIENT_SECRET", "")
+
+	var gotSecretOnProxy bool
+	var gotGrantTypes []string
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.Form.Get("client_secret") != "" {
+			gotSecretOnProxy = true
+		}
+		gotGrantTypes = append(gotGrantTypes, r.Form.Get("grant_type"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"at","refresh_token":"rt","id_token":"idt","expires_in":3600}`))
+	}))
+	defer proxySrv.Close()
+
+	t.Setenv("OVERTUNE_GOOGLE_TOKEN_PROXY_URL", proxySrv.URL+"/token")
+	if got := ResolveGoogleTokenProxyURL(); got != proxySrv.URL+"/token" {
+		t.Fatalf("expected proxy URL %q, got %q", proxySrv.URL+"/token", got)
+	}
+
+	client := NewOIDCClient()
+	if _, err := client.ExchangeCode(context.Background(), DefaultGoogleClientID, "code1", "http://127.0.0.1:9999/oauth/callback", "verifier1"); err != nil {
+		t.Fatalf("ExchangeCode via proxy failed: %v", err)
+	}
+	if _, err := client.RefreshToken(context.Background(), DefaultGoogleClientID, "rt"); err != nil {
+		t.Fatalf("RefreshToken via proxy failed: %v", err)
+	}
+	if gotSecretOnProxy {
+		t.Fatal("desktop client must not send client_secret when using token proxy")
+	}
+	if len(gotGrantTypes) != 2 || gotGrantTypes[0] != "authorization_code" || gotGrantTypes[1] != "refresh_token" {
+		t.Fatalf("unexpected grant_types forwarded to proxy: %v", gotGrantTypes)
+	}
+
+	// Non-HTTPS non-localhost proxy URLs must be rejected.
+	t.Setenv("OVERTUNE_GOOGLE_TOKEN_PROXY_URL", "http://evil.example.com/token")
+	if got := ResolveGoogleTokenProxyURL(); got != "" {
+		t.Fatalf("expected non-HTTPS remote proxy URL to be rejected, got %q", got)
+	}
+}
