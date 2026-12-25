@@ -216,7 +216,7 @@ html.light .m-vinyl-arc {
 .m-hero-title {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 96px;
+  font-size: 86px;
   line-height: 0.92;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -433,7 +433,7 @@ html.light .m-vinyl-arc {
 /* ------------------------------------------------------------------ */
 @media (max-width: 1380px) {
   .m-hero-title {
-    font-size: 82px;
+    font-size: 72px;
   }
   .m-hero-artist {
     font-size: 32px;
@@ -479,7 +479,7 @@ html.light .m-vinyl-arc {
     max-width: none;
   }
   .m-hero-title {
-    font-size: 68px;
+    font-size: 58px;
   }
   .m-hero-artist {
     font-size: 28px;
@@ -539,7 +539,7 @@ html.light .m-vinyl-arc {
 
 @media (max-width: 1120px) {
   .m-hero-title {
-    font-size: 58px;
+    font-size: 48px;
   }
   .m-hero-artist {
     font-size: 26px;
