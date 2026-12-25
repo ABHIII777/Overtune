@@ -994,7 +994,7 @@ func (c *Controller) tickProgress() {
 			smartQueueIdx = c.state.QueueIndex
 		}
 
-		preloadLeadMs := int64(15000)
+		preloadLeadMs := int64(25000)
 		if c.state.DurationMs > 12000 && c.state.DurationMs/3 < preloadLeadMs {
 			preloadLeadMs = c.state.DurationMs / 3
 		}
@@ -1009,14 +1009,13 @@ func (c *Controller) tickProgress() {
 			}
 		}
 
-		if nextIdx >= 0 && c.state.Transition != TransitionOff && c.state.DurationMs > 8000 {
+		// Only Flow and Crossfade overlap before EOF; Gapless switches sample-accurately at handleEOF().
+		if nextIdx >= 0 && c.state.Transition != TransitionOff && c.state.Transition != TransitionGapless && c.state.DurationMs > 8000 {
 			if c.state.Transition == TransitionFlow && !fs.Enabled {
 				// Flow explicitly disabled in settings: skip auto-crossfade.
 			} else {
 				windowMs := int64(4000)
-				if c.state.Transition == TransitionGapless {
-					windowMs = 400
-				} else if fs.TransitionDurationMs > 0 {
+				if fs.TransitionDurationMs > 0 {
 					windowMs = int64(fs.TransitionDurationMs)
 				}
 				if posMs >= c.state.DurationMs-windowMs &&
@@ -1065,7 +1064,19 @@ func (c *Controller) tickProgress() {
 			}
 			if stream, err := resolver(ctx, tr, false); err == nil && stream.URL != "" {
 				if c.queueGen.Load() == gen {
-					engine.PreloadStandbyWithTempo(stream.URL, stream.Headers, time.Duration(offsetMs)*time.Millisecond, tempoRatio)
+					cacheKey := ""
+					if tr.ID != "" && tr.SourceType != "local" {
+						cacheKey = tr.ID
+					}
+					engine.PreloadStandbyFull(
+						stream.URL,
+						stream.Headers,
+						time.Duration(offsetMs)*time.Millisecond,
+						tempoRatio,
+						stream.FallbackOpener,
+						nil,
+						cacheKey,
+					)
 				}
 			}
 		}(*preloadTrack, curTrack, preloadGen)
@@ -1179,6 +1190,15 @@ func (c *Controller) handleEOF() {
 	engine := c.engine
 	resolver := c.resolver
 	fb := c.feedbackRecorder
+	nextIdx := c.nextIndexLocked(false)
+	curGen := c.queueGen.Load()
+	canStandbySwitch := rep != RepeatOne &&
+		engine != nil &&
+		nextIdx >= 0 &&
+		nextIdx < len(c.state.Queue) &&
+		c.preloadedID == c.state.Queue[nextIdx].ID &&
+		c.preloadedGen == curGen &&
+		engine.StandbyReady()
 	c.mu.RUnlock()
 
 	if cur != nil && fb != nil {
@@ -1187,6 +1207,40 @@ func (c *Controller) handleEOF() {
 	if rep == RepeatOne && cur != nil {
 		c.startEngineAsync(engine, resolver, *cur, 0, false, false)
 		return
+	}
+	if canStandbySwitch && !c.transitioning.Swap(true) {
+		defer c.transitioning.Store(false)
+		plan := transition.TransitionPlan{
+			Strategy:     transition.StrategyGapless,
+			DurationMs:   0,
+			OutgoingGain: 1.0,
+			IncomingGain: 1.0,
+			Reason:       "Gapless transition",
+		}
+		if err := engine.TransitionToStandby(context.Background(), plan); err == nil {
+			c.mu.Lock()
+			if c.queueGen.Load() == curGen && nextIdx >= 0 && nextIdx < len(c.state.Queue) {
+				c.setCurrentIndexLocked(nextIdx)
+				c.syncShufflePosLocked(nextIdx)
+				c.state.PositionMs = engine.Position().Milliseconds()
+				c.state.Status = StatusPlaying
+				c.state.FlowStatus = plan.Reason
+				c.invalidatePreloadLocked()
+				c.streamRetries.Store(0)
+			}
+			snap := c.snapshotLocked()
+			saver := c.queueSaver
+			rec := c.historyRecorder
+			c.mu.Unlock()
+			if saver != nil {
+				saver(snap.Queue, snap.QueueIndex)
+			}
+			if rec != nil && snap.CurrentTrack != nil {
+				go rec(context.Background(), *snap.CurrentTrack)
+			}
+			c.notify(snap)
+			return
+		}
 	}
 	c.Next()
 }
@@ -1275,7 +1329,7 @@ func (c *Controller) startEngineAsync(
 		}
 		if stream.DurationMs > 0 {
 			c.mu.Lock()
-			if c.playSeq.Load() == seq && c.state.DurationMs != stream.DurationMs {
+			if c.playSeq.Load() == seq && (c.state.DurationMs == 0 || stream.DurationMs > c.state.DurationMs) {
 				c.state.DurationMs = stream.DurationMs
 				if c.state.CurrentTrack != nil {
 					c.state.CurrentTrack.DurationMs = stream.DurationMs
