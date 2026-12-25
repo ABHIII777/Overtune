@@ -194,7 +194,7 @@ export function HomePage() {
             )}
           </button>
 
-          <div className="m-hero-content relative z-10 flex min-w-0 flex-1 flex-col justify-center gap-3 py-1">
+          <div className="m-hero-content relative z-10 flex min-w-0 flex-1 flex-col justify-between gap-2 py-0.5">
             <div className="min-w-0">
               <p className="m-hero-eyebrow">Now Playing</p>
               <h1 className="m-hero-title mt-[2px] max-w-full">
