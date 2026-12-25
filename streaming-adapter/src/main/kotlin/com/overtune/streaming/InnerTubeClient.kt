@@ -415,10 +415,12 @@ class InnerTubeClient(
 
         val resp = try {
             transport.post(url, payload.toString(), headers)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw AdapterException(
                 code = -32001,
-                message = "Network request failed: ${e.message ?: "unknown"}",
+                message = "Network request failed: ${describeNetworkError(e)}",
                 category = "network",
                 retryable = true,
             )
@@ -452,6 +454,19 @@ class InnerTubeClient(
             if (vd.isNotBlank()) visitorDataRef.compareAndSet("", vd)
         }
         return parsed
+    }
+
+    private fun describeNetworkError(e: Throwable): String {
+        val type = e::class.simpleName ?: "Exception"
+        val rawDetail = e.message?.takeIf { it.isNotBlank() }
+            ?: e.cause?.let { cause ->
+                val causeType = cause::class.simpleName ?: "Cause"
+                val causeMsg = cause.message?.takeIf { it.isNotBlank() }
+                if (causeMsg != null) "$causeType: $causeMsg" else causeType
+            }
+            ?: "connection error"
+        val sanitized = rawDetail.replace(Regex("\\?[^\\s]+"), "")
+        return "$type: $sanitized"
     }
 
     internal fun parseMediaSource(
