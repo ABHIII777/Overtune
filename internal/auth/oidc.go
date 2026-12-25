@@ -28,10 +28,10 @@ const (
 	googleJWKSEndpoint   = "https://www.googleapis.com/oauth2/v3/certs"
 )
 
-// DefaultGoogleClientID may be injected at build time via -ldflags
-// "-X overtune/internal/auth.DefaultGoogleClientID=..." for Desktop/Installed App PKCE.
+// DefaultGoogleClientID is the public Desktop/Installed App OAuth Client ID
+// for Overtune (can still be overridden via OVERTUNE_GOOGLE_CLIENT_ID).
 // Never embed a confidential client_secret in the desktop binary.
-var DefaultGoogleClientID = ""
+var DefaultGoogleClientID = "725299881529-gl2gaoqhkrv52ig45gm01kaaeqt2m9qb.apps.googleusercontent.com"
 
 var (
 	ErrOAuthNotConfigured = errors.New("Google OAuth client ID is not configured (set OVERTUNE_GOOGLE_CLIENT_ID)")
