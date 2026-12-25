@@ -10,6 +10,7 @@ import (
 	"overtune/internal/audio"
 	"overtune/internal/catalog"
 	darwinaudio "overtune/internal/platform/darwin/audio"
+	"overtune/internal/playback"
 	"overtune/internal/transition"
 )
 
@@ -135,5 +136,45 @@ func TestLiveYouTubeStreamDecodeAndCoreAudio(t *testing.T) {
 	t.Logf("DecodeWithHeaders err=%v, Decoded PCM samples buffered: %d", decErr, buf.Available())
 	if buf.Available() == 0 {
 		t.Fatalf("FFmpeg produced 0 PCM samples from YouTube URL!")
+	}
+}
+
+func TestLiveSearchFirstClickPlayback(t *testing.T) {
+	if os.Getenv("OVERTUNE_LIVE_TEST") != "1" {
+		t.Skip("set OVERTUNE_LIVE_TEST=1")
+	}
+
+	svc := NewService(func(st playback.State) {
+		t.Logf("[EVENT] status=%s buffering=%v pos=%d dur=%d err=%q track=%v",
+			st.Status, st.Buffering, st.PositionMs, st.DurationMs, st.LastError,
+			func() string {
+				if st.CurrentTrack == nil {
+					return "<nil>"
+				}
+				return st.CurrentTrack.ID + ":" + st.CurrentTrack.Title
+			}())
+	})
+	defer svc.Shutdown()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	res, err := svc.Search(ctx, "Blinding Lights")
+	if err != nil || len(res.Tracks) == 0 {
+		t.Fatalf("Search failed: err=%v len=%d", err, len(res.Tracks))
+	}
+	trk := res.Tracks[0]
+	t.Logf("Picked track: id=%s title=%q dur=%d", trk.ID, trk.Title, trk.DurationMs)
+
+	_ = svc.RecordSearchSelection(ctx, "Blinding Lights", trk.ID, "track", trk.ArtistID, trk.ArtistName, trk.AlbumID, trk.AlbumTitle)
+	st := svc.PlayTrackData(ctx, trk, []catalog.Track{trk})
+	t.Logf("PlayTrackData returned: status=%s buffering=%v err=%q", st.Status, st.Buffering, st.LastError)
+
+	time.Sleep(5 * time.Second)
+	after := svc.GetPlaybackState()
+	t.Logf("After 5s: status=%s buffering=%v pos=%d dur=%d err=%q",
+		after.Status, after.Buffering, after.PositionMs, after.DurationMs, after.LastError)
+	if after.Status != playback.StatusPlaying {
+		t.Fatalf("expected StatusPlaying after first PlayTrackData, got %s (err=%q)", after.Status, after.LastError)
 	}
 }

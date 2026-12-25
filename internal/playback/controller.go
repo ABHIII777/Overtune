@@ -3,8 +3,10 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -300,6 +302,7 @@ func (c *Controller) PlayTrack(track catalog.Track, queue []catalog.Track) State
 	c.state.PositionMs = 0
 	c.state.DurationMs = track.DurationMs
 	c.state.Status = StatusPlaying
+	c.state.Buffering = c.engine != nil && c.resolver != nil
 	c.state.LastError = ""
 	c.state.FlowStatus = ""
 	snap := c.snapshotLocked()
@@ -1304,14 +1307,17 @@ func (c *Controller) startEngineAsync(
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		resolveStart := time.Now()
+		fmt.Fprintf(os.Stderr, "[overtune:playback] seq=%d resolve_start track=%s title=%q\n", seq, track.ID, track.Title)
 		stream, err := resolver(ctx, track, forceRefresh)
 		if tracker := engine.TelemetryTracker(); tracker != nil && err == nil && stream.URL != "" {
 			tracker.RecordStreamResolution(time.Since(resolveStart), stream.MimeType, stream.BitrateBps, false)
 		}
 		if c.playSeq.Load() != seq {
+			fmt.Fprintf(os.Stderr, "[overtune:playback] seq=%d stale_after_resolve track=%s current_seq=%d\n", seq, track.ID, c.playSeq.Load())
 			return
 		}
 		if err != nil || stream.URL == "" {
+			fmt.Fprintf(os.Stderr, "[overtune:playback] seq=%d resolve_failed track=%s err=%v\n", seq, track.ID, err)
 			c.mu.Lock()
 			if c.playSeq.Load() == seq {
 				if err != nil {
