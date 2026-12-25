@@ -19,6 +19,7 @@ interface NowPlayingLayoutProps {
 export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
   const { state } = usePlayback();
   const navigate = useUIStore((s) => s.navigate);
+  const theme = useUIStore((s) => s.theme);
   const track = state.currentTrack;
 
   const { data: lyrics } = useQuery({
@@ -118,44 +119,46 @@ export function NowPlayingLayout({ activeTab }: NowPlayingLayoutProps) {
         activeTab === "lyrics" ? "h-full min-h-0" : "min-h-full"
       }`}
     >
-      {/* Artwork-driven cinematic environment */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <AnimatePresence mode="sync">
-          {art && (
-            <motion.img
-              key={art}
-              src={art}
-              alt=""
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.34 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.85, ease: "easeOut" }}
-              className="absolute inset-0 h-full w-full scale-125 object-cover blur-[90px] saturate-150"
-            />
-          )}
-        </AnimatePresence>
-
-        {/* Extracted dominant & secondary ambient lighting pools */}
+      {/* Artwork-driven atmospheric environment (Glassmorphism only; Material & Neumorphism use their clean theme canvas) */}
+      {theme === "glassmorphism" && (
         <div
-          className="absolute inset-0 transition-all duration-1000 ease-out"
-          style={{
-            background: `radial-gradient(circle at 28% 45%, ${palette.primary} 0%, transparent 56%), radial-gradient(circle at 76% 62%, ${palette.secondary} 0%, transparent 60%)`,
-          }}
-        />
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <AnimatePresence mode="sync">
+            {art && (
+              <motion.img
+                key={art}
+                src={art}
+                alt=""
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 0.34 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.85, ease: "easeOut" }}
+                className="absolute inset-0 h-full w-full scale-125 object-cover blur-[90px] saturate-150"
+              />
+            )}
+          </AnimatePresence>
 
-        {/* Dark atmospheric vignette for guaranteed legibility */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(circle at 50% 42%, rgba(11, 9, 8, 0.38) 0%, rgba(11, 9, 8, 0.78) 68%, rgba(11, 9, 8, 0.96) 100%)",
-          }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0B0908]/55 via-transparent to-[#0B0908]/95" />
-      </div>
+          {/* Extracted dominant & secondary ambient lighting pools */}
+          <div
+            className="absolute inset-0 transition-all duration-1000 ease-out"
+            style={{
+              background: `radial-gradient(circle at 28% 45%, ${palette.primary} 0%, transparent 56%), radial-gradient(circle at 76% 62%, ${palette.secondary} 0%, transparent 60%)`,
+            }}
+          />
+
+          {/* Dark atmospheric vignette for guaranteed legibility */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 42%, rgba(11, 9, 8, 0.38) 0%, rgba(11, 9, 8, 0.78) 68%, rgba(11, 9, 8, 0.96) 100%)",
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0908]/55 via-transparent to-[#0B0908]/95" />
+        </div>
+      )}
 
       {/* Unified Top Segmented Switcher */}
       <div className="relative z-10 flex items-center justify-center pt-4 pb-2">

@@ -301,7 +301,7 @@ export function PlayerBar() {
             title="Cycle transition mode (Flow / Crossfade / Gapless / Off)"
             className={`hidden h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition xl:inline-flex ${
               state.transition === TransitionMode.TransitionOff
-                ? "border-white/[0.1] bg-white/[0.03] text-[#9E948D] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+                ? "ot-btn-surface text-[#9E948D] hover:text-[#F5EDE7]"
                 : "border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20"
             }`}
           >
@@ -318,7 +318,7 @@ export function PlayerBar() {
               className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
                 state.isMuted || state.volume === 0
                   ? "bg-white/[0.06] text-[#F0B994]"
-                  : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+                  : "ot-btn-surface text-[#C2B8B1] hover:text-[#F5EDE7]"
               }`}
             >
               {state.isMuted || state.volume === 0 ? (
@@ -359,7 +359,7 @@ export function PlayerBar() {
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
               activePage === "lyrics"
                 ? "bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/30"
-                : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+                : "ot-btn-surface text-[#C2B8B1] hover:text-[#F5EDE7]"
             }`}
           >
             <MessageSquareQuote strokeWidth={1.7} className="h-[18px] w-[18px]" />
@@ -373,7 +373,7 @@ export function PlayerBar() {
             className={`m-player-queue flex h-8 w-8 items-center justify-center rounded-full transition ${
               activePage === "queue"
                 ? "bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/30"
-                : "text-[#C2B8B1] hover:bg-white/[0.07] hover:text-[#F5EDE7]"
+                : "ot-btn-surface text-[#C2B8B1] hover:text-[#F5EDE7]"
             }`}
           >
             <ListMusic strokeWidth={1.7} className="h-[19px] w-[19px]" />

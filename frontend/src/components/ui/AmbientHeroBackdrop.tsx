@@ -4,6 +4,7 @@ import {
   extractArtworkPalette,
   type ArtworkPalette,
 } from "../../utils/artworkPalette";
+import { useUIStore } from "../../stores/uiStore";
 
 interface AmbientHeroBackdropProps {
   artworkUrl?: string | null;
@@ -18,6 +19,7 @@ export function AmbientHeroBackdrop({
   artworkUrl,
   accentColor,
 }: AmbientHeroBackdropProps) {
+  const theme = useUIStore((s) => s.theme);
   const art = highResArtwork(artworkUrl);
   const [palette, setPalette] = useState<ArtworkPalette>({
     primary: "rgba(240, 185, 148, 0.22)",
@@ -26,6 +28,7 @@ export function AmbientHeroBackdrop({
   });
 
   useEffect(() => {
+    if (theme !== "glassmorphism") return;
     let cancelled = false;
     void extractArtworkPalette(art, accentColor).then((next) => {
       if (!cancelled) setPalette(next);
@@ -33,7 +36,11 @@ export function AmbientHeroBackdrop({
     return () => {
       cancelled = true;
     };
-  }, [art, accentColor]);
+  }, [art, accentColor, theme]);
+
+  if (theme !== "glassmorphism") {
+    return null;
+  }
 
   return (
     <div

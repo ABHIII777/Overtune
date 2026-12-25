@@ -218,7 +218,7 @@ export function ArtistPage({ id }: ArtistPageProps) {
               </p>
 
               <div className="flex min-h-[92px] w-full items-center py-1 sm:min-h-[116px]">
-                <h1 className="font-script w-full text-[68px] leading-[1.12] font-normal tracking-[0.015em] text-[#F5EDE7] break-words sm:text-[84px] lg:text-[98px]">
+                <h1 className="font-display w-full text-[62px] leading-[1.08] font-bold tracking-[-0.025em] text-[var(--text-primary)] break-words sm:text-[74px] lg:text-[86px]">
                   {artist.name}
                 </h1>
               </div>

@@ -97,7 +97,7 @@ export function TrackActions({
           </button>
 
           {playlistOpen && (
-            <div className="absolute left-0 bottom-10 z-40 w-56 rounded-xl border border-white/[0.1] bg-[#151110] p-2 shadow-2xl">
+            <div className="ot-popover absolute left-0 bottom-10 z-40 w-56 rounded-xl p-2">
               <div className="mb-1.5 flex items-center justify-between px-1.5">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A39891]">
                   Playlists

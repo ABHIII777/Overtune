@@ -426,7 +426,7 @@ export function LyricsView() {
         <button
           type="button"
           onClick={handleResumeSync}
-          className="absolute bottom-[112px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#F0B994]/35 bg-[#151110]/90 px-4 py-2 text-xs font-medium text-[#F0B994] shadow-xl backdrop-blur-md transition hover:bg-[#1E1714] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
+          className="ot-popover absolute bottom-[112px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-[#F0B994] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0B994]"
         >
           <ArrowDownCircle className="h-4 w-4 text-[#F0B994]" />
           Sync to Active Line

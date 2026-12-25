@@ -171,7 +171,10 @@ export function HomePage() {
         {/* ---------------------------------------------------------------- */}
         {/*  Hero                                                             */}
         {/* ---------------------------------------------------------------- */}
-        <section aria-label="Featured track" className="m-hero flex flex-col gap-6 min-[720px]:flex-row min-[720px]:gap-8 min-[1200px]:gap-12">
+        <section
+          aria-label="Featured track"
+          className="m-hero ot-hero-stage flex flex-col gap-6 rounded-[var(--ot-radius-card)] p-5 min-[720px]:flex-row min-[720px]:gap-8 min-[720px]:p-7 min-[1200px]:gap-12"
+        >
           <button
             type="button"
             onClick={() => navigate("now-playing")}
@@ -263,7 +266,7 @@ export function HomePage() {
                 className={`flex h-[47px] w-[47px] items-center justify-center rounded-full border transition active:scale-[0.97] ${
                   heroTrack.isLiked
                     ? "border-[var(--accent-primary)]/55 bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]"
-                    : "border-[var(--border-strong)] text-[#B4A8A0] hover:border-[#F0B994]/50 hover:text-[var(--accent-primary)]"
+                    : "ot-btn-surface border-[var(--border-strong)] text-[#B4A8A0] hover:border-[#F0B994]/50 hover:text-[var(--accent-primary)]"
                 }`}
               >
                 <Heart
