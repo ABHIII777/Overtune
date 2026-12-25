@@ -65,6 +65,14 @@ export function Sidebar() {
     queryKey: ["library", "playlists"],
     queryFn: () => overtuneClient.listUserPlaylists(),
   });
+  const { data: accountStatus } = useQuery({
+    queryKey: ["account", "status"],
+    queryFn: () => overtuneClient.getAccountStatus(),
+  });
+  const accountName =
+    accountStatus?.signedIn && accountStatus.user?.displayName
+      ? accountStatus.user.displayName
+      : "Local Listener";
 
   const playlists = useMemo<SidebarPlaylist[]>(() => {
     return (userPlaylistsRaw ?? []).slice(0, 4).map((playlist) => ({
@@ -237,13 +245,17 @@ export function Sidebar() {
         >
           <span className="h-[42px] w-[42px] shrink-0 overflow-hidden rounded-full bg-black ring-1 ring-white/[0.1] min-[900px]:h-[46px] min-[900px]:w-[46px]">
             <img
-              src={avatarSrc}
-              alt="madebyadah"
-              className="h-full w-full object-contain"
+              src={
+                accountStatus?.signedIn && accountStatus.user?.avatarUrl
+                  ? accountStatus.user.avatarUrl
+                  : avatarSrc
+              }
+              alt={accountName}
+              className="h-full w-full object-cover"
             />
           </span>
           <span className="hidden min-w-0 flex-1 truncate pr-[6px] text-[14px] font-semibold text-[#D8CDC6] transition group-hover:text-[var(--text-primary)] min-[900px]:inline">
-            madebyadah
+            {accountName}
           </span>
           <ChevronDown
             strokeWidth={1.5}

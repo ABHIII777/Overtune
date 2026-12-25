@@ -17,11 +17,29 @@ import (
 // LibraryRepository provides persistent SQLite operations for tracks, playlists,
 // liked songs, listening history, local folders/files, and user settings.
 type LibraryRepository struct {
-	db *sql.DB
+	db       *sql.DB
+	userIDFn func() string
 }
 
 func NewLibraryRepository(db *sql.DB) *LibraryRepository {
 	return &LibraryRepository{db: db}
+}
+
+// SetUserIDProvider configures the dynamic active user ID resolver used to
+// scope playlists, likes, history, saved albums/artists, and settings.
+func (r *LibraryRepository) SetUserIDProvider(fn func() string) {
+	if r != nil {
+		r.userIDFn = fn
+	}
+}
+
+func (r *LibraryRepository) activeUserID() string {
+	if r != nil && r.userIDFn != nil {
+		if id := strings.TrimSpace(r.userIDFn()); id != "" {
+			return id
+		}
+	}
+	return "local"
 }
 
 func (r *LibraryRepository) UpsertTrack(ctx context.Context, t catalog.Track) error {
@@ -132,14 +150,15 @@ func (r *LibraryRepository) hydrateTracksArtists(ctx context.Context, tracks []c
 }
 
 func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string) ([]catalog.Track, error) {
+	uid := r.activeUserID()
 	query := `
 		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
 		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM tracks t
-		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id AND l.user_id = ?
 	`
-	var args []any
+	args := []any{uid}
 	if sourceFilter != "" {
 		query += ` WHERE t.source_type = ?`
 		args = append(args, sourceFilter)
@@ -173,6 +192,7 @@ func (r *LibraryRepository) ListTracks(ctx context.Context, sourceFilter string)
 }
 
 func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalog.Track, bool, error) {
+	uid := r.activeUserID()
 	var t catalog.Track
 	var likedInt int
 	err := r.db.QueryRowContext(ctx, `
@@ -180,9 +200,9 @@ func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalo
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
 		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM tracks t
-		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id AND l.user_id = ?
 		WHERE t.id = ?
-	`, id).Scan(
+	`, uid, id).Scan(
 		&t.ID, &t.Title, &t.ArtistID, &t.ArtistName, &t.AlbumID, &t.AlbumTitle,
 		&t.DurationMs, &t.ArtworkURL, &t.SourceType, &t.AccentColor, &t.BPM, &t.MusicalKey, &likedInt,
 	)
@@ -199,6 +219,7 @@ func (r *LibraryRepository) GetTrackByID(ctx context.Context, id string) (catalo
 }
 
 func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked bool) error {
+	uid := r.activeUserID()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -207,14 +228,14 @@ func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked 
 
 	if liked {
 		var exists int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM liked_tracks WHERE track_id = ?`, trackID).Scan(&exists); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM liked_tracks WHERE user_id = ? AND track_id = ?`, uid, trackID).Scan(&exists); err != nil {
 			return err
 		}
 		if exists > 0 {
 			return tx.Commit()
 		}
 		var minPos sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT MIN(position) FROM liked_tracks`).Scan(&minPos); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT MIN(position) FROM liked_tracks WHERE user_id = ?`, uid).Scan(&minPos); err != nil {
 			return err
 		}
 		pos := 0
@@ -222,25 +243,25 @@ func (r *LibraryRepository) SetLiked(ctx context.Context, trackID string, liked 
 			pos = int(minPos.Int64) - 1
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO liked_tracks (track_id, liked_at, position) VALUES (?, ?, ?)
-		`, trackID, time.Now().Unix(), pos); err != nil {
+			INSERT INTO liked_tracks (user_id, track_id, liked_at, position) VALUES (?, ?, ?, ?)
+		`, uid, trackID, time.Now().Unix(), pos); err != nil {
 			return err
 		}
 		return tx.Commit()
 	}
 
 	var oldPos int
-	err = tx.QueryRowContext(ctx, `SELECT position FROM liked_tracks WHERE track_id = ?`, trackID).Scan(&oldPos)
+	err = tx.QueryRowContext(ctx, `SELECT position FROM liked_tracks WHERE user_id = ? AND track_id = ?`, uid, trackID).Scan(&oldPos)
 	if err == sql.ErrNoRows {
 		return tx.Commit()
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM liked_tracks WHERE track_id = ?`, trackID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM liked_tracks WHERE user_id = ? AND track_id = ?`, uid, trackID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE liked_tracks SET position = position - 1 WHERE position > ?`, oldPos); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE liked_tracks SET position = position - 1 WHERE user_id = ? AND position > ?`, uid, oldPos); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -250,13 +271,14 @@ func (r *LibraryRepository) ReorderLikedTracks(ctx context.Context, fromIndex, t
 	if fromIndex == toIndex {
 		return nil
 	}
+	uid := r.activeUserID()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	rows, err := tx.QueryContext(ctx, `SELECT track_id FROM liked_tracks ORDER BY position ASC, liked_at DESC`)
+	rows, err := tx.QueryContext(ctx, `SELECT track_id FROM liked_tracks WHERE user_id = ? ORDER BY position ASC, liked_at DESC`, uid)
 	if err != nil {
 		return err
 	}
@@ -282,7 +304,7 @@ func (r *LibraryRepository) ReorderLikedTracks(ctx context.Context, fromIndex, t
 	ids = append(ids[:toIndex], append([]string{item}, ids[toIndex:]...)...)
 
 	for i, id := range ids {
-		if _, err := tx.ExecContext(ctx, `UPDATE liked_tracks SET position = ? WHERE track_id = ?`, i, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE liked_tracks SET position = ? WHERE user_id = ? AND track_id = ?`, i, uid, id); err != nil {
 			return err
 		}
 	}
@@ -290,7 +312,8 @@ func (r *LibraryRepository) ReorderLikedTracks(ctx context.Context, fromIndex, t
 }
 
 func (r *LibraryRepository) ListLikedTrackIDs(ctx context.Context) (map[string]bool, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT track_id FROM liked_tracks`)
+	uid := r.activeUserID()
+	rows, err := r.db.QueryContext(ctx, `SELECT track_id FROM liked_tracks WHERE user_id = ?`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -308,11 +331,12 @@ func (r *LibraryRepository) ListLikedTrackIDs(ctx context.Context) (map[string]b
 }
 
 func (r *LibraryRepository) CreatePlaylist(ctx context.Context, id, title, description string) (catalog.Playlist, error) {
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO playlists (id, title, description, artwork_url, accent_color, created_at, updated_at)
-		VALUES (?, ?, ?, '', '#38bdf8', ?, ?)
-	`, id, title, description, now, now)
+		INSERT INTO playlists (id, user_id, title, description, artwork_url, accent_color, created_at, updated_at)
+		VALUES (?, ?, ?, ?, '', '#38bdf8', ?, ?)
+	`, id, uid, title, description, now, now)
 	if err != nil {
 		return catalog.Playlist{}, err
 	}
@@ -470,25 +494,29 @@ func (r *LibraryRepository) ReorderPlaylistTracks(ctx context.Context, playlistI
 }
 
 func (r *LibraryRepository) RenamePlaylist(ctx context.Context, playlistID, title, description string) error {
+	uid := r.activeUserID()
 	_, err := r.db.ExecContext(ctx, `
-		UPDATE playlists SET title = ?, description = ?, updated_at = ? WHERE id = ?
-	`, title, description, time.Now().Unix(), playlistID)
+		UPDATE playlists SET title = ?, description = ?, updated_at = ? WHERE id = ? AND user_id = ?
+	`, title, description, time.Now().Unix(), playlistID, uid)
 	return err
 }
 
 func (r *LibraryRepository) DeletePlaylist(ctx context.Context, playlistID string) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, playlistID)
+	uid := r.activeUserID()
+	_, err := r.db.ExecContext(ctx, `DELETE FROM playlists WHERE id = ? AND user_id = ?`, playlistID, uid)
 	return err
 }
 
 func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playlist, error) {
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id, p.title, p.description, p.artwork_url, p.accent_color, COUNT(pt.track_id)
 		FROM playlists p
 		LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+		WHERE p.user_id = ?
 		GROUP BY p.id
 		ORDER BY p.updated_at DESC
-	`)
+	`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -506,9 +534,10 @@ func (r *LibraryRepository) ListPlaylists(ctx context.Context) ([]catalog.Playli
 }
 
 func (r *LibraryRepository) RecordHistory(ctx context.Context, trackID string) error {
+	uid := r.activeUserID()
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO listening_history (track_id, played_at) VALUES (?, ?)
-	`, trackID, time.Now().Unix())
+		INSERT INTO listening_history (user_id, track_id, played_at) VALUES (?, ?, ?)
+	`, uid, trackID, time.Now().Unix())
 	return err
 }
 
@@ -516,17 +545,19 @@ func (r *LibraryRepository) ListRecentHistory(ctx context.Context, limit int) ([
 	if limit <= 0 {
 		limit = 20
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
 		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM listening_history h
 		JOIN tracks t ON t.id = h.track_id
-		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id AND l.user_id = ?
+		WHERE h.user_id = ?
 		GROUP BY t.id
 		ORDER BY MAX(h.played_at) DESC, MAX(h.id) DESC
 		LIMIT ?
-	`, limit)
+	`, uid, uid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -612,16 +643,18 @@ func (r *LibraryRepository) ResolveLocalPath(ctx context.Context, trackID string
 }
 
 func (r *LibraryRepository) SetSetting(ctx context.Context, key, value string) error {
+	uid := r.activeUserID()
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO user_settings (key, value) VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value
-	`, key, value)
+		INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+	`, uid, key, value, time.Now().Unix())
 	return err
 }
 
 func (r *LibraryRepository) GetSetting(ctx context.Context, key string) (string, bool, error) {
+	uid := r.activeUserID()
 	var val string
-	err := r.db.QueryRowContext(ctx, `SELECT value FROM user_settings WHERE key = ?`, key).Scan(&val)
+	err := r.db.QueryRowContext(ctx, `SELECT value FROM user_settings WHERE user_id = ? AND key = ?`, uid, key).Scan(&val)
 	if err == sql.ErrNoRows {
 		return "", false, nil
 	}
@@ -632,13 +665,15 @@ func (r *LibraryRepository) GetSetting(ctx context.Context, key string) (string,
 }
 
 func (r *LibraryRepository) ListLikedTracks(ctx context.Context) ([]catalog.Track, error) {
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key
 		FROM liked_tracks l
 		JOIN tracks t ON t.id = l.track_id
+		WHERE l.user_id = ?
 		ORDER BY l.position ASC, l.liked_at DESC
-	`)
+	`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -664,17 +699,19 @@ func (r *LibraryRepository) ListLikedTracks(ctx context.Context) ([]catalog.Trac
 }
 
 func (r *LibraryRepository) IsLiked(ctx context.Context, trackID string) (bool, error) {
+	uid := r.activeUserID()
 	var count int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM liked_tracks WHERE track_id = ?`, trackID).Scan(&count)
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM liked_tracks WHERE user_id = ? AND track_id = ?`, uid, trackID).Scan(&count)
 	return count > 0, err
 }
 
 func (r *LibraryRepository) GetPlaylistWithTracks(ctx context.Context, playlistID string) (catalog.Playlist, error) {
+	uid := r.activeUserID()
 	var p catalog.Playlist
 	err := r.db.QueryRowContext(ctx, `
 		SELECT id, title, description, artwork_url, accent_color
-		FROM playlists WHERE id = ?
-	`, playlistID).Scan(&p.ID, &p.Title, &p.Description, &p.ArtworkURL, &p.AccentColor)
+		FROM playlists WHERE id = ? AND user_id = ?
+	`, playlistID, uid).Scan(&p.ID, &p.Title, &p.Description, &p.ArtworkURL, &p.AccentColor)
 	if err != nil {
 		return catalog.Playlist{}, err
 	}
@@ -685,10 +722,10 @@ func (r *LibraryRepository) GetPlaylistWithTracks(ctx context.Context, playlistI
 		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM playlist_tracks pt
 		JOIN tracks t ON t.id = pt.track_id
-		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id AND l.user_id = ?
 		WHERE pt.playlist_id = ?
 		ORDER BY pt.position ASC
-	`, playlistID)
+	`, uid, playlistID)
 	if err != nil {
 		return catalog.Playlist{}, err
 	}
@@ -737,25 +774,27 @@ func (r *LibraryRepository) SaveQueue(ctx context.Context, tracks []catalog.Trac
 			return err
 		}
 	}
+	uid := r.activeUserID()
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO user_settings (key, value) VALUES ('queue_index', ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value
-	`, strconv.Itoa(queueIndex)); err != nil {
+		INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, 'queue_index', ?, ?)
+		ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+	`, uid, strconv.Itoa(queueIndex), now); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 func (r *LibraryRepository) LoadQueue(ctx context.Context) ([]catalog.Track, int, error) {
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
 		       CASE WHEN l.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM queue_items q
 		JOIN tracks t ON t.id = q.track_id
-		LEFT JOIN liked_tracks l ON l.track_id = t.id
+		LEFT JOIN liked_tracks l ON l.track_id = t.id AND l.user_id = ?
 		ORDER BY q.position ASC
-	`)
+	`, uid)
 	if err != nil {
 		return nil, -1, err
 	}
@@ -876,30 +915,34 @@ func (r *LibraryRepository) UpsertAlbum(ctx context.Context, a catalog.Album) er
 }
 
 func (r *LibraryRepository) SetAlbumSaved(ctx context.Context, albumID string, saved bool) error {
+	uid := r.activeUserID()
 	if saved {
 		_, err := r.db.ExecContext(ctx, `
-			INSERT INTO saved_albums (album_id, saved_at) VALUES (?, ?)
-			ON CONFLICT(album_id) DO NOTHING
-		`, albumID, time.Now().Unix())
+			INSERT INTO saved_albums (user_id, album_id, saved_at) VALUES (?, ?, ?)
+			ON CONFLICT(user_id, album_id) DO NOTHING
+		`, uid, albumID, time.Now().Unix())
 		return err
 	}
-	_, err := r.db.ExecContext(ctx, `DELETE FROM saved_albums WHERE album_id = ?`, albumID)
+	_, err := r.db.ExecContext(ctx, `DELETE FROM saved_albums WHERE user_id = ? AND album_id = ?`, uid, albumID)
 	return err
 }
 
 func (r *LibraryRepository) IsAlbumSaved(ctx context.Context, albumID string) (bool, error) {
+	uid := r.activeUserID()
 	var count int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM saved_albums WHERE album_id = ?`, albumID).Scan(&count)
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM saved_albums WHERE user_id = ? AND album_id = ?`, uid, albumID).Scan(&count)
 	return count > 0, err
 }
 
 func (r *LibraryRepository) ListSavedAlbums(ctx context.Context) ([]catalog.Album, error) {
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, a.title, a.artist_id, a.artist_name, a.release_year, a.artwork_url, a.accent_color
 		FROM saved_albums s
 		JOIN albums a ON a.id = s.album_id
+		WHERE s.user_id = ?
 		ORDER BY s.saved_at DESC
-	`)
+	`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -933,30 +976,34 @@ func (r *LibraryRepository) UpsertArtist(ctx context.Context, a catalog.Artist) 
 }
 
 func (r *LibraryRepository) SetArtistSaved(ctx context.Context, artistID string, saved bool) error {
+	uid := r.activeUserID()
 	if saved {
 		_, err := r.db.ExecContext(ctx, `
-			INSERT INTO saved_artists (artist_id, saved_at) VALUES (?, ?)
-			ON CONFLICT(artist_id) DO NOTHING
-		`, artistID, time.Now().Unix())
+			INSERT INTO saved_artists (user_id, artist_id, saved_at) VALUES (?, ?, ?)
+			ON CONFLICT(user_id, artist_id) DO NOTHING
+		`, uid, artistID, time.Now().Unix())
 		return err
 	}
-	_, err := r.db.ExecContext(ctx, `DELETE FROM saved_artists WHERE artist_id = ?`, artistID)
+	_, err := r.db.ExecContext(ctx, `DELETE FROM saved_artists WHERE user_id = ? AND artist_id = ?`, uid, artistID)
 	return err
 }
 
 func (r *LibraryRepository) IsArtistSaved(ctx context.Context, artistID string) (bool, error) {
+	uid := r.activeUserID()
 	var count int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM saved_artists WHERE artist_id = ?`, artistID).Scan(&count)
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM saved_artists WHERE user_id = ? AND artist_id = ?`, uid, artistID).Scan(&count)
 	return count > 0, err
 }
 
 func (r *LibraryRepository) ListSavedArtists(ctx context.Context) ([]catalog.Artist, error) {
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, a.name, a.image_url, a.subscribers, a.description
 		FROM saved_artists s
 		JOIN artists a ON a.id = s.artist_id
+		WHERE s.user_id = ?
 		ORDER BY s.saved_at DESC
-	`)
+	`, uid)
 	if err != nil {
 		return nil, err
 	}

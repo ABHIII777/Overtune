@@ -20,15 +20,16 @@ func (r *Repository) BumpProfileVersion(ctx context.Context) (int64, error) {
 	if r == nil || r.db == nil {
 		return 1, nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	var version int64
 	err := r.db.QueryRowContext(ctx, `
-		INSERT INTO profile_state (id, version, updated_at)
-		VALUES (1, 2, ?)
-		ON CONFLICT(id) DO UPDATE SET
+		INSERT INTO profile_state (user_id, version, updated_at)
+		VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET
 			version = profile_state.version + 1,
 			updated_at = excluded.updated_at
-		RETURNING version`, now).Scan(&version)
+		RETURNING version`, uid, now).Scan(&version)
 	if err != nil {
 		return 1, err
 	}
@@ -40,8 +41,9 @@ func (r *Repository) GetProfileVersion(ctx context.Context) int64 {
 	if r == nil || r.db == nil {
 		return 1
 	}
+	uid := r.activeUserID()
 	var v int64 = 1
-	_ = r.db.QueryRowContext(ctx, `SELECT version FROM profile_state WHERE id = 1`).Scan(&v)
+	_ = r.db.QueryRowContext(ctx, `SELECT version FROM profile_state WHERE user_id = ?`, uid).Scan(&v)
 	return v
 }
 
@@ -54,11 +56,12 @@ func (r *Repository) RecordSearchQuery(ctx context.Context, query string) error 
 	if norm == "" {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO search_history (query, normalized_query, selected_id, selected_type, created_at)
-		VALUES (?, ?, '', '', ?)`,
-		strings.TrimSpace(query), norm, now,
+		INSERT INTO search_history (user_id, query, normalized_query, selected_id, selected_type, created_at)
+		VALUES (?, ?, ?, '', '', ?)`,
+		uid, strings.TrimSpace(query), norm, now,
 	)
 	return err
 }
@@ -77,6 +80,7 @@ func (r *Repository) RecordSearchSelection(
 		norm = strings.ToLower(strings.TrimSpace(selectedID))
 	}
 
+	uid := r.activeUserID()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -84,9 +88,9 @@ func (r *Repository) RecordSearchSelection(
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO search_history (query, normalized_query, selected_id, selected_type, created_at)
-		VALUES (?, ?, ?, ?, ?)`,
-		strings.TrimSpace(query), norm, selectedID, selectedType, now,
+		INSERT INTO search_history (user_id, query, normalized_query, selected_id, selected_type, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		uid, strings.TrimSpace(query), norm, selectedID, selectedType, now,
 	); err != nil {
 		return err
 	}
@@ -94,14 +98,14 @@ func (r *Repository) RecordSearchSelection(
 	if artistName != "" || artistID != "" {
 		key := NormalizeArtistKey(artistID, artistName)
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO artist_affinity (artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
-			VALUES (?, ?, ?, 0.35, 0, 0, 0, ?)
-			ON CONFLICT(artist_key) DO UPDATE SET
+			INSERT INTO artist_affinity (user_id, artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
+			VALUES (?, ?, ?, ?, 0.35, 0, 0, 0, ?)
+			ON CONFLICT(user_id, artist_key) DO UPDATE SET
 				artist_id = CASE WHEN artist_affinity.artist_id = '' THEN excluded.artist_id ELSE artist_affinity.artist_id END,
 				artist_name = CASE WHEN artist_affinity.artist_name = '' THEN excluded.artist_name ELSE artist_affinity.artist_name END,
 				score = MAX(-5.0, MIN(10.0, artist_affinity.score + 0.35)),
 				updated_at = excluded.updated_at`,
-			key, artistID, artistName, now,
+			uid, key, artistID, artistName, now,
 		); err != nil {
 			return err
 		}
@@ -109,19 +113,20 @@ func (r *Repository) RecordSearchSelection(
 
 	if albumID != "" {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO album_affinity (album_id, album_title, artist_id, artist_name, score, play_count, saved, last_played_at, updated_at)
-			VALUES (?, ?, ?, ?, 0.35, 0, 0, 0, ?)
-			ON CONFLICT(album_id) DO UPDATE SET
+			INSERT INTO album_affinity (user_id, album_id, album_title, artist_id, artist_name, score, play_count, saved, last_played_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 0.35, 0, 0, 0, ?)
+			ON CONFLICT(user_id, album_id) DO UPDATE SET
 				score = MAX(-5.0, MIN(10.0, album_affinity.score + 0.35)),
 				updated_at = excluded.updated_at`,
-			albumID, albumTitle, artistID, artistName, now,
+			uid, albumID, albumTitle, artistID, artistName, now,
 		); err != nil {
 			return err
 		}
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE profile_state SET version = version + 1, updated_at = ? WHERE id = 1`, now); err != nil {
+		INSERT INTO profile_state (user_id, version, updated_at) VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET version = profile_state.version + 1, updated_at = excluded.updated_at`, uid, now); err != nil {
 		return err
 	}
 
@@ -136,11 +141,13 @@ func (r *Repository) ListRecentSearches(ctx context.Context, limit int) ([]Searc
 	if limit <= 0 {
 		limit = 20
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, query, normalized_query, selected_id, selected_type, created_at
 		FROM search_history
+		WHERE user_id = ?
 		ORDER BY created_at DESC
-		LIMIT ?`, limit)
+		LIMIT ?`, uid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -208,15 +215,16 @@ func (r *Repository) RecordLanguageSignal(ctx context.Context, language string, 
 		playInc = 1
 		lastPlayed = now
 	}
+	uid := r.activeUserID()
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO language_affinity (language, score, play_count, last_played_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(language) DO UPDATE SET
+		INSERT INTO language_affinity (user_id, language, score, play_count, last_played_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id, language) DO UPDATE SET
 			score = MAX(-5.0, MIN(10.0, language_affinity.score + excluded.score)),
 			play_count = language_affinity.play_count + excluded.play_count,
 			last_played_at = CASE WHEN excluded.last_played_at > 0 THEN excluded.last_played_at ELSE language_affinity.last_played_at END,
 			updated_at = excluded.updated_at`,
-		nl, delta, playInc, lastPlayed, now,
+		uid, nl, delta, playInc, lastPlayed, now,
 	)
 	return err
 }
@@ -226,6 +234,7 @@ func (r *Repository) RecordAlbumSaved(ctx context.Context, album catalog.Album, 
 	if r == nil || r.db == nil || strings.TrimSpace(album.ID) == "" {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	delta := 0.80
 	savedInt := 1
@@ -240,14 +249,14 @@ func (r *Repository) RecordAlbumSaved(ctx context.Context, album catalog.Album, 
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO album_affinity (album_id, album_title, artist_id, artist_name, score, play_count, saved, last_played_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?)
-		ON CONFLICT(album_id) DO UPDATE SET
+		INSERT INTO album_affinity (user_id, album_id, album_title, artist_id, artist_name, score, play_count, saved, last_played_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, ?)
+		ON CONFLICT(user_id, album_id) DO UPDATE SET
 			album_title = CASE WHEN excluded.album_title != '' THEN excluded.album_title ELSE album_affinity.album_title END,
 			score = MAX(-5.0, MIN(10.0, album_affinity.score + ?)),
 			saved = ?,
 			updated_at = excluded.updated_at`,
-		album.ID, album.Title, album.ArtistID, album.ArtistName, delta, savedInt, now, delta, savedInt,
+		uid, album.ID, album.Title, album.ArtistID, album.ArtistName, delta, savedInt, now, delta, savedInt,
 	); err != nil {
 		return err
 	}
@@ -256,18 +265,20 @@ func (r *Repository) RecordAlbumSaved(ctx context.Context, album catalog.Album, 
 		key := NormalizeArtistKey(album.ArtistID, album.ArtistName)
 		aDelta := delta * 0.5
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO artist_affinity (artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
-			VALUES (?, ?, ?, ?, 0, 0, 0, ?)
-			ON CONFLICT(artist_key) DO UPDATE SET
+			INSERT INTO artist_affinity (user_id, artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?)
+			ON CONFLICT(user_id, artist_key) DO UPDATE SET
 				score = MAX(-5.0, MIN(10.0, artist_affinity.score + ?)),
 				updated_at = excluded.updated_at`,
-			key, album.ArtistID, album.ArtistName, aDelta, now, aDelta,
+			uid, key, album.ArtistID, album.ArtistName, aDelta, now, aDelta,
 		); err != nil {
 			return err
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE profile_state SET version = version + 1, updated_at = ? WHERE id = 1`, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO profile_state (user_id, version, updated_at) VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET version = profile_state.version + 1, updated_at = excluded.updated_at`, uid, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -278,6 +289,7 @@ func (r *Repository) RecordArtistFollowed(ctx context.Context, artist catalog.Ar
 	if r == nil || r.db == nil || (strings.TrimSpace(artist.ID) == "" && strings.TrimSpace(artist.Name) == "") {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	delta := 1.0
 	if !followed {
@@ -291,18 +303,20 @@ func (r *Repository) RecordArtistFollowed(ctx context.Context, artist catalog.Ar
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO artist_affinity (artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
-		VALUES (?, ?, ?, ?, 0, 0, 0, ?)
-		ON CONFLICT(artist_key) DO UPDATE SET
+		INSERT INTO artist_affinity (user_id, artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?)
+		ON CONFLICT(user_id, artist_key) DO UPDATE SET
 			artist_id = CASE WHEN artist_affinity.artist_id = '' THEN excluded.artist_id ELSE artist_affinity.artist_id END,
 			artist_name = CASE WHEN artist_affinity.artist_name = '' THEN excluded.artist_name ELSE artist_affinity.artist_name END,
 			score = MAX(-5.0, MIN(10.0, artist_affinity.score + ?)),
 			updated_at = excluded.updated_at`,
-		key, artist.ID, artist.Name, delta, now, delta,
+		uid, key, artist.ID, artist.Name, delta, now, delta,
 	); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE profile_state SET version = version + 1, updated_at = ? WHERE id = 1`, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO profile_state (user_id, version, updated_at) VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET version = profile_state.version + 1, updated_at = excluded.updated_at`, uid, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -317,6 +331,7 @@ func (r *Repository) RecordExplicitFeedback(
 	if r == nil || r.db == nil || strings.TrimSpace(req.EntityID) == "" {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	entityType := string(req.EntityType)
 	if entityType == "" {
@@ -330,9 +345,9 @@ func (r *Repository) RecordExplicitFeedback(
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO recommendation_feedback (entity_id, entity_type, feedback_type, section_id, created_at)
-		VALUES (?, ?, ?, ?, ?)`,
-		req.EntityID, entityType, string(req.FeedbackType), req.SectionID, now,
+		INSERT INTO recommendation_feedback (user_id, entity_id, entity_type, feedback_type, section_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		uid, req.EntityID, entityType, string(req.FeedbackType), req.SectionID, now,
 	); err != nil {
 		return err
 	}
@@ -341,26 +356,26 @@ func (r *Repository) RecordExplicitFeedback(
 		switch req.FeedbackType {
 		case FeedbackMoreLikeThis:
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO track_affinity (track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at)
-				VALUES (?, 1.0, 0, 0, 0, 0, 0, ?)
-				ON CONFLICT(track_id) DO UPDATE SET
+				INSERT INTO track_affinity (user_id, track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at)
+				VALUES (?, ?, 1.0, 0, 0, 0, 0, 0, ?)
+				ON CONFLICT(user_id, track_id) DO UPDATE SET
 					score = MAX(-5.0, MIN(10.0, track_affinity.score + 1.0)),
 					disliked = 0,
 					hidden = 0,
 					updated_at = excluded.updated_at`,
-				req.EntityID, now,
+				uid, req.EntityID, now,
 			); err != nil {
 				return err
 			}
 			if req.Track != nil && (req.Track.ArtistID != "" || req.Track.ArtistName != "") {
 				key := NormalizeArtistKey(req.Track.ArtistID, req.Track.ArtistName)
 				if _, err := tx.ExecContext(ctx, `
-					INSERT INTO artist_affinity (artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
-					VALUES (?, ?, ?, 0.60, 0, 0, 0, ?)
-					ON CONFLICT(artist_key) DO UPDATE SET
+					INSERT INTO artist_affinity (user_id, artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at)
+					VALUES (?, ?, ?, ?, 0.60, 0, 0, 0, ?)
+					ON CONFLICT(user_id, artist_key) DO UPDATE SET
 						score = MAX(-5.0, MIN(10.0, artist_affinity.score + 0.60)),
 						updated_at = excluded.updated_at`,
-					key, req.Track.ArtistID, req.Track.ArtistName, now,
+					uid, key, req.Track.ArtistID, req.Track.ArtistName, now,
 				); err != nil {
 					return err
 				}
@@ -372,24 +387,26 @@ func (r *Repository) RecordExplicitFeedback(
 				disliked = 1
 			}
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO track_affinity (track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at)
-				VALUES (?, -2.0, 0, 0, ?, ?, 0, ?)
-				ON CONFLICT(track_id) DO UPDATE SET
+				INSERT INTO track_affinity (user_id, track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at)
+				VALUES (?, ?, -2.0, 0, 0, ?, ?, 0, ?)
+				ON CONFLICT(user_id, track_id) DO UPDATE SET
 					score = MAX(-5.0, MIN(10.0, track_affinity.score - 2.0)),
 					disliked = MAX(track_affinity.disliked, excluded.disliked),
 					hidden = MAX(track_affinity.hidden, excluded.hidden),
 					updated_at = excluded.updated_at`,
-				req.EntityID, disliked, hidden, now,
+				uid, req.EntityID, disliked, hidden, now,
 			); err != nil {
 				return err
 			}
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM recommendation_cache WHERE entity_id = ?`, req.EntityID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recommendation_cache WHERE user_id = ? AND entity_id = ?`, uid, req.EntityID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE profile_state SET version = version + 1, updated_at = ? WHERE id = 1`, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO profile_state (user_id, version, updated_at) VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET version = profile_state.version + 1, updated_at = excluded.updated_at`, uid, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -401,9 +418,11 @@ func (r *Repository) LoadLanguageAffinities(ctx context.Context) (map[string]Lan
 	if r == nil || r.db == nil {
 		return out, nil
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT language, score, play_count, last_played_at, updated_at
-		FROM language_affinity`)
+		FROM language_affinity
+		WHERE user_id = ?`, uid)
 	if err != nil {
 		return out, err
 	}
@@ -424,9 +443,11 @@ func (r *Repository) LoadAlbumAffinities(ctx context.Context) (map[string]AlbumA
 	if r == nil || r.db == nil {
 		return out, nil
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT album_id, album_title, artist_id, artist_name, score, play_count, saved, last_played_at, updated_at
-		FROM album_affinity`)
+		FROM album_affinity
+		WHERE user_id = ?`, uid)
 	if err != nil {
 		return out, err
 	}
@@ -449,10 +470,11 @@ func (r *Repository) LoadNegativeFeedbackIDs(ctx context.Context) (map[string]bo
 	if r == nil || r.db == nil {
 		return out, nil
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT DISTINCT entity_id
 		FROM recommendation_feedback
-		WHERE feedback_type IN ('not_interested', 'hide', 'dislike')`)
+		WHERE user_id = ? AND feedback_type IN ('not_interested', 'hide', 'dislike')`, uid)
 	if err != nil {
 		return out, err
 	}
@@ -476,17 +498,18 @@ func (r *Repository) LoadLocalCandidateTracks(ctx context.Context, limit int) ([
 	if limit <= 0 {
 		limit = 200
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id, t.title, t.artist_id, t.artist_name, t.album_id, t.album_title,
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
 		       CASE WHEN lt.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked,
 		       COALESCE((SELECT tg.genre FROM track_genres tg WHERE tg.track_id = t.id LIMIT 1), '') AS genre
 		FROM tracks t
-		LEFT JOIN liked_tracks lt ON lt.track_id = t.id
-		LEFT JOIN track_affinity ta ON ta.track_id = t.id
+		LEFT JOIN liked_tracks lt ON lt.track_id = t.id AND lt.user_id = ?
+		LEFT JOIN track_affinity ta ON ta.track_id = t.id AND ta.user_id = ?
 		WHERE COALESCE(ta.disliked, 0) = 0 AND COALESCE(ta.hidden, 0) = 0
 		ORDER BY is_liked DESC, COALESCE(ta.score, 0) DESC, t.updated_at DESC
-		LIMIT ?`, limit)
+		LIMIT ?`, uid, uid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -526,12 +549,13 @@ func (r *Repository) LoadLocalCandidateAlbums(ctx context.Context, limit int) ([
 	if limit <= 0 {
 		limit = 30
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, a.title, a.artist_id, a.artist_name, a.release_year, a.artwork_url, a.accent_color
 		FROM albums a
-		LEFT JOIN album_affinity aa ON aa.album_id = a.id
+		LEFT JOIN album_affinity aa ON aa.album_id = a.id AND aa.user_id = ?
 		ORDER BY COALESCE(aa.score, 0) DESC, a.updated_at DESC
-		LIMIT ?`, limit)
+		LIMIT ?`, uid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -555,12 +579,13 @@ func (r *Repository) LoadLocalCandidateArtists(ctx context.Context, limit int) (
 	if limit <= 0 {
 		limit = 24
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT ar.id, ar.name, ar.image_url, ar.subscribers, ar.description
 		FROM artists ar
-		LEFT JOIN artist_affinity aa ON aa.artist_id = ar.id
+		LEFT JOIN artist_affinity aa ON aa.artist_id = ar.id AND aa.user_id = ?
 		ORDER BY COALESCE(aa.score, 0) DESC, ar.updated_at DESC
-		LIMIT ?`, limit)
+		LIMIT ?`, uid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -595,14 +620,15 @@ func (r *Repository) SaveCachedHomeFeed(ctx context.Context, feed PersonalizedHo
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM recommendation_cache`); err != nil {
+	uid := r.activeUserID()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recommendation_cache WHERE user_id = ?`, uid); err != nil {
 		return err
 	}
 
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO recommendation_cache (
-			section_id, entity_id, entity_type, score, reason, payload_json, profile_version, generated_at, expires_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+			user_id, section_id, entity_id, entity_type, score, reason, payload_json, profile_version, generated_at, expires_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -621,7 +647,7 @@ func (r *Repository) SaveCachedHomeFeed(ctx context.Context, feed PersonalizedHo
 			continue
 		}
 		if _, err := stmt.ExecContext(ctx,
-			sec.ID, "__section__", string(sec.Type), 1.0, "", string(payload),
+			uid, sec.ID, "__section__", string(sec.Type), 1.0, "", string(payload),
 			feed.ProfileVersion, sec.GeneratedAt, sec.ExpiresAt,
 		); err != nil {
 			return err
@@ -636,11 +662,12 @@ func (r *Repository) LoadCachedHomeFeed(ctx context.Context, currentProfileVersi
 	if r == nil || r.db == nil {
 		return PersonalizedHomeFeed{}, false, nil
 	}
+	uid := r.activeUserID()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT section_id, payload_json, profile_version, generated_at, expires_at
 		FROM recommendation_cache
-		WHERE entity_id = '__section__'
-		ORDER BY rowid ASC`)
+		WHERE user_id = ? AND entity_id = '__section__'
+		ORDER BY rowid ASC`, uid)
 	if err != nil {
 		return PersonalizedHomeFeed{}, false, err
 	}
@@ -702,6 +729,7 @@ func (r *Repository) ClearListeningHistory(ctx context.Context) error {
 	if r == nil || r.db == nil {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -710,16 +738,18 @@ func (r *Repository) ClearListeningHistory(ctx context.Context) error {
 	defer func() { _ = tx.Rollback() }()
 
 	for _, stmt := range []string{
-		`DELETE FROM listening_history`,
-		`DELETE FROM listening_events`,
-		`DELETE FROM search_history`,
-		`DELETE FROM recommendation_cache`,
+		`DELETE FROM listening_history WHERE user_id = ?`,
+		`DELETE FROM listening_events WHERE user_id = ?`,
+		`DELETE FROM search_history WHERE user_id = ?`,
+		`DELETE FROM recommendation_cache WHERE user_id = ?`,
 	} {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+		if _, err := tx.ExecContext(ctx, stmt, uid); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE profile_state SET version = version + 1, updated_at = ? WHERE id = 1`, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO profile_state (user_id, version, updated_at) VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET version = profile_state.version + 1, updated_at = excluded.updated_at`, uid, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -731,6 +761,7 @@ func (r *Repository) ResetTasteProfile(ctx context.Context) error {
 	if r == nil || r.db == nil {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -739,20 +770,22 @@ func (r *Repository) ResetTasteProfile(ctx context.Context) error {
 	defer func() { _ = tx.Rollback() }()
 
 	for _, stmt := range []string{
-		`DELETE FROM track_affinity`,
-		`DELETE FROM artist_affinity`,
-		`DELETE FROM genre_affinity`,
-		`DELETE FROM language_affinity`,
-		`DELETE FROM album_affinity`,
-		`DELETE FROM recommendation_feedback`,
-		`DELETE FROM recommendation_history`,
-		`DELETE FROM recommendation_cache`,
+		`DELETE FROM track_affinity WHERE user_id = ?`,
+		`DELETE FROM artist_affinity WHERE user_id = ?`,
+		`DELETE FROM genre_affinity WHERE user_id = ?`,
+		`DELETE FROM language_affinity WHERE user_id = ?`,
+		`DELETE FROM album_affinity WHERE user_id = ?`,
+		`DELETE FROM recommendation_feedback WHERE user_id = ?`,
+		`DELETE FROM recommendation_history WHERE user_id = ?`,
+		`DELETE FROM recommendation_cache WHERE user_id = ?`,
 	} {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+		if _, err := tx.ExecContext(ctx, stmt, uid); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE profile_state SET version = version + 1, updated_at = ? WHERE id = 1`, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO profile_state (user_id, version, updated_at) VALUES (?, 2, ?)
+		ON CONFLICT(user_id) DO UPDATE SET version = profile_state.version + 1, updated_at = excluded.updated_at`, uid, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -763,7 +796,8 @@ func (r *Repository) ClearRecommendationCache(ctx context.Context) error {
 	if r == nil || r.db == nil {
 		return nil
 	}
-	_, err := r.db.ExecContext(ctx, `DELETE FROM recommendation_cache`)
+	uid := r.activeUserID()
+	_, err := r.db.ExecContext(ctx, `DELETE FROM recommendation_cache WHERE user_id = ?`, uid)
 	return err
 }
 
@@ -772,7 +806,8 @@ func (r *Repository) CountListeningEvents(ctx context.Context) int {
 	if r == nil || r.db == nil {
 		return 0
 	}
+	uid := r.activeUserID()
 	var c int
-	_ = r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM listening_events`).Scan(&c)
+	_ = r.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM listening_events WHERE user_id = ?`, uid).Scan(&c)
 	return c
 }

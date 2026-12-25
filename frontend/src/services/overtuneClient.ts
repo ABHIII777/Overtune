@@ -18,6 +18,12 @@ import type { ScanSummary } from "../../bindings/overtune/internal/library/model
 import type { AuthStatus } from "../../bindings/overtune/internal/providers/youtube/models";
 import type { AudioLevels, StreamingTelemetry } from "../../bindings/overtune/internal/audio/models";
 import type {
+  AccountStatus,
+  DeviceInfo,
+  SyncStatus,
+  UserProfile,
+} from "../../bindings/overtune/internal/auth/models";
+import type {
   DiscoveryCollection,
   DiscoveryOption,
   DiscoveryResponse,
@@ -34,12 +40,14 @@ import type {
 import { getDemoBackend, isWailsRuntime } from "./demoBackend";
 
 export type {
+  AccountStatus,
   AppInfo,
   Album,
   Artist,
   ArtistCredit,
   AudioLevels,
   AuthStatus,
+  DeviceInfo,
   DiscoveryCollection,
   DiscoveryOption,
   DiscoveryResponse,
@@ -55,11 +63,13 @@ export type {
   RecommendationFeedbackRequest,
   StreamingTelemetry,
   ScanSummary,
+  SyncStatus,
   TasteDimensionScore,
   TasteProfile,
   SearchResults,
   Track,
   PlaybackState,
+  UserProfile,
 };
 
 /**
@@ -346,6 +356,46 @@ export const overtuneClient = {
     isDemo()
       ? demo().getHomeFeed()
       : AppBindings.RefreshRecommendationProfile(),
+  getAccountStatus: (): Promise<AccountStatus> =>
+    isDemo()
+      ? Promise.resolve({
+          signedIn: false,
+          oauthConfigured: false,
+          authInProgress: false,
+          device: {
+            id: "browser-preview",
+            name: "Browser Preview",
+            platform: "web",
+            lastSeenAt: 0,
+          },
+          sync: { pendingCount: 0, lastSyncAt: 0 },
+        })
+      : AppBindings.GetAccountStatus(),
+  signInWithGoogle: (): Promise<AccountStatus> =>
+    isDemo()
+      ? Promise.reject(new Error("Google sign-in requires the desktop Wails runtime"))
+      : AppBindings.SignInWithGoogle(),
+  cancelGoogleSignIn: (): Promise<void> =>
+    isDemo() ? Promise.resolve() : AppBindings.CancelGoogleSignIn(),
+  signOutGoogle: (): Promise<AccountStatus> =>
+    isDemo()
+      ? Promise.resolve({
+          signedIn: false,
+          oauthConfigured: false,
+          authInProgress: false,
+          device: {
+            id: "browser-preview",
+            name: "Browser Preview",
+            platform: "web",
+            lastSeenAt: 0,
+          },
+          sync: { pendingCount: 0, lastSyncAt: 0 },
+        })
+      : AppBindings.SignOutGoogle(),
+  syncAccountNow: (): Promise<SyncStatus> =>
+    isDemo()
+      ? Promise.resolve({ pendingCount: 0, lastSyncAt: 0 })
+      : AppBindings.SyncAccountNow(),
   subscribePlaybackState: (handler: (state: PlaybackState) => void) => {
     if (isDemo()) {
       return demo().subscribePlaybackState(handler);

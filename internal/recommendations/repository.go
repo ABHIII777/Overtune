@@ -11,12 +11,30 @@ import (
 
 // Repository persists and queries behavioral signals, affinities, and recommendation history.
 type Repository struct {
-	db *sql.DB
+	db       *sql.DB
+	userIDFn func() string
 }
 
 // NewRepository creates a SQLite-backed recommendation Repository.
 func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db}
+}
+
+// SetUserIDProvider configures the active user ID resolver so all behavioral
+// signals, affinities, search history, and caches are isolated per account.
+func (r *Repository) SetUserIDProvider(fn func() string) {
+	if r != nil {
+		r.userIDFn = fn
+	}
+}
+
+func (r *Repository) activeUserID() string {
+	if r != nil && r.userIDFn != nil {
+		if id := strings.TrimSpace(r.userIDFn()); id != "" {
+			return id
+		}
+	}
+	return "local"
 }
 
 // NormalizeArtistKey produces a canonical key for artist affinity lookups.
@@ -49,12 +67,13 @@ func (r *Repository) RecordEventAndUpdateAffinity(
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	uid := r.activeUserID()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO listening_events (
-			track_id, artist_id, artist_name, genre, event_type,
+			user_id, track_id, artist_id, artist_name, genre, event_type,
 			position_ms, duration_ms, session_id, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.TrackID, ev.ArtistID, ev.ArtistName, ev.Genre, string(ev.EventType),
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		uid, ev.TrackID, ev.ArtistID, ev.ArtistName, ev.Genre, string(ev.EventType),
 		ev.PositionMs, ev.DurationMs, ev.SessionID, now,
 	); err != nil {
 		return err
@@ -83,9 +102,9 @@ func (r *Repository) RecordEventAndUpdateAffinity(
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO track_affinity (
-			track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(track_id) DO UPDATE SET
+			user_id, track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id, track_id) DO UPDATE SET
 			score = MAX(-5.0, MIN(10.0, track_affinity.score + excluded.score)),
 			play_count = track_affinity.play_count + excluded.play_count,
 			skip_count = track_affinity.skip_count + excluded.skip_count,
@@ -93,7 +112,7 @@ func (r *Repository) RecordEventAndUpdateAffinity(
 			hidden = CASE WHEN excluded.hidden = 1 THEN 1 ELSE track_affinity.hidden END,
 			last_played_at = CASE WHEN excluded.last_played_at > 0 THEN excluded.last_played_at ELSE track_affinity.last_played_at END,
 			updated_at = excluded.updated_at`,
-		ev.TrackID, trackDelta, playInc, skipInc, dislikeInt, hideInt, lastPlayed, now,
+		uid, ev.TrackID, trackDelta, playInc, skipInc, dislikeInt, hideInt, lastPlayed, now,
 	); err != nil {
 		return err
 	}
@@ -101,9 +120,9 @@ func (r *Repository) RecordEventAndUpdateAffinity(
 	if artistKey := NormalizeArtistKey(ev.ArtistID, ev.ArtistName); artistKey != "name:" {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO artist_affinity (
-				artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(artist_key) DO UPDATE SET
+				user_id, artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(user_id, artist_key) DO UPDATE SET
 				artist_id = CASE WHEN excluded.artist_id <> '' THEN excluded.artist_id ELSE artist_affinity.artist_id END,
 				artist_name = CASE WHEN excluded.artist_name <> '' THEN excluded.artist_name ELSE artist_affinity.artist_name END,
 				score = MAX(-5.0, MIN(10.0, artist_affinity.score + excluded.score)),
@@ -111,7 +130,7 @@ func (r *Repository) RecordEventAndUpdateAffinity(
 				skip_count = artist_affinity.skip_count + excluded.skip_count,
 				last_played_at = CASE WHEN excluded.last_played_at > 0 THEN excluded.last_played_at ELSE artist_affinity.last_played_at END,
 				updated_at = excluded.updated_at`,
-			artistKey, ev.ArtistID, ev.ArtistName, artistDelta, playInc, skipInc, lastPlayed, now,
+			uid, artistKey, ev.ArtistID, ev.ArtistName, artistDelta, playInc, skipInc, lastPlayed, now,
 		); err != nil {
 			return err
 		}
@@ -120,14 +139,14 @@ func (r *Repository) RecordEventAndUpdateAffinity(
 	if g := strings.ToLower(strings.TrimSpace(ev.Genre)); g != "" && genreDelta != 0 {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO genre_affinity (
-				genre, score, play_count, last_played_at, updated_at
-			) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(genre) DO UPDATE SET
+				user_id, genre, score, play_count, last_played_at, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(user_id, genre) DO UPDATE SET
 				score = MAX(-5.0, MIN(10.0, genre_affinity.score + excluded.score)),
 				play_count = genre_affinity.play_count + excluded.play_count,
 				last_played_at = CASE WHEN excluded.last_played_at > 0 THEN excluded.last_played_at ELSE genre_affinity.last_played_at END,
 				updated_at = excluded.updated_at`,
-			g, genreDelta, playInc, lastPlayed, now,
+			uid, g, genreDelta, playInc, lastPlayed, now,
 		); err != nil {
 			return err
 		}
@@ -141,7 +160,8 @@ func (r *Repository) ClearDislike(ctx context.Context, trackID string) error {
 	if r == nil || r.db == nil || strings.TrimSpace(trackID) == "" {
 		return nil
 	}
-	_, err := r.db.ExecContext(ctx, `UPDATE track_affinity SET disliked = 0, hidden = 0 WHERE track_id = ?`, trackID)
+	uid := r.activeUserID()
+	_, err := r.db.ExecContext(ctx, `UPDATE track_affinity SET disliked = 0, hidden = 0 WHERE user_id = ? AND track_id = ?`, uid, trackID)
 	return err
 }
 
@@ -150,6 +170,7 @@ func (r *Repository) RecordRecommendations(ctx context.Context, sessionID string
 	if r == nil || r.db == nil || len(recs) == 0 {
 		return nil
 	}
+	uid := r.activeUserID()
 	now := time.Now().Unix()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -158,8 +179,8 @@ func (r *Repository) RecordRecommendations(ctx context.Context, sessionID string
 	defer func() { _ = tx.Rollback() }()
 
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO recommendation_history (track_id, source, reason, score, session_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`)
+		INSERT INTO recommendation_history (user_id, track_id, source, reason, score, session_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -167,7 +188,7 @@ func (r *Repository) RecordRecommendations(ctx context.Context, sessionID string
 
 	for _, rec := range recs {
 		if _, err := stmt.ExecContext(ctx,
-			rec.Track.ID, string(rec.Source), rec.Reason, rec.Score.TotalScore, sessionID, now,
+			uid, rec.Track.ID, string(rec.Source), rec.Reason, rec.Score.TotalScore, sessionID, now,
 		); err != nil {
 			return err
 		}
@@ -196,11 +217,13 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 	if r == nil || r.db == nil {
 		return
 	}
+	uid := r.activeUserID()
 
 	if rows, qErr := r.db.QueryContext(ctx, `
 		SELECT track_id, score, play_count, skip_count, disliked, hidden, last_played_at, updated_at
 		FROM track_affinity
-		ORDER BY updated_at DESC LIMIT 500`); qErr == nil {
+		WHERE user_id = ?
+		ORDER BY updated_at DESC LIMIT 500`, uid); qErr == nil {
 		for rows.Next() {
 			var ta TrackAffinity
 			var disliked, hidden int
@@ -216,7 +239,8 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 	if rows, qErr := r.db.QueryContext(ctx, `
 		SELECT artist_key, artist_id, artist_name, score, play_count, skip_count, last_played_at, updated_at
 		FROM artist_affinity
-		ORDER BY updated_at DESC LIMIT 300`); qErr == nil {
+		WHERE user_id = ?
+		ORDER BY updated_at DESC LIMIT 300`, uid); qErr == nil {
 		for rows.Next() {
 			var aa ArtistAffinity
 			if sErr := rows.Scan(&aa.ArtistKey, &aa.ArtistID, &aa.ArtistName, &aa.Score, &aa.PlayCount, &aa.SkipCount, &aa.LastPlayedAt, &aa.UpdatedAt); sErr == nil {
@@ -229,7 +253,8 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 	if rows, qErr := r.db.QueryContext(ctx, `
 		SELECT genre, score, play_count, last_played_at, updated_at
 		FROM genre_affinity
-		ORDER BY score DESC LIMIT 100`); qErr == nil {
+		WHERE user_id = ?
+		ORDER BY score DESC LIMIT 100`, uid); qErr == nil {
 		for rows.Next() {
 			var ga GenreAffinity
 			if sErr := rows.Scan(&ga.Genre, &ga.Score, &ga.PlayCount, &ga.LastPlayedAt, &ga.UpdatedAt); sErr == nil {
@@ -245,9 +270,10 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 	if rows, qErr := r.db.QueryContext(ctx, `
 		SELECT track_id, MAX(played_at)
 		FROM listening_history
+		WHERE user_id = ?
 		GROUP BY track_id
 		ORDER BY MAX(played_at) DESC
-		LIMIT ?`, recentLimit); qErr == nil {
+		LIMIT ?`, uid, recentLimit); qErr == nil {
 		for rows.Next() {
 			var id string
 			var ts int64
@@ -261,9 +287,10 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 	if rows, qErr := r.db.QueryContext(ctx, `
 		SELECT track_id, MAX(created_at)
 		FROM recommendation_history
+		WHERE user_id = ?
 		GROUP BY track_id
 		ORDER BY MAX(created_at) DESC
-		LIMIT 100`); qErr == nil {
+		LIMIT 100`, uid); qErr == nil {
 		for rows.Next() {
 			var id string
 			var ts int64
@@ -274,7 +301,7 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 		_ = rows.Close()
 	}
 
-	if rows, qErr := r.db.QueryContext(ctx, `SELECT track_id FROM liked_tracks`); qErr == nil {
+	if rows, qErr := r.db.QueryContext(ctx, `SELECT track_id FROM liked_tracks WHERE user_id = ?`, uid); qErr == nil {
 		for rows.Next() {
 			var id string
 			if sErr := rows.Scan(&id); sErr == nil {
@@ -289,9 +316,9 @@ func (r *Repository) LoadProfile(ctx context.Context, recentLimit int) (
 		       t.duration_ms, t.artwork_url, t.source_type, t.accent_color, t.bpm, t.musical_key,
 		       CASE WHEN lt.track_id IS NOT NULL THEN 1 ELSE 0 END AS is_liked
 		FROM tracks t
-		LEFT JOIN liked_tracks lt ON lt.track_id = t.id
+		LEFT JOIN liked_tracks lt ON lt.track_id = t.id AND lt.user_id = ?
 		ORDER BY is_liked DESC, t.updated_at DESC
-		LIMIT 80`); qErr == nil {
+		LIMIT 80`, uid); qErr == nil {
 		for rows.Next() {
 			var t catalog.Track
 			var isLiked int

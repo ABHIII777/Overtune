@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"overtune/internal/audio"
+	"overtune/internal/auth"
 	"overtune/internal/catalog"
 	"overtune/internal/discovery"
 	"overtune/internal/library"
@@ -62,6 +63,7 @@ type Service struct {
 	recEngine  *recommendations.Engine
 	smartQueue *recommendations.SmartQueue
 	discovery  *discovery.Service
+	auth       *auth.Service
 
 	streamMu        sync.Mutex
 	streamCache     map[string]catalog.MediaSource
@@ -182,6 +184,23 @@ func newServiceWithDeps(
 	var recRepo *recommendations.Repository
 	if db != nil {
 		recRepo = recommendations.NewRepository(db)
+	}
+	var secretStore auth.SecretStore
+	if dbPath == ":memory:" {
+		secretStore = auth.NewMemorySecretStore()
+	}
+	authSvc := auth.NewService(db, secretStore, nil)
+	if repo != nil {
+		repo.SetUserIDProvider(authSvc.ActiveUserID)
+	}
+	if recRepo != nil {
+		recRepo.SetUserIDProvider(authSvc.ActiveUserID)
+	}
+	svc.auth = authSvc
+	if dbPath != "" && dbPath != ":memory:" {
+		restCtx, restCancel := context.WithTimeout(context.Background(), 6*time.Second)
+		_ = authSvc.RestoreSession(restCtx)
+		restCancel()
 	}
 	var discProv recommendations.DiscoveryProvider
 	if dp, ok := provider.(recommendations.DiscoveryProvider); ok {
@@ -1407,6 +1426,54 @@ func (s *Service) GetStreamingAuthStatus(ctx context.Context) youtube.AuthStatus
 		return youtube.AuthStatus{}
 	}
 	return st
+}
+
+// GetAccountStatus returns the active Google-linked Overtune account, device, and sync state.
+func (s *Service) GetAccountStatus(ctx context.Context) auth.AccountStatus {
+	if s.auth == nil {
+		return auth.AccountStatus{}
+	}
+	return s.auth.GetAccountStatus(ctx)
+}
+
+// SignInWithGoogle initiates Google OAuth 2.0 / OIDC PKCE sign-in via the system browser.
+func (s *Service) SignInWithGoogle(ctx context.Context) (auth.AccountStatus, error) {
+	if s.auth == nil {
+		return auth.AccountStatus{}, errors.New("account service unavailable")
+	}
+	st, err := s.auth.StartGoogleLogin(ctx)
+	if err == nil && s.recEngine != nil {
+		s.recEngine.InvalidateCache()
+	}
+	return st, err
+}
+
+// CancelGoogleSignIn cancels an in-progress Google sign-in browser flow.
+func (s *Service) CancelGoogleSignIn() {
+	if s.auth != nil {
+		s.auth.CancelGoogleLogin()
+	}
+}
+
+// SignOutGoogle revokes the active Overtune session and reverts to local-only scope
+// without interrupting playback or disconnecting YouTube Music.
+func (s *Service) SignOutGoogle(ctx context.Context) (auth.AccountStatus, error) {
+	if s.auth == nil {
+		return auth.AccountStatus{}, nil
+	}
+	st, err := s.auth.SignOut(ctx)
+	if s.recEngine != nil {
+		s.recEngine.InvalidateCache()
+	}
+	return st, err
+}
+
+// SyncAccountNow reconciles pending offline personalization mutations for the signed-in account.
+func (s *Service) SyncAccountNow(ctx context.Context) auth.SyncStatus {
+	if s.auth == nil {
+		return auth.SyncStatus{}
+	}
+	return s.auth.SyncNow(ctx)
 }
 
 func (s *Service) GetAudioCacheStats() mediacore.CacheStats {

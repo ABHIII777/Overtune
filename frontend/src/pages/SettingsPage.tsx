@@ -52,6 +52,13 @@ export function SettingsPage() {
   const queryClient = useQueryClient();
   const [cookieInput, setCookieInput] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const [googleAuthPending, setGoogleAuthPending] = useState(false);
+  const [googleAuthErr, setGoogleAuthErr] = useState<string | null>(null);
+
+  const { data: accountStatus } = useQuery({
+    queryKey: ["account", "status"],
+    queryFn: () => overtuneClient.getAccountStatus(),
+  });
 
   const { data: info } = useQuery({
     queryKey: ["app", "info"],
@@ -100,6 +107,46 @@ export function SettingsPage() {
     await queryClient.invalidateQueries({ queryKey: ["streaming", "auth"] });
   };
 
+  const invalidateAccountScopedData = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["account", "status"] }),
+      queryClient.invalidateQueries({ queryKey: ["catalog", "home"] }),
+      queryClient.invalidateQueries({ queryKey: ["catalog", "personalized-home"] }),
+      queryClient.invalidateQueries({ queryKey: ["recommendations", "taste-profile"] }),
+      queryClient.invalidateQueries({ queryKey: ["library"] }),
+    ]);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleAuthErr(null);
+    setGoogleAuthPending(true);
+    try {
+      await overtuneClient.signInWithGoogle();
+      await invalidateAccountScopedData();
+    } catch (err) {
+      setGoogleAuthErr(err instanceof Error ? err.message : String(err));
+      await queryClient.invalidateQueries({ queryKey: ["account", "status"] });
+    } finally {
+      setGoogleAuthPending(false);
+    }
+  };
+
+  const handleCancelGoogleSignIn = async () => {
+    await overtuneClient.cancelGoogleSignIn();
+    setGoogleAuthPending(false);
+  };
+
+  const handleGoogleSignOut = async () => {
+    setGoogleAuthErr(null);
+    await overtuneClient.signOutGoogle();
+    await invalidateAccountScopedData();
+  };
+
+  const handleSyncNow = async () => {
+    await overtuneClient.syncAccountNow();
+    await queryClient.invalidateQueries({ queryKey: ["account", "status"] });
+  };
+
   return (
     <div className="max-w-2xl space-y-6 p-6 pb-10">
       <div>
@@ -107,6 +154,120 @@ export function SettingsPage() {
         <p className="mt-1 text-xs text-zinc-500">
           {info ? `${info.name} v${info.version} · ${info.phase}` : "Overtune"}
         </p>
+      </div>
+
+      {/* Overtune Account (Google OIDC) */}
+      <div className="ot-card space-y-4 rounded-xl p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ot-text-primary)]">
+              Overtune Account
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--ot-text-secondary)]">
+              Sign in with Google to scope your library, likes, playlists, and personalized recommendations to your Overtune identity. Separate from YouTube Music.
+            </p>
+          </div>
+          <span className="rounded-full border border-[var(--ot-border)] bg-[var(--ot-surface-secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--ot-text-primary)]">
+            {accountStatus?.signedIn ? "Signed In" : "Local Mode"}
+          </span>
+        </div>
+
+        {accountStatus?.signedIn && accountStatus.user ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-4">
+              {accountStatus.user.avatarUrl ? (
+                <img
+                  src={accountStatus.user.avatarUrl}
+                  alt={accountStatus.user.displayName || accountStatus.user.email}
+                  className="h-12 w-12 rounded-full object-cover ring-1 ring-[var(--ot-border)]"
+                />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ot-surface-secondary)] text-sm font-semibold text-[var(--ot-accent)]">
+                  {(accountStatus.user.displayName || accountStatus.user.email || "O").slice(0, 1).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-[var(--ot-text-primary)]">
+                  {accountStatus.user.displayName || "Overtune Listener"}
+                </p>
+                <p className="truncate text-xs text-[var(--ot-text-secondary)]">
+                  {accountStatus.user.email}
+                  {accountStatus.user.emailVerified ? " · Verified" : ""}
+                </p>
+                <p className="font-mono-tech mt-0.5 truncate text-[11px] text-[var(--ot-text-muted)]">
+                  UUID: {accountStatus.user.id}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleSyncNow()}
+                  className="ot-btn-surface rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--ot-text-primary)]"
+                >
+                  Sync Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignOut()}
+                  className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 border-t border-[var(--ot-divider)] pt-3 text-[11px] text-[var(--ot-text-secondary)] sm:grid-cols-3">
+              <div>
+                <span className="text-[var(--ot-text-muted)]">Device: </span>
+                <span>{accountStatus.device?.name || "Mac"}</span>
+              </div>
+              <div>
+                <span className="text-[var(--ot-text-muted)]">Pending Sync: </span>
+                <span className="font-mono-tech">{accountStatus.sync?.pendingCount ?? 0}</span>
+              </div>
+              <div>
+                <span className="text-[var(--ot-text-muted)]">Last Login: </span>
+                <span className="font-mono-tech">
+                  {accountStatus.user.lastLoginAt
+                    ? new Date(accountStatus.user.lastLoginAt * 1000).toLocaleDateString()
+                    : "—"}
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={googleAuthPending}
+                onClick={() => void handleGoogleSignIn()}
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--ot-accent)] px-4 py-2 text-xs font-semibold text-[var(--ot-accent-fg)] transition hover:opacity-90 disabled:opacity-60"
+              >
+                {googleAuthPending ? "Waiting for browser sign-in…" : "Sign in with Google"}
+              </button>
+              {googleAuthPending && (
+                <button
+                  type="button"
+                  onClick={() => void handleCancelGoogleSignIn()}
+                  className="ot-btn-surface rounded-full px-3.5 py-2 text-xs font-medium text-[var(--ot-text-secondary)]"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+            {accountStatus && !accountStatus.oauthConfigured && (
+              <p className="text-[11px] text-[var(--ot-text-muted)]">
+                Set <code className="font-mono-tech">OVERTUNE_GOOGLE_CLIENT_ID</code> to enable Google OAuth PKCE sign-in in your environment.
+              </p>
+            )}
+            {(googleAuthErr || accountStatus?.lastError) && (
+              <p className="text-xs text-rose-300">
+                {googleAuthErr || accountStatus?.lastError}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Appearance */}
@@ -238,17 +399,19 @@ export function SettingsPage() {
         )}
       </div>
 
-      {/* Streaming Account (macOS Keychain) */}
-      <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-        <div className="flex items-center justify-between">
+      {/* Optional YouTube Music Integration (Separate from Overtune Google Account) */}
+      <div className="ot-card space-y-3 rounded-xl p-4">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-medium">YouTube Music Session</h2>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              Optional cookie stored securely in macOS Keychain; never exposed to the UI.
+            <h2 className="text-sm font-medium text-[var(--ot-text-primary)]">
+              YouTube Music (Optional)
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--ot-text-secondary)]">
+              Completely separate from your Overtune Google login. Connecting YouTube Music is optional and only used by the local adapter for authenticated catalog/stream resolution; stored in macOS Keychain.
             </p>
           </div>
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
-            {authStatus?.authenticated ? "Authenticated" : "Guest"}
+          <span className="shrink-0 rounded-full border border-[var(--ot-border)] bg-[var(--ot-surface-secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--ot-text-primary)]">
+            {authStatus?.authenticated ? "Connected" : "Not Connected"}
           </span>
         </div>
 
