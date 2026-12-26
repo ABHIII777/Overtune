@@ -130,10 +130,9 @@ func ResolveGoogleClientSecret() string {
 	return strings.TrimSpace(os.Getenv("OVERTUNE_GOOGLE_CLIENT_SECRET"))
 }
 
-// DefaultGoogleTokenProxyURL can be set at build time via -ldflags to point
-// packaged releases at a server-side OAuth token-exchange proxy so no
-// client_secret is ever shipped in the desktop binary.
-var DefaultGoogleTokenProxyURL = ""
+// DefaultGoogleTokenProxyURL points packaged releases at Overtune's server-side
+// OAuth token-exchange proxy so no client_secret is shipped in the desktop binary.
+var DefaultGoogleTokenProxyURL = "https://overtune-oauth-proxy.noob-ssooff-957.workers.dev/token"
 
 // ResolveGoogleTokenProxyURL returns an optional HTTPS token-exchange proxy URL
 // from OVERTUNE_GOOGLE_TOKEN_PROXY_URL or DefaultGoogleTokenProxyURL.
@@ -280,6 +279,7 @@ func (c *OIDCClient) ExchangeCode(ctx context.Context, clientID, code, redirectU
 		return OIDCTokenResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "Overtune/0.2.1")
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
@@ -318,6 +318,7 @@ func (c *OIDCClient) RefreshToken(ctx context.Context, clientID, refreshToken st
 		return OIDCTokenResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "Overtune/0.2.1")
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
