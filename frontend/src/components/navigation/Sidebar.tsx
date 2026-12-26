@@ -21,7 +21,6 @@ import { overtuneClient } from "../../services/overtuneClient";
 import { useUIStore, type NavPage } from "../../stores/uiStore";
 import { highResArtwork } from "../../utils/format";
 import { IMAGES } from "../../data/midnightCatalog";
-import { SparkleIcon } from "../ui/SparkleIcon";
 
 interface NavItem {
   id: NavPage;
