@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="logo.jpg" width="112" height="112" alt="Overtune logo" />
+  <img src="logo.png" width="128" alt="Overtune logo" />
 
   <h1>Overtune</h1>
 

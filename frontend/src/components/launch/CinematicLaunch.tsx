@@ -452,9 +452,9 @@ export function CinematicLaunch({
             />
           )}
           <img
-            src="/logo.jpg"
+            src="/logo.png"
             alt="Overtune"
-            className="relative h-12 w-12 rounded-xl object-contain drop-shadow-[0_0_14px_rgba(240,185,148,0.4)]"
+            className="relative h-12 w-16 object-contain drop-shadow-[0_0_14px_rgba(240,185,148,0.4)]"
           />
         </div>
 
