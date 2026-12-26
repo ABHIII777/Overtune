@@ -28,6 +28,7 @@ type Engine struct {
 	audioCache *audio.EncodedAudioCache
 	executor   *transition.Executor
 	output     audio.OutputDevice
+	native     nativeAudioBackend
 	format     audio.PCMFormat
 
 	bufs          [2]*audio.RingBuffer
@@ -71,6 +72,7 @@ func NewEngine(decoder audio.Decoder, output audio.OutputDevice) *Engine {
 			mixer,
 		),
 		output:  output,
+		native:  newNativeAudioBackend(),
 		format:  fmt,
 		bufs:    [2]*audio.RingBuffer{bufA, bufB},
 		eofCh:   make(chan struct{}, 1),
@@ -106,6 +108,9 @@ func (e *Engine) SetCallbacks(onEOF func(), onErr func(error)) {
 	} else {
 		e.onErrPtr.Store(nil)
 	}
+	if e.native != nil {
+		e.native.SetCallbacks(onEOF, onErr)
+	}
 }
 
 // IsStarted returns true if the audio output has been started for a source.
@@ -124,6 +129,9 @@ func (e *Engine) IsBuffering() bool {
 	e.mu.Unlock()
 	if !started || paused {
 		return false
+	}
+	if e.native != nil {
+		return e.native.IsBuffering()
 	}
 	active := audio.DeckID(e.activeDeck.Load())
 	return e.bufs[active].Available() == 0 && !e.bufs[active].IsEOF()
@@ -158,6 +166,13 @@ func (e *Engine) PlaySourceWithOptions(
 	if seqFn != nil && seqFn() != expectedSeq {
 		e.mu.Unlock()
 		return ErrStaleSequence
+	}
+
+	if e.native != nil {
+		e.started = true
+		e.paused = startPaused
+		e.mu.Unlock()
+		return e.native.Play(source, headers, startAt, startPaused)
 	}
 
 	e.cancelAndWaitAllLocked()
@@ -240,6 +255,13 @@ func (e *Engine) PlaySourceWithCacheKey(
 	if seqFn != nil && seqFn() != expectedSeq {
 		e.mu.Unlock()
 		return ErrStaleSequence
+	}
+
+	if e.native != nil {
+		e.started = true
+		e.paused = startPaused
+		e.mu.Unlock()
+		return e.native.Play(source, headers, startAt, startPaused)
 	}
 
 	e.cancelAndWaitAllLocked()
@@ -353,6 +375,9 @@ func (e *Engine) PreloadStandbyFull(
 	refresher audio.SourceRefresher,
 	cacheKey string,
 ) {
+	if e.native != nil {
+		return
+	}
 	e.mu.Lock()
 	standby := standbyDeck(audio.DeckID(e.activeDeck.Load()))
 	e.cancelAndWaitDeckLocked(standby)
@@ -433,6 +458,9 @@ func (e *Engine) Pause() error {
 		return nil
 	}
 	e.paused = true
+	if e.native != nil {
+		return e.native.Pause()
+	}
 	return e.output.Pause()
 }
 
@@ -442,6 +470,11 @@ func (e *Engine) Resume() error {
 	if !e.started || !e.paused {
 		e.mu.Unlock()
 		return nil
+	}
+	if e.native != nil {
+		e.paused = false
+		e.mu.Unlock()
+		return e.native.Resume()
 	}
 	active := audio.DeckID(e.activeDeck.Load())
 	done := e.doneChs[active]
@@ -462,6 +495,13 @@ func (e *Engine) Resume() error {
 
 // Stop halts decoding and audio output.
 func (e *Engine) Stop() error {
+	if e.native != nil {
+		e.mu.Lock()
+		e.paused = false
+		e.started = false
+		e.mu.Unlock()
+		return e.native.Stop()
+	}
 	e.mu.Lock()
 	e.cancelAndWaitAllLocked()
 	for i := range e.bufs {
@@ -483,16 +523,27 @@ func (e *Engine) Stop() error {
 
 // SetVolume updates master output volume [0.0, 1.0].
 func (e *Engine) SetVolume(v float64) {
+	if e.native != nil {
+		e.native.SetVolume(v)
+		return
+	}
 	e.mixer.SetMasterVolume(float32(v))
 }
 
 // SetMuted updates master mute state.
 func (e *Engine) SetMuted(muted bool) {
+	if e.native != nil {
+		e.native.SetMuted(muted)
+		return
+	}
 	e.mixer.SetMuted(muted)
 }
 
 // Position returns the current sample-accurate playback position.
 func (e *Engine) Position() time.Duration {
+	if e.native != nil {
+		return e.native.Position()
+	}
 	return e.format.DurationForSamples(int(e.posSamples.Load()))
 }
 
@@ -510,6 +561,9 @@ func (e *Engine) Close() error {
 		close(e.closeCh)
 	})
 	_ = e.Stop()
+	if e.native != nil {
+		_ = e.native.Close()
+	}
 	return e.output.Close()
 }
 

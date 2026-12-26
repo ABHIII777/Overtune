@@ -234,3 +234,48 @@ func TestLiveYouTubeMusicSearchAndResolve(t *testing.T) {
 	}
 	t.Logf("Resolved media stream: mime=%s bitrate=%d sampleRate=%d", media.MimeType, media.BitrateBps, media.SampleRateHz)
 }
+
+func TestLiveDirectInnerTubeProvider(t *testing.T) {
+	if os.Getenv("OVERTUNE_LIVE_TEST") != "1" {
+		t.Skip("set OVERTUNE_LIVE_TEST=1 to run live YouTube Music InnerTube tests")
+	}
+
+	p := NewDirectProvider()
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	home, err := p.GetHome(ctx)
+	if err != nil {
+		t.Fatalf("GetHome failed: %v", err)
+	}
+	if len(home.QuickPicks) == 0 && len(home.FeaturedAlbums) == 0 && len(home.MoodPlaylists) == 0 {
+		t.Fatalf("expected non-empty home feed, got %+v", home)
+	}
+	t.Logf("GetHome: quickPicks=%d featuredAlbums=%d moodPlaylists=%d", len(home.QuickPicks), len(home.FeaturedAlbums), len(home.MoodPlaylists))
+
+	res, err := p.Search(ctx, "The Weeknd Blinding Lights")
+	if err != nil {
+		t.Fatalf("Search failed: %v", err)
+	}
+	if len(res.Tracks) == 0 {
+		t.Fatalf("expected at least 1 track from Search, got %+v", res)
+	}
+	first := res.Tracks[0]
+	t.Logf("Search top track: id=%s title=%q artist=%q dur=%dms", first.ID, first.Title, first.ArtistName, first.DurationMs)
+
+	media, err := p.ResolveTrack(ctx, first.ID)
+	if err != nil {
+		t.Fatalf("ResolveTrack failed: %v", err)
+	}
+	if media.URL == "" || media.MimeType == "" {
+		t.Fatalf("expected non-empty media URL and MIME type, got %+v", media)
+	}
+	t.Logf("ResolveTrack: mime=%s bitrate=%d sampleRate=%d urlLen=%d", media.MimeType, media.BitrateBps, media.SampleRateHz, len(media.URL))
+
+	lyrics, err := p.GetLyrics(ctx, first.ID)
+	if err != nil {
+		t.Logf("GetLyrics returned error (non-fatal if track has no lyrics): %v", err)
+	} else {
+		t.Logf("GetLyrics: available=%v syncedLen=%d plainLen=%d source=%s", lyrics.Available, len(lyrics.SyncedLRC), len(lyrics.PlainLyrics), lyrics.Source)
+	}
+}

@@ -8,9 +8,15 @@ import (
 	"overtune/internal/catalog"
 )
 
-// Provider implements catalog.MusicProvider backed by the Kotlin streaming adapter.
+type rpcCaller interface {
+	Call(ctx context.Context, method string, params map[string]any, out any) error
+	Health(ctx context.Context) (HealthStatus, error)
+}
+
+// Provider implements catalog.MusicProvider backed by either the Kotlin
+// streaming adapter or the pure-Go DirectInnerTubeClient.
 type Provider struct {
-	client     *AdapterClient
+	client     rpcCaller
 	maxRetries int
 }
 
@@ -19,6 +25,14 @@ func NewProvider(client *AdapterClient) *Provider {
 	return &Provider{
 		client:     client,
 		maxRetries: 2,
+	}
+}
+
+// NewDirectProvider creates a YouTube Music provider using the pure-Go InnerTube HTTP client.
+func NewDirectProvider() *Provider {
+	return &Provider{
+		client:     NewDirectInnerTubeClient(),
+		maxRetries: 1,
 	}
 }
 

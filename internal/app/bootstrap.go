@@ -125,6 +125,15 @@ func NewService(onPlaybackChange playback.StateListener) *Service {
 			}
 		}
 	}
+	if provider == nil {
+		ytProvider := youtube.NewDirectProvider()
+		provider = ytProvider
+		if cookie, err := darwinsecurity.LoadSecret(keychainCookieAccount); err == nil && cookie != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_, _ = ytProvider.SetAuthCookie(ctx, cookie)
+			cancel()
+		}
+	}
 
 	return newServiceWithDeps(
 		onPlaybackChange,

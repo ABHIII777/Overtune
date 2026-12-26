@@ -97,6 +97,7 @@ public class MainActivity extends AppCompatActivity {
         // Initialize the native Go library
         bridge = new WailsBridge(this);
         bridge.initialize();
+        OvertuneAudioPlayer.init(getApplicationContext());
 
         // Set up WebView
         setupWebView();
