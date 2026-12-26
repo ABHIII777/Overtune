@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -74,6 +76,13 @@ type githubAsset struct {
 	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
+// NativeNotifier abstracts macOS Notification Center delivery and permissions.
+type NativeNotifier interface {
+	CheckAuthorization() (bool, error)
+	RequestAuthorization() (bool, error)
+	Send(title, subtitle, body, version string) error
+}
+
 // Service manages stable release discovery, integrity verification, and atomic macOS bundle swaps.
 type Service struct {
 	mu             sync.Mutex
@@ -82,11 +91,15 @@ type Service struct {
 	cacheDir       string
 	httpClient     *http.Client
 	onStatus       func(UpdateStatus)
+	onNotify       func(NotificationState)
 	onQuit         func()
 	exePathFn      func() (string, error)
 	nowFn          func() time.Time
+	store          *notificationStore
+	notifier       NativeNotifier
 
 	status         UpdateStatus
+	notifRow       persistedNotificationRow
 	lastChecked    time.Time
 	archiveURL     string
 	checksumsURL   string
@@ -98,8 +111,11 @@ type Config struct {
 	CurrentVersion string
 	ReleasesAPIURL string
 	CacheDir       string
+	DB             *sql.DB
 	HTTPClient     *http.Client
+	NativeNotifier NativeNotifier
 	OnStatus       func(UpdateStatus)
+	OnNotification func(NotificationState)
 	OnQuit         func()
 }
 
@@ -132,10 +148,14 @@ func NewService(cfg Config) *Service {
 		cacheDir:       cacheDir,
 		httpClient:     hc,
 		onStatus:       cfg.OnStatus,
+		onNotify:       cfg.OnNotification,
 		onQuit:         cfg.OnQuit,
 		exePathFn:      os.Executable,
 		nowFn:          time.Now,
+		store:          newNotificationStore(cfg.DB),
+		notifier:       cfg.NativeNotifier,
 	}
+	s.notifRow = s.store.load(context.Background())
 	_, canInstall := s.detectAppBundlePath()
 	s.status = UpdateStatus{
 		Phase:          PhaseIdle,
@@ -143,6 +163,28 @@ func NewService(cfg Config) *Service {
 		CanAutoInstall: canInstall,
 	}
 	return s
+}
+
+// SetNotificationCallbacks wires frontend status, notification, and quit handlers.
+func (s *Service) SetNotificationCallbacks(onStatus func(UpdateStatus), onNotify func(NotificationState), onQuit func()) {
+	s.mu.Lock()
+	if onStatus != nil {
+		s.onStatus = onStatus
+	}
+	if onNotify != nil {
+		s.onNotify = onNotify
+	}
+	if onQuit != nil {
+		s.onQuit = onQuit
+	}
+	s.mu.Unlock()
+}
+
+// SetNativeNotifier attaches the native macOS notification adapter.
+func (s *Service) SetNativeNotifier(n NativeNotifier) {
+	s.mu.Lock()
+	s.notifier = n
+	s.mu.Unlock()
 }
 
 // SetQuitHandler registers the callback used to quit the running app before swapping the bundle.
@@ -160,6 +202,7 @@ func (s *Service) Status() UpdateStatus {
 }
 
 func (s *Service) setStatusLocked(st UpdateStatus) UpdateStatus {
+	prevPhase := s.status.Phase
 	_, canInstall := s.detectAppBundlePath()
 	st.CurrentVersion = s.currentVersion
 	st.CanAutoInstall = canInstall
@@ -167,6 +210,9 @@ func (s *Service) setStatusLocked(st UpdateStatus) UpdateStatus {
 	cb := s.onStatus
 	if cb != nil {
 		go cb(st)
+	}
+	if prevPhase != st.Phase && st.Phase != PhaseAvailable {
+		s.emitNotificationLocked()
 	}
 	return st
 }
@@ -247,17 +293,18 @@ func (s *Service) CheckForUpdates(ctx context.Context, force bool) UpdateStatus 
 
 	now := s.nowFn()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.lastChecked = now
 
 	if bestRel == nil {
 		s.archiveURL = ""
 		s.checksumsURL = ""
 		s.stagedAppPath = ""
-		return s.setStatusLocked(UpdateStatus{
+		st := s.setStatusLocked(UpdateStatus{
 			Phase:         PhaseUpToDate,
 			LastCheckedAt: now.Unix(),
 		})
+		s.mu.Unlock()
+		return st
 	}
 
 	s.archiveURL = bestArchive.BrowserDownloadURL
@@ -268,18 +315,23 @@ func (s *Service) CheckForUpdates(ctx context.Context, force bool) UpdateStatus 
 	if title == "" {
 		title = "Overtune v" + bestVer.String()
 	}
+	notes := sanitizeReleaseNotes(bestRel.Body)
 
-	return s.setStatusLocked(UpdateStatus{
+	st = s.setStatusLocked(UpdateStatus{
 		Phase:         PhaseAvailable,
 		LatestVersion: bestVer.String(),
 		ReleaseTitle:  title,
-		ReleaseNotes:  strings.TrimSpace(bestRel.Body),
+		ReleaseNotes:  notes,
 		ReleaseURL:    bestRel.HTMLURL,
 		AssetName:     bestArchive.Name,
 		AssetSize:     bestArchive.Size,
 		TotalBytes:    bestArchive.Size,
 		LastCheckedAt: now.Unix(),
 	})
+	s.mu.Unlock()
+
+	s.handleDetectedRelease(ctx, bestVer.String(), title, notes, now)
+	return st
 }
 
 func (s *Service) failCheck(err error) UpdateStatus {
@@ -577,6 +629,13 @@ func (s *Service) InstallStagedUpdate() error {
 	st := s.status
 	st.Phase = PhaseInstalling
 	s.setStatusLocked(st)
+	// Clear pending notification suppression/deferral so the next release notifies cleanly.
+	s.notifRow.releaseVersion = ""
+	s.notifRow.deferredUntil = 0
+	s.notifRow.dismissedVersion = ""
+	s.notifRow.nativeNotifiedVersion = ""
+	_ = s.store.save(context.Background(), s.notifRow, s.nowFn().Unix())
+	s.emitNotificationLocked()
 	quitFn := s.onQuit
 	s.mu.Unlock()
 
@@ -646,4 +705,217 @@ open -n "$TARGET"
 
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
+}
+
+var htmlTagRe = regexp.MustCompile(`<[^>]+>`)
+
+func sanitizeReleaseNotes(raw string) string {
+	cleaned := htmlTagRe.ReplaceAllString(raw, "")
+	cleaned = strings.ReplaceAll(cleaned, "\r\n", "\n")
+	cleaned = strings.TrimSpace(cleaned)
+	if len(cleaned) > 1200 {
+		cleaned = strings.TrimSpace(cleaned[:1200]) + "..."
+	}
+	return cleaned
+}
+
+// NotificationState returns the authoritative update notification state.
+func (s *Service) NotificationState() NotificationState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buildNotificationStateLocked()
+}
+
+func (s *Service) buildNotificationStateLocked() NotificationState {
+	nowUnix := s.nowFn().Unix()
+	st := s.status
+	row := s.notifRow
+
+	showInApp := false
+	hasUpdate := st.LatestVersion != "" &&
+		(st.Phase == PhaseAvailable ||
+			st.Phase == PhaseDownloading ||
+			st.Phase == PhaseVerifying ||
+			st.Phase == PhaseReady ||
+			(st.Phase == PhaseError && st.LatestVersion != ""))
+	if hasUpdate && row.inAppEnabled {
+		activeTransfer := st.Phase == PhaseDownloading || st.Phase == PhaseVerifying || st.Phase == PhaseReady
+		notDismissed := row.dismissedVersion != st.LatestVersion
+		notDeferred := nowUnix >= row.deferredUntil
+		if activeTransfer || (notDismissed && notDeferred) {
+			showInApp = true
+		}
+	}
+
+	return NotificationState{
+		ShowInApp:             showInApp,
+		ReleaseVersion:        st.LatestVersion,
+		CurrentVersion:        s.currentVersion,
+		ReleaseTitle:          st.ReleaseTitle,
+		ReleaseNotes:          st.ReleaseNotes,
+		ReleaseURL:            st.ReleaseURL,
+		FirstDetectedAt:       row.firstDetectedAt,
+		LastNotifiedAt:        row.lastNotifiedAt,
+		DeferredUntil:         row.deferredUntil,
+		DismissedVersion:      row.dismissedVersion,
+		NativeNotifiedVersion: row.nativeNotifiedVersion,
+		Preferences: NotificationPreferences{
+			InAppEnabled:     row.inAppEnabled,
+			NativeEnabled:    row.nativeEnabled,
+			NativePermission: row.nativePermission,
+		},
+	}
+}
+
+func (s *Service) emitNotificationLocked() NotificationState {
+	ns := s.buildNotificationStateLocked()
+	if cb := s.onNotify; cb != nil {
+		go cb(ns)
+	}
+	return ns
+}
+
+func (s *Service) handleDetectedRelease(ctx context.Context, version, title, notes string, now time.Time) {
+	nowUnix := now.Unix()
+	s.mu.Lock()
+	if s.notifRow.releaseVersion != version {
+		s.notifRow.releaseVersion = version
+		s.notifRow.firstDetectedAt = nowUnix
+		// A genuinely new release clears any prior 24h deferral.
+		s.notifRow.deferredUntil = 0
+	}
+	shouldCheckNative := s.notifRow.nativeEnabled &&
+		s.notifRow.dismissedVersion != version &&
+		nowUnix >= s.notifRow.deferredUntil &&
+		s.notifRow.nativeNotifiedVersion != version
+	notifier := s.notifier
+	perm := s.notifRow.nativePermission
+	_ = s.store.save(ctx, s.notifRow, nowUnix)
+	s.emitNotificationLocked()
+	s.mu.Unlock()
+
+	if !shouldCheckNative || notifier == nil {
+		return
+	}
+
+	authorized, err := notifier.CheckAuthorization()
+	if err == nil && authorized {
+		perm = PermissionGranted
+	} else if perm == PermissionNotRequested {
+		// Request native notification permission at most once.
+		reqGranted, reqErr := notifier.RequestAuthorization()
+		if reqErr == nil && reqGranted {
+			perm = PermissionGranted
+			authorized = true
+		} else {
+			perm = PermissionDenied
+			authorized = false
+		}
+	} else {
+		if err == nil && !authorized && perm == PermissionGranted {
+			// User revoked permission in macOS System Settings.
+			perm = PermissionDenied
+		}
+		authorized = false
+	}
+
+	s.mu.Lock()
+	s.notifRow.nativePermission = perm
+	if authorized && s.notifRow.nativeNotifiedVersion != version {
+		body := fmt.Sprintf("Overtune v%s is ready to install.", version)
+		if notes != "" {
+			firstLine := strings.SplitN(notes, "\n", 2)[0]
+			if len(firstLine) > 120 {
+				firstLine = firstLine[:120] + "..."
+			}
+			body = firstLine
+		}
+		if sendErr := notifier.Send("Overtune Update Available", title, body, version); sendErr == nil {
+			s.notifRow.nativeNotifiedVersion = version
+			s.notifRow.lastNotifiedAt = nowUnix
+		}
+	}
+	_ = s.store.save(ctx, s.notifRow, nowUnix)
+	s.emitNotificationLocked()
+	s.mu.Unlock()
+}
+
+// RemindMeLater defers the current release notification for 24 hours.
+func (s *Service) RemindMeLater(ctx context.Context) NotificationState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.nowFn()
+	s.notifRow.deferredUntil = now.Add(ReminderDelay).Unix()
+	_ = s.store.save(ctx, s.notifRow, now.Unix())
+	return s.emitNotificationLocked()
+}
+
+// DismissNotification suppresses notifications for the current release version
+// until a newer version becomes available.
+func (s *Service) DismissNotification(ctx context.Context) NotificationState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	nowUnix := s.nowFn().Unix()
+	if s.status.LatestVersion != "" {
+		s.notifRow.dismissedVersion = s.status.LatestVersion
+	} else if s.notifRow.releaseVersion != "" {
+		s.notifRow.dismissedVersion = s.notifRow.releaseVersion
+	}
+	s.notifRow.deferredUntil = 0
+	_ = s.store.save(ctx, s.notifRow, nowUnix)
+	return s.emitNotificationLocked()
+}
+
+// SetNotificationPrefs updates persistent in-app and native notification toggles.
+func (s *Service) SetNotificationPrefs(ctx context.Context, inAppEnabled, nativeEnabled bool) (NotificationState, error) {
+	s.mu.Lock()
+	s.notifRow.inAppEnabled = inAppEnabled
+	s.notifRow.nativeEnabled = nativeEnabled
+	perm := s.notifRow.nativePermission
+	notifier := s.notifier
+	nowUnix := s.nowFn().Unix()
+	err := s.store.save(ctx, s.notifRow, nowUnix)
+	ns := s.emitNotificationLocked()
+	s.mu.Unlock()
+
+	if err != nil {
+		return ns, err
+	}
+
+	if nativeEnabled && perm == PermissionNotRequested && notifier != nil {
+		return s.RequestNativePermission(ctx), nil
+	}
+	return ns, nil
+}
+
+// RequestNativePermission checks or requests macOS notification permission once.
+func (s *Service) RequestNativePermission(ctx context.Context) NotificationState {
+	s.mu.Lock()
+	notifier := s.notifier
+	perm := s.notifRow.nativePermission
+	s.mu.Unlock()
+
+	if notifier == nil {
+		return s.NotificationState()
+	}
+
+	authorized, err := notifier.CheckAuthorization()
+	if err == nil && authorized {
+		perm = PermissionGranted
+	} else if perm == PermissionNotRequested {
+		granted, reqErr := notifier.RequestAuthorization()
+		if reqErr == nil && granted {
+			perm = PermissionGranted
+		} else {
+			perm = PermissionDenied
+		}
+	} else if err == nil && !authorized {
+		perm = PermissionDenied
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notifRow.nativePermission = perm
+	_ = s.store.save(ctx, s.notifRow, s.nowFn().Unix())
+	return s.emitNotificationLocked()
 }

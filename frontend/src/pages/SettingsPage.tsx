@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { overtuneClient, UpdatePhase, type FlowSettings } from "../services/overtuneClient";
+import {
+  NativePermissionState,
+  overtuneClient,
+  UpdatePhase,
+  type FlowSettings,
+} from "../services/overtuneClient";
 import { useUpdater } from "../hooks/useUpdater";
 import { useUIStore, type ThemeMode } from "../stores/uiStore";
 
@@ -52,9 +57,12 @@ export function SettingsPage() {
   const setTheme = useUIStore((s) => s.setTheme);
   const {
     status: updateStatus,
+    notification: updateNotification,
     checkForUpdates,
     downloadUpdate,
     installStagedUpdate,
+    setNotificationPrefs,
+    requestNativePermission,
   } = useUpdater();
   const [updateError, setUpdateError] = useState("");
   const queryClient = useQueryClient();
@@ -276,6 +284,62 @@ export function SettingsPage() {
             {updateError || updateStatus.error}
           </p>
         )}
+
+        <div className="space-y-2.5 border-t border-[var(--ot-border)] pt-3">
+          <label className="flex cursor-pointer items-center justify-between gap-3 text-xs text-[var(--ot-text-primary)]">
+            <span>In-app update notifications</span>
+            <input
+              type="checkbox"
+              checked={updateNotification.preferences.inAppEnabled}
+              onChange={(e) =>
+                void setNotificationPrefs(
+                  e.target.checked,
+                  updateNotification.preferences.nativeEnabled
+                )
+              }
+              className="h-4 w-4 accent-[var(--ot-accent)]"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center justify-between gap-3 text-xs text-[var(--ot-text-primary)]">
+            <span>Native macOS notifications</span>
+            <input
+              type="checkbox"
+              checked={updateNotification.preferences.nativeEnabled}
+              onChange={(e) =>
+                void setNotificationPrefs(
+                  updateNotification.preferences.inAppEnabled,
+                  e.target.checked
+                )
+              }
+              className="h-4 w-4 accent-[var(--ot-accent)]"
+            />
+          </label>
+
+          {updateNotification.preferences.nativeEnabled &&
+            updateNotification.preferences.nativePermission ===
+              NativePermissionState.PermissionDenied && (
+              <p className="text-[11px] text-[var(--ot-text-secondary)]">
+                macOS notification permission is currently denied. Enable notifications for Overtune in{" "}
+                <strong className="text-[var(--ot-text-primary)]">
+                  System Settings → Notifications → Overtune
+                </strong>
+                .
+              </p>
+            )}
+
+          {updateNotification.preferences.nativeEnabled &&
+            updateNotification.preferences.nativePermission ===
+              NativePermissionState.PermissionNotRequested && (
+              <button
+                type="button"
+                onClick={() => void requestNativePermission()}
+                className="ot-btn-surface rounded-lg px-3 py-1.5 text-[11px] font-medium text-[var(--ot-text-primary)] transition hover:opacity-90"
+              >
+                Enable macOS Notification Permission
+              </button>
+            )}
+        </div>
       </div>
 
       {/* Overtune Account (Google OIDC) */}

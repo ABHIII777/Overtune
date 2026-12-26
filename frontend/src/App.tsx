@@ -7,6 +7,7 @@ import { PlayerBar } from "./components/player/PlayerBar";
 import { CinematicLaunch } from "./components/launch/CinematicLaunch";
 import { overtuneClient, UpdatePhase } from "./services/overtuneClient";
 import { useUpdater } from "./hooks/useUpdater";
+import { UpdateNotificationBanner } from "./components/updater/UpdateNotificationBanner";
 import { HomePage } from "./pages/HomePage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { SearchPage } from "./pages/SearchPage";
@@ -40,6 +41,12 @@ function MainView() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const { status: updateStatus, checkForUpdates, downloadUpdate, installStagedUpdate } =
     useUpdater();
+
+  useEffect(() => {
+    return overtuneClient.subscribeUpdaterOpen(() => {
+      navigate("settings");
+    });
+  }, [navigate]);
 
   useEffect(() => {
     if (import.meta.env.MODE === "test") return;
@@ -285,6 +292,8 @@ function MainView() {
             </motion.div>
           </AnimatePresence>
         </div>
+
+        <UpdateNotificationBanner />
 
         <PlayerBar />
       </main>

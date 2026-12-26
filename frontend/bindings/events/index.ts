@@ -19,6 +19,16 @@ export const AudioLevels = "audio:levels";
 export const PlaybackState = "playback:state";
 
 /**
+ * Name of the custom event "updater:notification".
+ */
+export const UpdaterNotification = "updater:notification";
+
+/**
+ * Name of the custom event "updater:open".
+ */
+export const UpdaterOpen = "updater:open";
+
+/**
  * Name of the custom event "updater:status".
  */
 export const UpdaterStatus = "updater:status";
