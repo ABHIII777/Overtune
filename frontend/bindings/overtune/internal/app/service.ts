@@ -122,6 +122,10 @@ export function DismissRecommendation(track: catalog$0.Track, queueIndex: number
     return $Call.ByID(3978909211, track, queueIndex);
 }
 
+export function DismissUpdateNotification(): $CancellablePromise<updater$0.NotificationState> {
+    return $Call.ByID(2342575754);
+}
+
 export function DownloadUpdate(): $CancellablePromise<updater$0.UpdateStatus> {
     return $Call.ByID(1620237853);
 }
@@ -203,6 +207,10 @@ export function GetStreamingTelemetry(): $CancellablePromise<audio$0.StreamingTe
 
 export function GetTasteProfile(): $CancellablePromise<recommendations$0.TasteProfile> {
     return $Call.ByID(1553996552);
+}
+
+export function GetUpdateNotificationState(): $CancellablePromise<updater$0.NotificationState> {
+    return $Call.ByID(3247507887);
 }
 
 export function GetUpdateStatus(): $CancellablePromise<updater$0.UpdateStatus> {
@@ -293,6 +301,10 @@ export function RefreshRecommendationProfile(): $CancellablePromise<recommendati
     return $Call.ByID(1758234853);
 }
 
+export function RemindUpdateLater(): $CancellablePromise<updater$0.NotificationState> {
+    return $Call.ByID(2028603682);
+}
+
 export function RemoveFromQueue(index: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3582886467, index);
 }
@@ -315,6 +327,10 @@ export function ReorderPlaylistTracks(playlistID: string, fromIndex: number, toI
 
 export function ReorderQueue(fromIndex: number, toIndex: number): $CancellablePromise<playback$0.State> {
     return $Call.ByID(3222141006, fromIndex, toIndex);
+}
+
+export function RequestNativeNotificationPermission(): $CancellablePromise<updater$0.NotificationState> {
+    return $Call.ByID(4187115326);
 }
 
 export function ResetTasteProfile(): $CancellablePromise<void> {
@@ -368,10 +384,21 @@ export function SetTransitionMode(mode: string): $CancellablePromise<playback$0.
 }
 
 /**
- * SetUpdateCallbacks registers update status and app-quit callbacks for the self-updater.
+ * SetUpdateCallbacks registers update status, notification, and app-quit callbacks.
  */
 export function SetUpdateCallbacks(onStatus: any, onQuit: any): $CancellablePromise<void> {
     return $Call.ByID(2198316871, onStatus, onQuit);
+}
+
+/**
+ * SetUpdateNotificationCallbacks registers update status, notification, native notifier, and quit callbacks.
+ */
+export function SetUpdateNotificationCallbacks(onStatus: any, onNotify: any, notifier: updater$0.NativeNotifier, onQuit: any): $CancellablePromise<void> {
+    return $Call.ByID(1825765510, onStatus, onNotify, notifier, onQuit);
+}
+
+export function SetUpdateNotificationPrefs(inAppEnabled: boolean, nativeEnabled: boolean): $CancellablePromise<updater$0.NotificationState> {
+    return $Call.ByID(2191988256, inAppEnabled, nativeEnabled);
 }
 
 export function SetVolume(volume: number): $CancellablePromise<playback$0.State> {

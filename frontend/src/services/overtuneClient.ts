@@ -39,7 +39,10 @@ import type {
   TasteProfile,
 } from "../../bindings/overtune/internal/recommendations/models";
 import {
+  NativePermissionState,
   UpdatePhase,
+  type NotificationPreferences as UpdateNotificationPreferences,
+  type NotificationState as UpdateNotificationState,
   type UpdateStatus,
 } from "../../bindings/overtune/internal/updater/models";
 import { getDemoBackend, isWailsRuntime } from "./demoBackend";
@@ -74,10 +77,12 @@ export type {
   SearchResults,
   Track,
   PlaybackState,
+  UpdateNotificationPreferences,
+  UpdateNotificationState,
   UpdateStatus,
   UserProfile,
 };
-export { UpdatePhase };
+export { NativePermissionState, UpdatePhase };
 
 /**
  * When the UI runs inside the Wails webview every call is forwarded to the Go
@@ -487,6 +492,79 @@ export const overtuneClient = {
       if (ev?.data) {
         handler(ev.data);
       }
+    });
+    return () => {
+      if (typeof off === "function") {
+        off();
+      }
+    };
+  },
+  getUpdateNotificationState: (): Promise<UpdateNotificationState> =>
+    isDemo()
+      ? Promise.resolve({
+          showInApp: false,
+          releaseVersion: "",
+          currentVersion: "0.2.1",
+          releaseTitle: "",
+          releaseNotes: "",
+          releaseUrl: "",
+          firstDetectedAt: 0,
+          lastNotifiedAt: 0,
+          deferredUntil: 0,
+          dismissedVersion: "",
+          nativeNotifiedVersion: "",
+          preferences: {
+            inAppEnabled: true,
+            nativeEnabled: true,
+            nativePermission: NativePermissionState.PermissionNotRequested,
+          },
+        })
+      : AppBindings.GetUpdateNotificationState(),
+  remindUpdateLater: (): Promise<UpdateNotificationState> =>
+    isDemo()
+      ? overtuneClient.getUpdateNotificationState()
+      : AppBindings.RemindUpdateLater(),
+  dismissUpdateNotification: (): Promise<UpdateNotificationState> =>
+    isDemo()
+      ? overtuneClient.getUpdateNotificationState()
+      : AppBindings.DismissUpdateNotification(),
+  setUpdateNotificationPrefs: (
+    inAppEnabled: boolean,
+    nativeEnabled: boolean
+  ): Promise<UpdateNotificationState> =>
+    isDemo()
+      ? overtuneClient.getUpdateNotificationState()
+      : AppBindings.SetUpdateNotificationPrefs(inAppEnabled, nativeEnabled),
+  requestNativeNotificationPermission: (): Promise<UpdateNotificationState> =>
+    isDemo()
+      ? overtuneClient.getUpdateNotificationState()
+      : AppBindings.RequestNativeNotificationPermission(),
+  subscribeUpdateNotification: (
+    handler: (state: UpdateNotificationState) => void
+  ) => {
+    if (isDemo()) {
+      return () => {};
+    }
+    const off = Events.On(
+      "updater:notification",
+      (ev: { data: UpdateNotificationState }) => {
+        if (ev?.data) {
+          handler(ev.data);
+        }
+      }
+    );
+    return () => {
+      if (typeof off === "function") {
+        off();
+      }
+    };
+  },
+  subscribeUpdaterOpen: (handler: (version: string) => void) => {
+    if (isDemo()) {
+      return () => {};
+    }
+    const off = Events.On("updater:open", (ev: { data: string }) => {
+      handler(ev?.data ?? "");
     });
     return () => {
       if (typeof off === "function") {

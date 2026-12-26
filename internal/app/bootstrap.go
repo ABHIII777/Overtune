@@ -75,6 +75,7 @@ type Service struct {
 	fullStreamCache map[string]catalog.MediaSource
 	folderPicker    func() (string, error)
 	updateListener  func(updater.UpdateStatus)
+	notifListener   func(updater.NotificationState)
 }
 
 // SetFolderPicker registers a native OS directory picker callback.
@@ -82,11 +83,26 @@ func (s *Service) SetFolderPicker(fn func() (string, error)) {
 	s.folderPicker = fn
 }
 
-// SetUpdateCallbacks registers update status and app-quit callbacks for the self-updater.
+// SetUpdateCallbacks registers update status, notification, and app-quit callbacks.
 func (s *Service) SetUpdateCallbacks(onStatus func(updater.UpdateStatus), onQuit func()) {
 	s.updateListener = onStatus
 	if s.updater != nil {
 		s.updater.SetQuitHandler(onQuit)
+	}
+}
+
+// SetUpdateNotificationCallbacks registers update status, notification, native notifier, and quit callbacks.
+func (s *Service) SetUpdateNotificationCallbacks(
+	onStatus func(updater.UpdateStatus),
+	onNotify func(updater.NotificationState),
+	notifier updater.NativeNotifier,
+	onQuit func(),
+) {
+	s.updateListener = onStatus
+	s.notifListener = onNotify
+	if s.updater != nil {
+		s.updater.SetNotificationCallbacks(onStatus, onNotify, onQuit)
+		s.updater.SetNativeNotifier(notifier)
 	}
 }
 
@@ -196,9 +212,15 @@ func newServiceWithDeps(
 	}
 	svc.updater = updater.NewService(updater.Config{
 		CurrentVersion: AppVersion,
+		DB:             db,
 		OnStatus: func(st updater.UpdateStatus) {
 			if svc.updateListener != nil {
 				svc.updateListener(st)
+			}
+		},
+		OnNotification: func(ns updater.NotificationState) {
+			if svc.notifListener != nil {
+				svc.notifListener(ns)
 			}
 		},
 	})
@@ -684,6 +706,41 @@ func (s *Service) InstallStagedUpdate() error {
 		return errors.New("updater unavailable")
 	}
 	return s.updater.InstallStagedUpdate()
+}
+
+func (s *Service) GetUpdateNotificationState() updater.NotificationState {
+	if s.updater == nil {
+		return updater.NotificationState{CurrentVersion: AppVersion}
+	}
+	return s.updater.NotificationState()
+}
+
+func (s *Service) RemindUpdateLater(ctx context.Context) updater.NotificationState {
+	if s.updater == nil {
+		return updater.NotificationState{CurrentVersion: AppVersion}
+	}
+	return s.updater.RemindMeLater(ctx)
+}
+
+func (s *Service) DismissUpdateNotification(ctx context.Context) updater.NotificationState {
+	if s.updater == nil {
+		return updater.NotificationState{CurrentVersion: AppVersion}
+	}
+	return s.updater.DismissNotification(ctx)
+}
+
+func (s *Service) SetUpdateNotificationPrefs(ctx context.Context, inAppEnabled, nativeEnabled bool) (updater.NotificationState, error) {
+	if s.updater == nil {
+		return updater.NotificationState{CurrentVersion: AppVersion}, errors.New("updater unavailable")
+	}
+	return s.updater.SetNotificationPrefs(ctx, inAppEnabled, nativeEnabled)
+}
+
+func (s *Service) RequestNativeNotificationPermission(ctx context.Context) updater.NotificationState {
+	if s.updater == nil {
+		return updater.NotificationState{CurrentVersion: AppVersion}
+	}
+	return s.updater.RequestNativePermission(ctx)
 }
 
 func (s *Service) GetHome(ctx context.Context) (catalog.HomeFeed, error) {

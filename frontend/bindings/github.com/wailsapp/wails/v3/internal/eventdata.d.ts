@@ -20,6 +20,8 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "audio:levels": audio$0.AudioLevels;
             "playback:state": playback$0.State;
+            "updater:notification": updater$0.NotificationState;
+            "updater:open": string;
             "updater:status": updater$0.UpdateStatus;
         }
     }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"overtune/internal/app"
 	"overtune/internal/audio"
@@ -24,6 +25,34 @@ func init() {
 	application.RegisterEvent[playback.State]("playback:state")
 	application.RegisterEvent[audio.AudioLevels]("audio:levels")
 	application.RegisterEvent[updater.UpdateStatus]("updater:status")
+	application.RegisterEvent[updater.NotificationState]("updater:notification")
+	application.RegisterEvent[string]("updater:open")
+}
+
+type wailsNativeNotifier struct {
+	svc *notifications.NotificationService
+}
+
+func (n *wailsNativeNotifier) CheckAuthorization() (bool, error) {
+	return n.svc.CheckNotificationAuthorization()
+}
+
+func (n *wailsNativeNotifier) RequestAuthorization() (bool, error) {
+	return n.svc.RequestNotificationAuthorization()
+}
+
+func (n *wailsNativeNotifier) Send(title, subtitle, body, version string) error {
+	return n.svc.SendNotification(notifications.NotificationOptions{
+		ID:       "overtune-update-" + version,
+		Title:    title,
+		Subtitle: subtitle,
+		Body:     body,
+		ThreadID: "overtune-updates",
+		Data: map[string]interface{}{
+			"kind":    "update",
+			"version": version,
+		},
+	})
 }
 
 func main() {
@@ -60,11 +89,14 @@ func main() {
 		OnWake:            func() { appService.HandleSystemWake() },
 	})
 
+	notifSvc := notifications.New()
+
 	createdApp := application.New(application.Options{
 		Name:        "Overtune",
 		Description: "Premium Desktop Music Player with Flow Intelligent Transitions",
 		Services: []application.Service{
 			application.NewService(appService),
+			application.NewService(notifSvc),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -75,12 +107,29 @@ func main() {
 	})
 	wailsApp.Store(createdApp)
 
-	appService.SetUpdateCallbacks(
+	notifSvc.OnNotificationResponse(func(res notifications.NotificationResult) {
+		if a := wailsApp.Load(); a != nil {
+			if win := a.Window.Current(); win != nil {
+				win.Show()
+				win.Focus()
+			}
+			ver, _ := res.Response.UserInfo["version"].(string)
+			a.Event.Emit("updater:open", ver)
+		}
+	})
+
+	appService.SetUpdateNotificationCallbacks(
 		func(st updater.UpdateStatus) {
 			if a := wailsApp.Load(); a != nil {
 				a.Event.Emit("updater:status", st)
 			}
 		},
+		func(ns updater.NotificationState) {
+			if a := wailsApp.Load(); a != nil {
+				a.Event.Emit("updater:notification", ns)
+			}
+		},
+		&wailsNativeNotifier{svc: notifSvc},
 		func() {
 			createdApp.Quit()
 		},
