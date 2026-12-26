@@ -36,7 +36,7 @@ import (
 const keychainCookieAccount = "youtube_music_cookie"
 
 // AppVersion is the running Overtune version (overridable at release build time via -ldflags).
-var AppVersion = "0.1.0"
+var AppVersion = "0.2.0"
 
 // AppInfo describes the running application metadata and subsystem readiness.
 type AppInfo struct {
