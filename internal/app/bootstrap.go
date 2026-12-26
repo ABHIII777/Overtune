@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -657,9 +658,24 @@ func locateStreamingAdapter() (string, string, bool) {
 	return "", "", false
 }
 
+func androidAppFilesDir() string {
+	pkg := "com.wails.app"
+	if raw, err := os.ReadFile("/proc/self/cmdline"); err == nil {
+		if idx := strings.IndexByte(string(raw), 0); idx > 0 {
+			if candidate := strings.TrimSpace(string(raw[:idx])); candidate != "" && !strings.Contains(candidate, "/") {
+				pkg = candidate
+			}
+		}
+	}
+	return filepath.Join("/data/data", pkg, "files")
+}
+
 func defaultDBPath() string {
 	cfg, err := os.UserConfigDir()
 	if err != nil || cfg == "" {
+		if runtime.GOOS == "android" {
+			return filepath.Join(androidAppFilesDir(), "Overtune", "overtune.db")
+		}
 		return ":memory:"
 	}
 	return filepath.Join(cfg, "Overtune", "overtune.db")
@@ -668,6 +684,9 @@ func defaultDBPath() string {
 func defaultArtworkDir() string {
 	cfg, err := os.UserCacheDir()
 	if err != nil || cfg == "" {
+		if runtime.GOOS == "android" {
+			return filepath.Join(androidAppFilesDir(), "Overtune", "artwork")
+		}
 		return ""
 	}
 	return filepath.Join(cfg, "Overtune", "artwork")

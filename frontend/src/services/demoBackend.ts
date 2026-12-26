@@ -50,8 +50,15 @@ import {
  */
 export function isWailsRuntime(): boolean {
   if (typeof window === "undefined") return false;
-  const host = window as unknown as { _wails?: { flags?: unknown } };
-  return Boolean(host._wails && host._wails.flags);
+  const host = window as unknown as {
+    _wails?: { flags?: unknown; invoke?: unknown };
+    wails?: unknown;
+  };
+  return Boolean(
+    host.wails ||
+      (host._wails && (host._wails.flags || host._wails.invoke)) ||
+      window.location?.hostname === "wails.localhost"
+  );
 }
 
 const REPEAT_ORDER: RepeatMode[] = [
