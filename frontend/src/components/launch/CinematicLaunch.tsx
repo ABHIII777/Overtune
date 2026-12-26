@@ -452,7 +452,11 @@ export function CinematicLaunch({
               }`}
             />
           )}
-          <SparkleIcon className="relative h-9 w-9 text-[#F0B994] drop-shadow-[0_0_14px_rgba(240,185,148,0.4)]" />
+          <img
+            src="/logo.jpg"
+            alt="Overtune"
+            className="relative h-12 w-12 rounded-xl object-contain drop-shadow-[0_0_14px_rgba(240,185,148,0.4)]"
+          />
         </div>
 
         <h1

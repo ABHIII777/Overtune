@@ -142,7 +142,11 @@ export function Sidebar() {
         aria-label="Overtune home"
         className="wails-no-drag mx-auto mt-[28px] flex flex-col items-center gap-[10px] transition hover:opacity-90 min-[900px]:mt-[44px] min-[900px]:-translate-x-[2px]"
       >
-        <SparkleIcon className="h-[22px] w-[22px] text-[#F4EAE2]" />
+        <img
+          src="/logo.jpg"
+          alt="Overtune"
+          className="h-9 w-9 rounded-lg object-contain"
+        />
         <span className="hidden pl-[0.35em] text-[19px] leading-none font-medium tracking-[0.35em] text-[#EFE5DD] min-[900px]:inline">
           OVERTUNE
         </span>
