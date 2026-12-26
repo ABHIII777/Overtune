@@ -5,6 +5,7 @@ import (
 	"embed"
 	"log"
 	"os"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -89,15 +90,19 @@ func main() {
 		OnWake:            func() { appService.HandleSystemWake() },
 	})
 
-	notifSvc := notifications.New()
+	services := []application.Service{
+		application.NewService(appService),
+	}
+	var notifSvc *notifications.NotificationService
+	if runtime.GOOS != "android" {
+		notifSvc = notifications.New()
+		services = append(services, application.NewService(notifSvc))
+	}
 
 	createdApp := application.New(application.Options{
 		Name:        "Overtune",
 		Description: "Premium Desktop Music Player with Flow Intelligent Transitions",
-		Services: []application.Service{
-			application.NewService(appService),
-			application.NewService(notifSvc),
-		},
+		Services:    services,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -107,16 +112,20 @@ func main() {
 	})
 	wailsApp.Store(createdApp)
 
-	notifSvc.OnNotificationResponse(func(res notifications.NotificationResult) {
-		if a := wailsApp.Load(); a != nil {
-			if win := a.Window.Current(); win != nil {
-				win.Show()
-				win.Focus()
+	var nativeNotifier updater.NativeNotifier
+	if notifSvc != nil {
+		notifSvc.OnNotificationResponse(func(res notifications.NotificationResult) {
+			if a := wailsApp.Load(); a != nil {
+				if win := a.Window.Current(); win != nil {
+					win.Show()
+					win.Focus()
+				}
+				ver, _ := res.Response.UserInfo["version"].(string)
+				a.Event.Emit("updater:open", ver)
 			}
-			ver, _ := res.Response.UserInfo["version"].(string)
-			a.Event.Emit("updater:open", ver)
-		}
-	})
+		})
+		nativeNotifier = &wailsNativeNotifier{svc: notifSvc}
+	}
 
 	appService.SetUpdateNotificationCallbacks(
 		func(st updater.UpdateStatus) {
@@ -129,7 +138,7 @@ func main() {
 				a.Event.Emit("updater:notification", ns)
 			}
 		},
-		&wailsNativeNotifier{svc: notifSvc},
+		nativeNotifier,
 		func() {
 			createdApp.Quit()
 		},
@@ -197,6 +206,7 @@ func main() {
 	}()
 
 	if err := createdApp.Run(); err != nil {
+		createdApp.Logger.Error("app run failed", "error", err)
 		logger.Fatal(err)
 	}
 }
