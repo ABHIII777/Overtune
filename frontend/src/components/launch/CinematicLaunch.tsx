@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SparkleIcon } from "../ui/SparkleIcon";
 import { useUIStore, type ThemeMode } from "../../stores/uiStore";
 
 interface CinematicLaunchProps {
